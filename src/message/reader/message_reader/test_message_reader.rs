@@ -1,4 +1,5 @@
 use crate::{
+    Error,
     message::{RecordsSection, reader::*},
     names::{InlineName, Name},
     records::{Class, Type, data::*},
@@ -138,6 +139,43 @@ const M2: [u8; 96] = [
     0x70, 0x73, 0x65, 0x72, 0x76, 0x65, 0x72, 0xc0, 0x16, 0xc0, 0x0c, 0x00, // |pserver.....| 60
     0x21, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x0f, 0x00, 0x14, 0x00, // |!.....,.....| 72
     0x0a, 0x13, 0xc4, 0x06, 0x62, 0x61, 0x63, 0x6b, 0x75, 0x70, 0xc0, 0x16, // |....backup..| 84
+];
+
+// ; <<>> CAA query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 3, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     CAA
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     CAA    0 issue "letsencrypt.org"
+// example.com.            300    IN     CAA    128 iodef "mailto:security@example.com"
+// example.com.            300    IN     CAA    0 issuewild "letsencrypt.org"
+#[rustfmt::skip]
+const M3: [u8; 147] = [
+    // Header (id=0x1234, qdcount=1, ancount=3)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. CAA IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x01, 0x01, 0x00, 0x01,                                           // |.....|        24
+    // Answer 1 header: ptr->12, type=257, class=1, ttl=300, rdlen=22
+    0xc0, 0x0c, 0x01, 0x01, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x16, // |.........,..| 29
+    // Answer 1 RDATA: flags=0, tag_len=5, "issue", "letsencrypt.org"
+    0x00, 0x05, 0x69, 0x73, 0x73, 0x75, 0x65, 0x6c, 0x65, 0x74, 0x73, 0x65, // |..issueletse| 41
+    0x6e, 0x63, 0x72, 0x79, 0x70, 0x74, 0x2e, 0x6f, 0x72, 0x67,             // |ncrypt.org|   53
+    // Answer 2 header: ptr->12, type=257, class=1, ttl=300, rdlen=34
+    0xc0, 0x0c, 0x01, 0x01, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x22, // |.........,."| 63
+    // Answer 2 RDATA: flags=0x80, tag_len=5, "iodef", "mailto:security@example.com"
+    0x80, 0x05, 0x69, 0x6f, 0x64, 0x65, 0x66, 0x6d, 0x61, 0x69, 0x6c, 0x74, // |..iodefmailt| 75
+    0x6f, 0x3a, 0x73, 0x65, 0x63, 0x75, 0x72, 0x69, 0x74, 0x79, 0x40, 0x65, // |o:security@e| 87
+    0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x2e, 0x63, 0x6f, 0x6d,             // |xample.com|   99
+    // Answer 3 header: ptr->12, type=257, class=1, ttl=300, rdlen=26
+    0xc0, 0x0c, 0x01, 0x01, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x1a, // |.........,..| 109
+    // Answer 3 RDATA: flags=0, tag_len=9, "issuewild", "letsencrypt.org"
+    0x00, 0x09, 0x69, 0x73, 0x73, 0x75, 0x65, 0x77, 0x69, 0x6c, 0x64, 0x6c, // |..issuewildl| 121
+    0x65, 0x74, 0x73, 0x65, 0x6e, 0x63, 0x72, 0x79, 0x70, 0x74, 0x2e, 0x6f, // |etsencrypt.o| 133
+    0x72, 0x67,                                                             // |rg|           145
 ];
 
 #[test]
@@ -464,6 +502,126 @@ fn test_srv_records() {
             },
         ]
     );
+}
+
+// Reads the three CAA answers of M3 with MessageReader, record header first and
+// record data second, and checks the flags, tag and value of each.
+#[test]
+fn test_caa_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M3[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr
+            .record_header::<Name>()
+            .expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().as_str(), "example.com.");
+        assert_eq!(header.rtype(), Type::CAA);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Caa>(header.marker())
+                .expect("failed to read CAA record data"),
+        );
+    }
+
+    // the issuer critical flag is set on the iodef record only
+    assert_eq!(records.len(), 3);
+    assert_eq!(
+        records,
+        vec![
+            Caa {
+                flags: 0,
+                tag: b"issue".to_vec(),
+                value: b"letsencrypt.org".to_vec(),
+            },
+            Caa {
+                flags: 0x80,
+                tag: b"iodef".to_vec(),
+                value: b"mailto:security@example.com".to_vec(),
+            },
+            Caa {
+                flags: 0,
+                tag: b"issuewild".to_vec(),
+                value: b"letsencrypt.org".to_vec(),
+            },
+        ]
+    );
+}
+
+// Reads M3 through the records iterator of MessageIterator, which skips records
+// of a type it does not support, and checks that it returns all three CAA
+// answers as RecordData::Caa.
+#[test]
+fn test_caa_records_iterator() {
+    let mi = MessageIterator::new(&M3[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the three records are the CAA answers for example.com.
+    assert_eq!(records.len(), 3);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.as_str(), "example.com.");
+        assert_eq!(rr.rtype, Type::CAA);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    assert_eq!(
+        rdata,
+        vec![
+            RecordData::Caa(Caa {
+                flags: 0,
+                tag: b"issue".to_vec(),
+                value: b"letsencrypt.org".to_vec(),
+            }),
+            RecordData::Caa(Caa {
+                flags: 0x80,
+                tag: b"iodef".to_vec(),
+                value: b"mailto:security@example.com".to_vec(),
+            }),
+            RecordData::Caa(Caa {
+                flags: 0,
+                tag: b"issuewild".to_vec(),
+                value: b"letsencrypt.org".to_vec(),
+            }),
+        ]
+    );
+}
+
+// Simulates a malformed first CAA answer by shrinking its rdata length to 1,
+// which leaves room for the flags octet only, and checks that the records
+// iterator returns the error once and then stops.
+#[test]
+fn test_caa_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M3;
+    msg[39..41].copy_from_slice(&[0x00, 0x01]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(Error::EndOfWindow))));
+    assert!(records.next().is_none());
 }
 
 #[test]
