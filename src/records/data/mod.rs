@@ -15,6 +15,9 @@ pub use rfc3596::*;
 mod rfc6844;
 pub use rfc6844::*;
 
+mod rfc7208;
+pub use rfc7208::*;
+
 mod rdata;
 pub use rdata::*;
 
@@ -59,4 +62,6 @@ pub enum RecordData {
     Aaaa(rfc3596::Aaaa),
     /// Certification Authority Authorization.
     Caa(rfc6844::Caa),
+    /// Sender Policy Framework.
+    Spf(rfc7208::Spf),
 }

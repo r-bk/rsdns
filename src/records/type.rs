@@ -20,7 +20,7 @@ static NAMES: [&str; 272] = [
     /*  3 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  4 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-    /*  6 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+    /*  6 */ "", "", "", "SPF", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  7 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  8 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  9 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -41,7 +41,7 @@ static KNOWN: [u8; 272] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -169,6 +169,10 @@ impl Type {
     /// EDNS(0) OPT pseudo-record [RFC 6891](https://www.rfc-editor.org/rfc/rfc6891.html#section-6)
     pub const OPT: Type = Type::new(41);
 
+    /// sender policy framework, discontinued in favor of [`Type::TXT`]
+    /// [RFC 7208](https://www.rfc-editor.org/rfc/rfc7208.html#section-14.1)
+    pub const SPF: Type = Type::new(99);
+
     /// a request for a transfer of an entire zone
     pub const AXFR: Type = Type::new(252);
 
@@ -187,7 +191,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 24] = [
+    pub const VALUES: [Type; 25] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -207,6 +211,7 @@ impl Type {
         Self::AAAA,
         Self::SRV,
         Self::OPT,
+        Self::SPF,
         Self::AXFR,
         Self::MAILB,
         Self::MAILA,
@@ -336,6 +341,7 @@ impl Type {
                 "ANY" => Ok(Type::ANY),
                 "WKS" => Ok(Type::WKS),
                 "CAA" => Ok(Type::CAA),
+                "SPF" => Ok(Type::SPF),
                 _ => Err(UnknownTypeName),
             },
             4 => match name {
@@ -500,6 +506,7 @@ mod tests {
         assert_eq!(Type::MAILA.name(), "MAILA");
         assert_eq!(Type::ANY.name(), "ANY");
         assert_eq!(Type::CAA.name(), "CAA");
+        assert_eq!(Type::SPF.name(), "SPF");
 
         for (i, name) in NAMES.iter().enumerate() {
             let type_ = Type::from(i as u16);
@@ -528,6 +535,7 @@ mod tests {
                 Type::MAILA => assert_eq!(Type::MAILA.name(), *name),
                 Type::ANY => assert_eq!(Type::ANY.name(), *name),
                 Type::CAA => assert_eq!(Type::CAA.name(), *name),
+                Type::SPF => assert_eq!(Type::SPF.name(), *name),
                 _ => assert_eq!("", *name),
             }
         }
@@ -560,6 +568,8 @@ mod tests {
         assert_eq!(Type::from_name("ANY").unwrap(), Type::ANY);
         assert_eq!(Type::from_name("CAA").unwrap(), Type::CAA);
         assert!(Type::from_name("caa").is_err());
+        assert_eq!(Type::from_name("SPF").unwrap(), Type::SPF);
+        assert!(Type::from_name("spf").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -596,6 +606,8 @@ mod tests {
         assert_eq!(Type::from_str("ANY").unwrap(), Type::ANY);
         assert_eq!(Type::from_str("CAA").unwrap(), Type::CAA);
         assert_eq!(Type::from_str("TYPE257").unwrap(), Type::CAA);
+        assert_eq!(Type::from_str("SPF").unwrap(), Type::SPF);
+        assert_eq!(Type::from_str("TYPE99").unwrap(), Type::SPF);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -639,6 +651,9 @@ mod tests {
         assert!(Type::CAA.is_defined());
         assert!(!Type::from(256).is_defined());
         assert!(!Type::from(258).is_defined());
+        assert!(Type::SPF.is_defined());
+        assert!(!Type::from(98).is_defined());
+        assert!(!Type::from(100).is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());
