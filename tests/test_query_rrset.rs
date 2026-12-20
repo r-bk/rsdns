@@ -1,9 +1,4 @@
-#[cfg(any(
-    feature = "net-tokio",
-    feature = "net-async-std",
-    feature = "net-smol",
-    feature = "net-std"
-))]
+#[cfg(any(feature = "net-tokio", feature = "net-smol", feature = "net-std"))]
 use {
     rsdns::records::{Class, RecordSet, data::A},
     std::{
@@ -12,19 +7,12 @@ use {
     },
 };
 
-#[cfg(any(
-    feature = "net-tokio",
-    feature = "net-async-std",
-    feature = "net-smol",
-    feature = "net-std"
-))]
+#[cfg(any(feature = "net-tokio", feature = "net-smol", feature = "net-std"))]
 const HOSTNAME: &str = "a.gtld-servers.net";
 
 cfg_if::cfg_if! {
     if #[cfg(feature = "net-tokio")] {
         use rsdns::clients::{tokio::Client, ClientConfig};
-    } else if #[cfg(feature = "net-async-std")] {
-        use rsdns::clients::{async_std::Client, ClientConfig};
     } else if #[cfg(feature = "net-smol")] {
         use rsdns::clients::{smol::Client, ClientConfig};
     } else if #[cfg(feature = "net-std")] {
@@ -32,12 +20,7 @@ cfg_if::cfg_if! {
     }
 }
 
-#[cfg(any(
-    feature = "net-tokio",
-    feature = "net-async-std",
-    feature = "net-smol",
-    feature = "net-std"
-))]
+#[cfg(any(feature = "net-tokio", feature = "net-smol", feature = "net-std"))]
 fn check_rrset(rrset: &RecordSet<A>) {
     let ip_addrs: Vec<IpAddr> = (HOSTNAME, 53)
         .to_socket_addrs()
@@ -54,7 +37,7 @@ fn check_rrset(rrset: &RecordSet<A>) {
     }
 }
 
-#[cfg(any(feature = "net-tokio", feature = "net-async-std", feature = "net-smol"))]
+#[cfg(any(feature = "net-tokio", feature = "net-smol"))]
 async fn test_async_query_rrset() {
     let config = ClientConfig::with_nameserver(SocketAddr::from_str("8.8.8.8:53").unwrap());
     let mut client = Client::new(config).await.unwrap();
@@ -64,7 +47,7 @@ async fn test_async_query_rrset() {
 
 #[cfg(all(
     feature = "net-std",
-    not(any(feature = "net-tokio", feature = "net-async-std", feature = "net-smol"))
+    not(any(feature = "net-tokio", feature = "net-smol"))
 ))]
 fn test_sync_query_rrset() {
     let config = ClientConfig::with_nameserver(SocketAddr::from_str("8.8.8.8:53").unwrap());
@@ -86,19 +69,6 @@ cfg_if::cfg_if! {
         async fn test_query_rrset_spawn() {
             let handle = tokio::spawn(async { test_async_query_rrset().await } );
             handle.await.unwrap()
-        }
-    } else if #[cfg(feature = "net-async-std")] {
-        #[async_std::test]
-        #[cfg_attr(miri, ignore)]
-        async fn test_query_rrset() {
-            test_async_query_rrset().await
-        }
-
-        #[async_std::test]
-        #[cfg_attr(miri, ignore)]
-        async fn test_query_rrset_spawn() {
-            let handle = async_std::task::spawn(async { test_async_query_rrset().await } );
-            handle.await
         }
     } else if #[cfg(feature = "net-smol")] {
         #[smol_potat::test]

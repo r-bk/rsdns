@@ -29,7 +29,6 @@ jobs:
           - macos-latest
         feature:
           - net-std
-          - net-async-std
           - net-tokio
           - net-smol
           - all
@@ -187,7 +186,6 @@ jobs:
           - ""
           - default
           - net-std
-          - net-async-std
           - net-tokio
           - net-tokio,socket2
           - net-smol
