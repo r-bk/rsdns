@@ -1,0 +1,9 @@
+[graph]
+all-features = true
+
+[advisories]
+unmaintained = "all"
+
+[licenses]
+allow = ["Apache-2.0", "MIT", "Unicode-3.0"]
+exceptions = [{ crate = "smol-timeout", allow = ["MPL-2.0"] }]
