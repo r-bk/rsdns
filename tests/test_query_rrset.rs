@@ -71,17 +71,19 @@ cfg_if::cfg_if! {
             handle.await.unwrap()
         }
     } else if #[cfg(feature = "net-smol")] {
-        #[smol_potat::test]
+        #[test]
         #[cfg_attr(miri, ignore)]
-        async fn test_query_rrset() {
-            test_async_query_rrset().await
+        fn test_query_rrset() {
+            smol::block_on(async { test_async_query_rrset().await })
         }
 
-        #[smol_potat::test]
+        #[test]
         #[cfg_attr(miri, ignore)]
-        async fn test_query_rrset_spawn() {
-            let handle = smol::spawn(async { test_async_query_rrset().await } );
-            handle.await
+        fn test_query_rrset_spawn() {
+            smol::block_on(async {
+                let handle = smol::spawn(async { test_async_query_rrset().await } );
+                handle.await
+            })
         }
     } else if #[cfg(feature = "net-std")] {
         #[test]
