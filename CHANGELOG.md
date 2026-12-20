@@ -12,8 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - implement `CAA` record support [RFC 6844].
+- implement `SPF` record support [RFC 7208]. RFC 7208 discontinued this record
+  type: SPF policies are published as `TXT` records.
 
 [RFC 6844]: https://www.rfc-editor.org/rfc/rfc6844.html
+[RFC 7208]: https://www.rfc-editor.org/rfc/rfc7208.html
 
 ## [0.24.1] - 2026-12-20
 
