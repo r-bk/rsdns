@@ -178,6 +178,38 @@ const M3: [u8; 147] = [
     0x72, 0x67,                                                             // |rg|           145
 ];
 
+// ; <<>> SPF query for example.com. and mail.example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     SPF
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     SPF    "v=spf1 -all"
+// mail.example.com.       300    IN     SPF    "v=spf1 ip4:192.0.2.0/24 " "include:_spf.example.com -all"
+#[rustfmt::skip]
+const M4: [u8; 125] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. SPF IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x63, 0x00, 0x01,                                           // |..c..|        24
+    // Answer 1 header: ptr->12, type=99, class=1, ttl=300, rdlen=12
+    0xc0, 0x0c, 0x00, 0x63, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x0c, // |...c.....,..| 29
+    // Answer 1 RDATA: "v=spf1 -all"
+    0x0b, 0x76, 0x3d, 0x73, 0x70, 0x66, 0x31, 0x20, 0x2d, 0x61, 0x6c, 0x6c, // |.v=spf1 -all| 41
+    // Answer 2 header: mail + ptr->12, type=99, class=1, ttl=300, rdlen=55
+    0x04, 0x6d, 0x61, 0x69, 0x6c, 0xc0, 0x0c, 0x00, 0x63, 0x00, 0x01, 0x00, // |.mail...c...| 53
+    0x00, 0x01, 0x2c, 0x00, 0x37,                                           // |..,.7|        65
+    // Answer 2 RDATA: "v=spf1 ip4:192.0.2.0/24 " "include:_spf.example.com -all"
+    0x18, 0x76, 0x3d, 0x73, 0x70, 0x66, 0x31, 0x20, 0x69, 0x70, 0x34, 0x3a, // |.v=spf1 ip4:| 70
+    0x31, 0x39, 0x32, 0x2e, 0x30, 0x2e, 0x32, 0x2e, 0x30, 0x2f, 0x32, 0x34, // |192.0.2.0/24| 82
+    0x20, 0x1d, 0x69, 0x6e, 0x63, 0x6c, 0x75, 0x64, 0x65, 0x3a, 0x5f, 0x73, // | .include:_s| 94
+    0x70, 0x66, 0x2e, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x2e, 0x63, // |pf.example.c| 106
+    0x6f, 0x6d, 0x20, 0x2d, 0x61, 0x6c, 0x6c,                               // |om -all|      118
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -614,6 +646,106 @@ fn test_caa_records_iterator() {
 fn test_caa_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M3;
+    msg[39..41].copy_from_slice(&[0x00, 0x01]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(Error::EndOfWindow))));
+    assert!(records.next().is_none());
+}
+
+// Reads the two SPF answers of M4 with MessageReader, record header first and
+// record data second, and checks the text of each.
+#[test]
+fn test_spf_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M4[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr
+            .record_header::<Name>()
+            .expect("failed to read record header");
+
+        assert_eq!(header.section(), RecordsSection::Answer);
+        assert_eq!(header.rtype(), Type::SPF);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        let spf = mr
+            .record_data::<Spf>(header.marker())
+            .expect("failed to read SPF record data");
+        records.push((header.name().as_str().to_string(), spf));
+    }
+
+    // the second record joins its two character-strings with no separator
+    assert_eq!(
+        records,
+        vec![
+            (
+                "example.com.".to_string(),
+                Spf {
+                    text: b"v=spf1 -all".to_vec(),
+                },
+            ),
+            (
+                "mail.example.com.".to_string(),
+                Spf {
+                    text: b"v=spf1 ip4:192.0.2.0/24 include:_spf.example.com -all".to_vec(),
+                },
+            ),
+        ]
+    );
+}
+
+// Reads M4 through the records iterator of MessageIterator, which skips records
+// of a type it does not support, and checks that it returns both SPF answers
+// as RecordData::Spf.
+#[test]
+fn test_spf_records_iterator() {
+    let mi = MessageIterator::new(&M4[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // both records are SPF answers
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.rtype, Type::SPF);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    assert_eq!(
+        rdata,
+        vec![
+            RecordData::Spf(Spf {
+                text: b"v=spf1 -all".to_vec(),
+            }),
+            RecordData::Spf(Spf {
+                text: b"v=spf1 ip4:192.0.2.0/24 include:_spf.example.com -all".to_vec(),
+            }),
+        ]
+    );
+}
+
+// Simulates a malformed first SPF answer by shrinking its rdata length to 1,
+// which leaves room for the length octet of its character-string only, and
+// checks that the records iterator returns the error once and then stops.
+#[test]
+fn test_spf_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M4;
     msg[39..41].copy_from_slice(&[0x00, 0x01]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
