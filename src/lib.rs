@@ -6,8 +6,8 @@
 //! # Notable Features
 //!
 //! * Minimal API
-//! * Three independent asynchronous clients for different async runtimes:
-//!   [`tokio`], [`async-std`] and [`smol`]
+//! * Two independent asynchronous clients for different async runtimes:
+//!   [`tokio`] and [`smol`]
 //! * An independent blocking client implemented with [`std::net`]
 //! * Zero memory allocations when parsing records with no variable size fields
 //!   (e.g. [`A`], [`AAAA`])
@@ -17,7 +17,6 @@
 //!
 //! [rsdns]: crate
 //! [`tokio`]: https://docs.rs/tokio
-//! [`async-std`]: https://docs.rs/async-std
 //! [`smol`]: https://docs.rs/smol
 //! [`std::net`]: https://doc.rust-lang.org/std/net
 //! [`A`]: crate::records::data::A
@@ -32,7 +31,7 @@
 //! if you have DNS messages obtained by other means. This part is always present and cannot
 //! be disabled. See the [`message::reader`] module for more details.
 //!
-//! The *clients* part is comprised of four independent implementations
+//! The *clients* part is comprised of three independent implementations
 //! of the client API. Usually an application will use only one of those.
 //! See the [`clients`] module for more information.
 //!
@@ -43,10 +42,9 @@
 //! *rsdns* has several crate features which enable different functionalities:
 //!
 //! 1. `net-tokio` - enables the [`clients::tokio`] module
-//! 2. `net-async-std` - enables the [`clients::async_std`] module
-//! 3. `net-smol` - enables the [`clients::smol`] module
-//! 4. `net-std` - enables the [`clients::std`] module
-//! 5. `socket2` - together with `net-tokio` enables `bind-to-device` support
+//! 2. `net-smol` - enables the [`clients::smol`] module
+//! 3. `net-std` - enables the [`clients::std`] module
+//! 4. `socket2` - together with `net-tokio` enables `bind-to-device` support
 //!    (currently on Linux only)
 //!
 //! Note that none of the features is enabled by default. The [`clients`] module exists only

@@ -23,13 +23,6 @@ pub fn render(crate_name: &str) -> TokenStream {
             #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))]
             use tokio::net::TcpSocket;
         }
-        @else if (crate_name == "async-std") {
-            use async_std::{
-                future::timeout,
-                net::{TcpStream, UdpSocket},
-                io::prelude::{ReadExt, WriteExt}
-            };
-        }
         @else if (crate_name == "smol") {
             use smol::{
                 net::{TcpStream, UdpSocket},
@@ -132,7 +125,7 @@ pub fn render(crate_name: &str) -> TokenStream {
 
                 let future = self.query_raw_impl();
 
-                @if (crate_name == "tokio" || crate_name == "async-std") {
+                @if (crate_name == "tokio") {
                     match timeout(query_lifetime, future).await {
                         Ok(res) => res,
                         Err(_) => Err(Error::Timeout),
@@ -188,7 +181,7 @@ pub fn render(crate_name: &str) -> TokenStream {
                     let future = self.udp_receive_loop();
 
                     if let Some(query_timeout) = query_timeout {
-                        @if (crate_name == "tokio" || crate_name == "async-std") {
+                        @if (crate_name == "tokio") {
                             match timeout(query_timeout, future).await {
                                 Ok(res) => return res,
                                 Err(_) => continue,

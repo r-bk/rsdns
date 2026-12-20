@@ -6,7 +6,7 @@ mod async_client_impl_template;
 #[path = "templates/client.rs"]
 mod client_template;
 
-const NET_CRATES: &[&str] = &["tokio", "async-std", "smol", "std"];
+const NET_CRATES: &[&str] = &["tokio", "smol", "std"];
 
 fn dashes_to_underscores(s: &str) -> String {
     s.to_string().replace('-', "_")

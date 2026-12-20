@@ -10,7 +10,7 @@ To be fast *rsdns* aims to allow DNS message parsing with minimal overhead.
 
 There are crates which implement asynchronous DNS clients, but are built for a single
 async runtime. This somewhat blocks usage of such client in an application built around
-another runtime. *rsdns* closes this gap and genuinely supports three different async
+another runtime. *rsdns* closes this gap and genuinely supports two different async
 runtimes. Moreover, *rsdns* has an independent synchronous client as well.
 
 [![crates.io][crates-badge]][crates-url]
@@ -24,7 +24,7 @@ runtimes. Moreover, *rsdns* has an independent synchronous client as well.
 ## Notable Features
 
 * Minimal API
-* Asynchronous DNS clients for `tokio`, `async-std` and `smol`
+* Asynchronous DNS clients for `tokio` and `smol`
 * Blocking client implemented with `std::net`
 * Zero memory allocations when parsing records with no variable size fields
 * Sockets can be bound to network interfaces by name (available on operating
