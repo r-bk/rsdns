@@ -7,6 +7,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Removed
+
+- (breaking) remove the `async-std` client, since `async-std` is discontinued.
+  Switch to the `smol` client, which has the same API: enable the `net-smol`
+  feature instead of `net-async-std`, and use `clients::smol` instead of
+  `clients::async_std`.
+
 ## [0.23.0] - 2026-04-25
 
 ### Added
@@ -390,3 +399,4 @@ the revamped `MessageReader`.
 [0.21.0]: https://github.com/r-bk/rsdns/compare/v0.20.0...v0.21.0
 [0.22.0]: https://github.com/r-bk/rsdns/compare/v0.21.0...v0.22.0
 [0.23.0]: https://github.com/r-bk/rsdns/compare/v0.22.0...v0.23.0
+[Unreleased]: https://github.com/r-bk/rsdns/compare/v0.23.0...HEAD
