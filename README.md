@@ -48,6 +48,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 2782] - `SRV`
 * [RFC 3596] - `AAAA`
 * [RFC 6844] - `CAA`
+* [RFC 7208] - `SPF`
 * [RFC 7766] - DNS Transport over TCP, TCP message length field handling
 
 [RFC 1035]: https://www.rfc-editor.org/rfc/rfc1035.html
@@ -59,13 +60,8 @@ especially on platforms where *dig* is not originally supported.
 [RFC 3596]: https://www.rfc-editor.org/rfc/rfc3596.html
 [RFC 6844]: https://www.rfc-editor.org/rfc/rfc6844.html
 [RFC 6891]: https://www.rfc-editor.org/rfc/rfc6891.html
+[RFC 7208]: https://www.rfc-editor.org/rfc/rfc7208.html
 [RFC 7766]: https://www.rfc-editor.org/rfc/rfc7766.html
-
-## Roadmap
-
-The next planned features are:
-
-* [RFC 7208](https://www.rfc-editor.org/rfc/rfc7208.html) - `SPF`
 
 ## Changelog
 
