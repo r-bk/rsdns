@@ -4,7 +4,7 @@ use crate::{
 };
 use std::{
     cmp::Ordering,
-    fmt::{self, Debug, Display, Formatter, Write},
+    fmt::{self, Debug, Display, Formatter},
     hash::{Hash, Hasher},
     mem::MaybeUninit,
     str::FromStr,
@@ -164,36 +164,37 @@ impl Name {
     /// # foo().unwrap();
     /// ```
     pub fn text_len(&self) -> usize {
-        let mut counter = TextCounter(0);
-        let _ = self.write_text(&mut counter);
-        counter.0
+        if self.is_root() {
+            return 1;
+        }
+        self.labels()
+            .map(|label| 1 + label.iter().map(|&b| escape_len(b)).sum::<usize>())
+            .sum()
     }
 
-    fn write_text<W: Write>(&self, w: &mut W) -> fmt::Result {
+    fn render(&self, text: &mut TextBuf) {
         if self.is_root() {
-            return w.write_char('.');
+            text.push(b'.');
+            return;
         }
         for label in self.labels() {
-            let mut plain = 0;
-            for (i, &b) in label.iter().enumerate() {
-                let escaped = matches!(b, b'"' | b'$' | b'(' | b')' | b'.' | b';' | b'@' | b'\\');
-                let printable = (0x21..=0x7E).contains(&b);
-                if printable && !escaped {
-                    continue;
+            for &b in label {
+                match escape_len(b) {
+                    1 => text.push(b),
+                    2 => {
+                        text.push(b'\\');
+                        text.push(b);
+                    }
+                    _ => {
+                        text.push(b'\\');
+                        text.push(b'0' + b / 100);
+                        text.push(b'0' + b / 10 % 10);
+                        text.push(b'0' + b % 10);
+                    }
                 }
-                w.write_str(std::str::from_utf8(&label[plain..i]).map_err(|_| fmt::Error)?)?;
-                if printable {
-                    w.write_char('\\')?;
-                    w.write_char(b as char)?;
-                } else {
-                    write!(w, "\\{b:03}")?;
-                }
-                plain = i + 1;
             }
-            w.write_str(std::str::from_utf8(&label[plain..]).map_err(|_| fmt::Error)?)?;
-            w.write_char('.')?;
+            text.push(b'.');
         }
-        Ok(())
     }
 
     fn label_offsets(&self, offsets: &mut [u8; MAX_LABELS]) -> usize {
@@ -298,22 +299,18 @@ impl Hash for Name {
 
 impl Display for Name {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        if f.width().is_none() && f.precision().is_none() {
-            return self.write_text(f);
-        }
-        let mut text = TextBuf {
-            buf: [0u8; MAX_TEXT_LENGTH],
-            len: 0,
-        };
-        self.write_text(&mut text)?;
-        f.pad(std::str::from_utf8(&text.buf[..text.len]).map_err(|_| fmt::Error)?)
+        let mut text = TextBuf::new();
+        self.render(&mut text);
+        f.pad(text.as_str())
     }
 }
 
 impl Debug for Name {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let mut text = TextBuf::new();
+        self.render(&mut text);
         f.write_str("Name(\"")?;
-        self.write_text(f)?;
+        f.write_str(text.as_str())?;
         f.write_str("\")")
     }
 }
@@ -324,29 +321,40 @@ impl From<Name> for String {
     }
 }
 
-struct TextCounter(usize);
-
-impl Write for TextCounter {
-    fn write_str(&mut self, s: &str) -> fmt::Result {
-        self.0 += s.len();
-        Ok(())
+#[inline]
+fn escape_len(b: u8) -> usize {
+    match b {
+        b'"' | b'$' | b'(' | b')' | b'.' | b';' | b'@' | b'\\' => 2,
+        0x21..=0x7E => 1,
+        _ => 4,
     }
 }
 
 struct TextBuf {
-    buf: [u8; MAX_TEXT_LENGTH],
+    buf: [MaybeUninit<u8>; MAX_TEXT_LENGTH],
     len: usize,
 }
 
-impl Write for TextBuf {
-    fn write_str(&mut self, s: &str) -> fmt::Result {
-        let end = self.len + s.len();
-        self.buf
-            .get_mut(self.len..end)
-            .ok_or(fmt::Error)?
-            .copy_from_slice(s.as_bytes());
-        self.len = end;
-        Ok(())
+impl TextBuf {
+    fn new() -> Self {
+        Self {
+            buf: [MaybeUninit::uninit(); MAX_TEXT_LENGTH],
+            len: 0,
+        }
+    }
+
+    #[inline]
+    fn push(&mut self, b: u8) {
+        debug_assert!(b.is_ascii());
+        self.buf[self.len].write(b);
+        self.len += 1;
+    }
+
+    fn as_str(&self) -> &str {
+        let text = &self.buf[..self.len];
+        unsafe {
+            std::str::from_utf8_unchecked(&*(text as *const [MaybeUninit<u8>] as *const [u8]))
+        }
     }
 }
 
