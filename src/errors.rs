@@ -65,12 +65,6 @@ pub enum Error {
     #[error("buffer window end reached unexpectedly")]
     EndOfWindow,
 
-    #[error("cursor is already in window mode")]
-    CursorAlreadyInWindow,
-
-    #[error("cursor not in window mode")]
-    CursorNotInWindow,
-
     #[error("cursor window error: window_end {window_end}, pos {pos}")]
     CursorWindowError { window_end: usize, pos: usize },
 

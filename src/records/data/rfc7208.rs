@@ -32,7 +32,7 @@ mod tests {
 
     // Parses the SPF data of the first rd_len bytes of buf.
     fn read(buf: &[u8], rd_len: usize) -> Result<Spf> {
-        Cursor::new(buf).read_rr_data(rd_len)
+        Cursor::new(buf).read_rdata(rd_len)
     }
 
     // A record split into several character-strings reads as their

@@ -32,15 +32,12 @@ pub struct Srv {
 rr_data!(Srv, Type::SRV);
 
 impl RrDataReader<Srv> for Cursor<'_> {
-    fn read_rr_data(&mut self, rd_len: usize) -> Result<Srv> {
-        self.window(rd_len)?;
-        let rr = Ok(Srv {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Srv> {
+        Ok(Srv {
             priority: self.u16_be()?,
             weight: self.u16_be()?,
             port: self.u16_be()?,
             target: self.read()?,
-        });
-        self.close_window()?;
-        rr
+        })
     }
 }
