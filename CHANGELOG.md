@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - (breaking) remove `InlineName` and the `DName` trait. Use `Name`, the only
   owned domain name type. `MessageReader::record_header()` no longer takes a
   type argument.
+- (breaking) remove `Error::CursorAlreadyInWindow` and
+  `Error::CursorNotInWindow`, which nothing returns any more.
 
 ### Changed
 
@@ -43,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   SQL must escape it.
 - reject a name longer than 255 bytes in wire format, the limit of [RFC 1035].
   A name of 256 bytes was accepted before.
+- `MessageReader::record_data_at()`, `record_data_bytes_at()` and
+  `name_ref_at()` no longer have undefined behaviour when given a
+  `RecordMarker` of another, longer message.
+- remove undefined behaviour from the buffer handling of the clients.
 
 [RFC 1035]: https://www.rfc-editor.org/rfc/rfc1035.html#section-2.3.4
 [RFC 2181]: https://www.rfc-editor.org/rfc/rfc2181.html#section-11
