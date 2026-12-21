@@ -69,14 +69,6 @@ impl<'a> WCursor<'a> {
     }
 
     #[inline]
-    pub unsafe fn u8_unchecked(&mut self, val: u8) {
-        unsafe {
-            *self.buf.get_unchecked_mut(self.pos) = val;
-        }
-        self.pos += 1;
-    }
-
-    #[inline]
     pub unsafe fn bytes_unchecked(&mut self, buf: &[u8]) {
         unsafe {
             self.buf

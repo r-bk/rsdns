@@ -52,16 +52,15 @@ macro_rules! return_false {
 macro_rules! return_label {
     ($bytes:ident, $pos:ident, $dn:expr) => {
         let _ = $dn;
-        names::check_label_bytes($bytes)?;
         return Ok(Some(LabelRef { $bytes, $pos }));
     };
 }
 
 macro_rules! return_true {
     ($bytes:ident, $pos:ident, $dn:expr) => {
+        let _ = $bytes;
         let _ = $pos;
         let _ = $dn;
-        names::check_label_bytes($bytes)?;
         return Ok(true);
     };
 }
@@ -73,11 +72,11 @@ macro_rules! append_label {
     };
 }
 
-macro_rules! check_label {
+macro_rules! skip_label {
     ($bytes:ident, $pos:ident, $dn:expr) => {
+        let _ = $bytes;
         let _ = $pos;
         let _ = $dn;
-        names::check_label_bytes($bytes)?;
     };
 }
 

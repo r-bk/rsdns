@@ -2,7 +2,7 @@ use crate::{
     Error, Result,
     bytes::{Cursor, Reader},
     constants::DOMAIN_NAME_MAX_POINTERS,
-    names::{self, Name, NameBuf},
+    names::{Name, NameBuf},
 };
 
 #[macro_use]
@@ -152,7 +152,7 @@ pub(crate) fn skip_domain_name(c: &mut Cursor<'_>) -> Result<usize> {
         done,
         (),
         break_loop,
-        check_label
+        skip_label
     );
 
     let _ = done; // make clippy happy

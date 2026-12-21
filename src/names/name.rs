@@ -1,4 +1,7 @@
-use crate::{Error, Result, constants::DOMAIN_NAME_MAX_LENGTH};
+use crate::{
+    Error, Result,
+    constants::{DOMAIN_NAME_LABEL_MAX_LENGTH, DOMAIN_NAME_MAX_LENGTH},
+};
 use std::{
     cmp::Ordering,
     fmt::{self, Debug, Display, Formatter, Write},
@@ -10,7 +13,7 @@ const INLINE_CAPACITY: usize = 22;
 
 const MAX_LABELS: usize = DOMAIN_NAME_MAX_LENGTH / 2;
 
-const MAX_TEXT_LENGTH: usize = DOMAIN_NAME_MAX_LENGTH - 1;
+const MAX_TEXT_LENGTH: usize = 1004;
 
 #[derive(Clone)]
 enum Repr {
@@ -24,22 +27,25 @@ enum Repr {
 /// the name ends with the zero-length label of the root zone. A name of up to 22 bytes in this
 /// format is stored inline, a longer one on the heap.
 ///
-/// The text form of a name, written by [Display], is `example.com.`.
-/// The trailing period denotes the root zone.
+/// A label may hold any byte. The text form of a name, written by [Display], is `example.com.`.
+/// The trailing period denotes the root zone. A byte that is not printable ASCII is written as
+/// `\DDD`, its value in three decimal digits, and the characters `.`, `\`, `"`, `(`, `)`, `;`, `@`
+/// and `$` are preceded by `\`. Parsing a name from text accepts the same escapes.
 ///
 /// Domain name max length, as defined in [RFC 1035], is 255 bytes in wire format.
 ///
-/// Names are compared case-insensitively: an ASCII letter matches its other case. Names are
-/// ordered in the canonical DNS name order: by labels, starting from the rightmost one.
+/// Names are compared case-insensitively: an ASCII letter matches its other case, while any
+/// other byte matches only itself. Names are ordered in the canonical DNS name order: by labels,
+/// starting from the rightmost one.
 ///
 /// Specifications:
 ///
-/// - [RFC 1035 section 2.3.1](https://www.rfc-editor.org/rfc/rfc1035.html#section-2.3.1)
 /// - [RFC 1035 section 2.3.4](https://www.rfc-editor.org/rfc/rfc1035.html#section-2.3.4)
 /// - [RFC 1035 section 3.1](https://www.rfc-editor.org/rfc/rfc1035.html#section-3.1)
-/// - [RFC 1101 section 3.1](https://www.rfc-editor.org/rfc/rfc1101.html#section-3.1)
+/// - [RFC 1035 section 5.1](https://www.rfc-editor.org/rfc/rfc1035.html#section-5.1)
 /// - [RFC 2181 section 11](https://www.rfc-editor.org/rfc/rfc2181#section-11)
 /// - [RFC 4034 section 6.1](https://www.rfc-editor.org/rfc/rfc4034.html#section-6.1)
+/// - [RFC 4343](https://www.rfc-editor.org/rfc/rfc4343.html)
 ///
 /// [RFC 1035]: https://www.rfc-editor.org/rfc/rfc1035.html#section-3.1
 #[derive(Clone)]
@@ -167,7 +173,23 @@ impl Name {
             return w.write_char('.');
         }
         for label in self.labels() {
-            w.write_str(std::str::from_utf8(label).map_err(|_| fmt::Error)?)?;
+            let mut plain = 0;
+            for (i, &b) in label.iter().enumerate() {
+                let escaped = matches!(b, b'"' | b'$' | b'(' | b')' | b'.' | b';' | b'@' | b'\\');
+                let printable = (0x21..=0x7E).contains(&b);
+                if printable && !escaped {
+                    continue;
+                }
+                w.write_str(std::str::from_utf8(&label[plain..i]).map_err(|_| fmt::Error)?)?;
+                if printable {
+                    w.write_char('\\')?;
+                    w.write_char(b as char)?;
+                } else {
+                    write!(w, "\\{b:03}")?;
+                }
+                plain = i + 1;
+            }
+            w.write_str(std::str::from_utf8(&label[plain..]).map_err(|_| fmt::Error)?)?;
             w.write_char('.')?;
         }
         Ok(())
@@ -351,15 +373,85 @@ impl NameBuf {
             return Ok(nb);
         }
 
-        let body = bytes.strip_suffix(b".").unwrap_or(bytes);
-        for label in body.split(|b| *b == b'.') {
-            nb.append_label(label)?;
+        let mut label = [0u8; DOMAIN_NAME_LABEL_MAX_LENGTH];
+        let mut label_len = 0;
+        let mut i = 0;
+
+        while i < bytes.len() {
+            let b = bytes[i];
+            i += 1;
+            let value = match b {
+                b'.' => {
+                    nb.append_text_label(&label, label_len)?;
+                    label_len = 0;
+                    continue;
+                }
+                b'\\' => {
+                    let (value, size) = Self::unescape(&bytes[i..])?;
+                    i += size;
+                    value
+                }
+                0x21..=0x7E => b,
+                _ => {
+                    return Err(Error::DomainNameLabelInvalidChar(
+                        "domain name label invalid character",
+                        b,
+                    ));
+                }
+            };
+            if label_len < DOMAIN_NAME_LABEL_MAX_LENGTH {
+                label[label_len] = value;
+            }
+            label_len += 1;
+        }
+
+        if label_len > 0 {
+            nb.append_text_label(&label, label_len)?;
         }
         Ok(nb)
     }
 
+    fn unescape(bytes: &[u8]) -> Result<(u8, usize)> {
+        let bad_escape = |b| Error::DomainNameLabelInvalidChar("domain name label bad escape", b);
+        match bytes.first() {
+            Some(d) if d.is_ascii_digit() => {
+                let digits = bytes
+                    .get(..3)
+                    .filter(|ds| ds.iter().all(u8::is_ascii_digit))
+                    .ok_or(bad_escape(*d))?;
+                let value = digits
+                    .iter()
+                    .fold(0u16, |v, d| v * 10 + u16::from(d - b'0'));
+                let value = u8::try_from(value).map_err(|_| bad_escape(*d))?;
+                Ok((value, 3))
+            }
+            Some(&c) if (0x20..=0x7E).contains(&c) => Ok((c, 1)),
+            Some(&c) => Err(Error::DomainNameLabelInvalidChar(
+                "domain name label invalid character",
+                c,
+            )),
+            None => Err(bad_escape(b'\\')),
+        }
+    }
+
+    fn append_text_label(
+        &mut self,
+        label: &[u8; DOMAIN_NAME_LABEL_MAX_LENGTH],
+        len: usize,
+    ) -> Result<()> {
+        if len > DOMAIN_NAME_LABEL_MAX_LENGTH {
+            return Err(Error::DomainNameLabelTooLong(len));
+        }
+        self.append_label(&label[..len])
+    }
+
     pub(crate) fn append_label(&mut self, label: &[u8]) -> Result<()> {
-        super::check_label_bytes(label)?;
+        if label.is_empty() {
+            return Err(Error::DomainNameLabelIsEmpty);
+        }
+        if label.len() > DOMAIN_NAME_LABEL_MAX_LENGTH {
+            return Err(Error::DomainNameLabelTooLong(label.len()));
+        }
 
         let end = self.len + 1 + label.len();
         if end + 1 > DOMAIN_NAME_MAX_LENGTH {
@@ -443,6 +535,13 @@ mod tests {
             "EXAMPLE.com",
             "EXAMPLE.COM",
             "EXAMPLE.COM.",
+            "3c-",
+            "co-",
+            "example-.com",
+            "-xample.com",
+            "examp|e.com",
+            "*.example.com",
+            "0/26.2.0.192.in-addr.arpa",
             dn_253.as_str(),
             dn_254.as_str(),
         ];
@@ -462,17 +561,22 @@ mod tests {
         // the longest name takes exactly 255 bytes in wire format
         assert_eq!(name(&dn_253).as_wire().len(), 255);
 
+        let label_64 = "a".repeat(64);
+
         let failure_cases = &[
             "",
             "..",
-            "3c-",
-            "co-",
+            ".com",
             "example..com",
             "sub..example.com",
-            "example-.com",
-            "-xample.com",
-            "examp|e.com",
             "exa\u{203C}ple.com",
+            "exa mple.com",
+            "exa\tmple.com",
+            "example\\",
+            "exa\\1mple.com",
+            "exa\\12.com",
+            "exa\\256mple.com",
+            label_64.as_str(),
             dn_255.as_str(),
         ];
 
@@ -636,6 +740,9 @@ mod tests {
             "Z.a.example",
             "zABC.a.EXAMPLE",
             "z.example",
+            "\\001.z.example",
+            "*.z.example",
+            "\\200.z.example",
         ];
 
         // sort the names given in reverse order
@@ -677,10 +784,15 @@ mod tests {
         assert_eq!(format!("{dn:*^16}"), "**example.com.**");
         assert_eq!(format!("{dn:.7}"), "example");
 
-        // the text of the longest name fits the buffer used for padding
-        let l_63 = "a".repeat(63);
-        let l_61 = "a".repeat(61);
-        let dn = name(&[l_63.as_str(), &l_63, &l_63, &l_61].join("."));
+        // the longest text: four labels filling 255 bytes, every byte escaped as \DDD
+        let mut nb = NameBuf::new();
+        for len in [63, 63, 63, 61] {
+            nb.append_label(&vec![0u8; len]).unwrap();
+        }
+        let dn = nb.finish();
+        assert_eq!(dn.text_len(), MAX_TEXT_LENGTH);
+
+        // it fits the buffer used for padding
         assert_eq!(format!("{dn:>1}").len(), MAX_TEXT_LENGTH);
 
         // the debug form shows the text
@@ -688,5 +800,75 @@ mod tests {
             format!("{:?}", name("Example.com")),
             "Name(\"Example.com.\")"
         );
+    }
+
+    #[test]
+    fn test_any_byte_in_label() {
+        // a label holds bytes that text cannot show plainly: a dot, a backslash,
+        // zone file special characters, a space, and bytes outside printable ASCII
+        let mut nb = NameBuf::new();
+        nb.append_label(b"\x00.\\\"();@$ \x7F\xFF*/-_aZ").unwrap();
+        nb.append_label(b"example").unwrap();
+        let dn = nb.finish();
+
+        // the text escapes them as dig does
+        let text = r#"\000\.\\\"\(\)\;\@\$\032\127\255*/-_aZ.example."#;
+        assert_eq!(dn.to_string(), text);
+        assert_eq!(dn.text_len(), text.len());
+
+        // the text parses back to the same bytes
+        assert_eq!(name(text).as_wire(), dn.as_wire());
+    }
+
+    #[test]
+    fn test_text_round_trip() {
+        // every byte value survives the trip to text and back
+        for b in 0..=255u8 {
+            let mut nb = NameBuf::new();
+            nb.append_label(&[b, b]).unwrap();
+            let dn = nb.finish();
+
+            let parsed = name(&dn.to_string());
+            assert_eq!(parsed.as_wire(), dn.as_wire(), "{b:#04X}");
+        }
+    }
+
+    #[test]
+    fn test_unescape() {
+        // \X stands for X, \DDD for the byte of that decimal value
+        assert_eq!(name("a\\.b.com").as_wire(), b"\x03a.b\x03com\x00");
+        assert_eq!(name("a\\bc.com").as_wire(), b"\x03abc\x03com\x00");
+        assert_eq!(
+            name("\\065\\000\\255.com").as_wire(),
+            b"\x03A\x00\xFF\x03com\x00"
+        );
+        assert_eq!(name("a\\ b.com").as_wire(), b"\x03a b\x03com\x00");
+
+        // an escaped dot at the end belongs to the label rather than ending the name
+        assert_eq!(name("com\\.").as_wire(), b"\x04com.\x00");
+
+        // an escaped byte counts once towards the label length
+        let label_63 = "\\000".repeat(63);
+        assert_eq!(name(&label_63).as_wire().len(), 65);
+        let label_64 = "\\000".repeat(64);
+        assert!(matches!(
+            Name::from_str(&label_64),
+            Err(Error::DomainNameLabelTooLong(64))
+        ));
+    }
+
+    #[test]
+    fn test_any_byte_compares() {
+        // only ASCII letters match their other case, other bytes match exactly
+        assert_eq!(name("A\\200.com"), name("a\\200.com"));
+        assert_ne!(name("\\200.com"), name("\\224.com"));
+        assert_ne!(name("a\\..com"), name("a.\\..com"));
+        assert_ne!(name("a\\.b.com"), name("a.b.com"));
+
+        // comparing with text parses its escapes
+        assert_eq!(name("a\\.b.com"), "A\\.b.com");
+        assert_eq!(name("a\\.b.com"), "a\\046b.com.");
+        assert_ne!(name("a\\.b.com"), "a.b.com");
+        assert_ne!(name("a\\.b.com"), "a\\.b.com\\");
     }
 }

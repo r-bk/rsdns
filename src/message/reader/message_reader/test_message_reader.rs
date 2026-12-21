@@ -2,7 +2,7 @@ use crate::{
     Error,
     message::{RecordsSection, reader::*},
     names::Name,
-    records::{Class, Type, data::*},
+    records::{Class, RecordSet, Type, data::*},
 };
 use std::{
     net::{Ipv4Addr, Ipv6Addr},
@@ -208,6 +208,35 @@ const M4: [u8; 125] = [
     0x20, 0x1d, 0x69, 0x6e, 0x63, 0x6c, 0x75, 0x64, 0x65, 0x3a, 0x5f, 0x73, // | .include:_s| 94
     0x70, 0x66, 0x2e, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x2e, 0x63, // |pf.example.c| 106
     0x6f, 0x6d, 0x20, 0x2d, 0x61, 0x6c, 0x6c,                               // |om -all|      118
+];
+
+// ; <<>> PTR query for 192.0.2.5, delegated as in RFC 2317
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;5.2.0.192.in-addr.arpa.       IN     PTR
+//
+// ;; ANSWER SECTION:
+// 5.2.0.192.in-addr.arpa.        300    IN     CNAME  5.0/26.2.0.192.in-addr.arpa.
+// 5.0/26.2.0.192.in-addr.arpa.   300    IN     PTR    host.example.com.
+#[rustfmt::skip]
+const M5: [u8; 91] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: 5.2.0.192.in-addr.arpa. PTR IN
+    0x01, 0x35, 0x01, 0x32, 0x01, 0x30, 0x03, 0x31, 0x39, 0x32, 0x07, 0x69, // |.5.2.0.192.i| 12
+    0x6e, 0x2d, 0x61, 0x64, 0x64, 0x72, 0x04, 0x61, 0x72, 0x70, 0x61, 0x00, // |n-addr.arpa.| 24
+    0x00, 0x0c, 0x00, 0x01,                                                 // |....|         36
+    // Answer 1 header: ptr->12, type=5, class=1, ttl=300, rdlen=9
+    0xc0, 0x0c, 0x00, 0x05, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x09, // |.........,..| 40
+    // Answer 1 RDATA: 5.0/26 + ptr->14 (2.0.192.in-addr.arpa.)
+    0x01, 0x35, 0x04, 0x30, 0x2f, 0x32, 0x36, 0xc0, 0x0e,                   // |.5.0/26..|    52
+    // Answer 2 header: ptr->52, type=12, class=1, ttl=300, rdlen=18
+    0xc0, 0x34, 0x00, 0x0c, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x12, // |.4.......,..| 61
+    // Answer 2 RDATA: host.example.com.
+    0x04, 0x68, 0x6f, 0x73, 0x74, 0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, // |.host.exampl| 73
+    0x65, 0x03, 0x63, 0x6f, 0x6d, 0x00,                                     // |e.com.|       85
 ];
 
 #[test]
@@ -761,4 +790,63 @@ fn test_seek_additional() {
     assert_eq!(record_header.name.to_string(), "dns0.bbc.co.uk.");
     let a_record = mr.record_data::<A>(record_header.marker()).unwrap();
     assert_eq!(a_record.address, Ipv4Addr::from_str("198.51.44.9").unwrap());
+}
+
+#[test]
+fn test_any_byte_in_names_iterator() {
+    // RFC 2317 delegates a reverse zone to a name with a '/' in a label;
+    // the records iterator reads the CNAME into that zone and its PTR record
+    let mi = MessageIterator::new(&M5[..]).expect("failed to create MessageIterator");
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+    assert_eq!(records.len(), 2);
+
+    // the CNAME points into the delegated zone
+    let (_, cname) = &records[0];
+    assert_eq!(cname.name.to_string(), "5.2.0.192.in-addr.arpa.");
+    match &cname.rdata {
+        RecordData::Cname(c) => assert_eq!(c.cname.to_string(), "5.0/26.2.0.192.in-addr.arpa."),
+        rd => panic!("unexpected record data {rd:?}"),
+    }
+
+    // the PTR record is owned by the name with the '/'
+    let (_, ptr) = &records[1];
+    assert_eq!(ptr.name.to_string(), "5.0/26.2.0.192.in-addr.arpa.");
+    match &ptr.rdata {
+        RecordData::Ptr(p) => assert_eq!(p.ptrdname.to_string(), "host.example.com."),
+        rd => panic!("unexpected record data {rd:?}"),
+    }
+}
+
+#[test]
+fn test_any_byte_in_names_message_reader() {
+    // MessageReader reads and skips names with a '/' in a label
+    let mut mr = MessageReader::new(&M5[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read header");
+    mr.skip_questions().expect("failed to skip questions");
+
+    // read the CNAME record
+    let header = mr.record_header().expect("failed to read CNAME header");
+    let cname = mr
+        .record_data::<Cname>(header.marker())
+        .expect("failed to read CNAME data");
+    assert_eq!(cname.cname.to_string(), "5.0/26.2.0.192.in-addr.arpa.");
+
+    // skip the PTR record, reading its owner name by reference
+    let header_ref = mr.record_header_ref().expect("failed to read PTR header");
+    assert_eq!(header_ref.rtype(), Type::PTR);
+    mr.skip_record_data(header_ref.marker())
+        .expect("failed to skip PTR data");
+    assert!(!mr.has_records());
+}
+
+#[test]
+fn test_any_byte_in_names_record_set() {
+    // RecordSet follows the CNAME into the delegated zone and returns its PTR record
+    let rrset = RecordSet::<Ptr>::from_msg(&M5[..]).expect("failed to read PTR records");
+    assert_eq!(rrset.name.to_string(), "5.0/26.2.0.192.in-addr.arpa.");
+    assert_eq!(rrset.rdata.len(), 1);
+    assert_eq!(rrset.rdata[0].ptrdname.to_string(), "host.example.com.");
 }

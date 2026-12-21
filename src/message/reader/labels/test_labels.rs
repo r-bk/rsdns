@@ -228,3 +228,25 @@ fn test_skip_compressed_name() {
         assert_eq!(cursor.pos(), t.1);
     }
 }
+
+#[test]
+fn test_any_byte_in_label() {
+    // a label may hold any byte: a '/', a '*', a '.', a zero byte and 0xFF
+    let packet = b"\x040/26\x01*\x03a.b\x02\x00\xFF\x03com\x00";
+
+    // the name is read with its bytes as they are
+    let dn: Name = read_domain_name(&mut Cursor::new(&packet[..])).unwrap();
+    assert_eq!(dn.as_wire(), &packet[..]);
+    assert_eq!(dn.to_string(), "0/26.*.a\\.b.\\000\\255.com.");
+
+    // the name is skipped as a whole
+    let mut cursor = Cursor::new(&packet[..]);
+    skip_domain_name(&mut cursor).unwrap();
+    assert_eq!(cursor.pos(), packet.len());
+
+    // the labels iterator returns the bytes as they are
+    let labels: Vec<&[u8]> = Labels::new(Cursor::new(&packet[..]))
+        .map(|l| l.unwrap().bytes())
+        .collect();
+    assert_eq!(labels, [&b"0/26"[..], b"*", b"a.b", b"\x00\xFF", b"com"]);
+}
