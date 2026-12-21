@@ -12,3 +12,11 @@ criterion = "0.8.2"
 [[bench]]
 name = "rrset"
 harness = false
+
+[[bench]]
+name = "records"
+harness = false
+
+[[bench]]
+name = "name"
+harness = false
