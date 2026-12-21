@@ -2,7 +2,8 @@ use crate::{Error, Result, bytes::WCursor, names::NameBuf};
 
 impl WCursor<'_> {
     pub fn write_domain_name(&mut self, name: &str) -> Result<usize> {
-        let mut nb = NameBuf::from_text(name)?;
+        let mut nb = NameBuf::new();
+        nb.parse(name)?;
         let wire = nb.wire();
         if self.len() < wire.len() {
             return Err(Error::BufferTooShort(self.pos() + wire.len()));

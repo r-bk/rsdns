@@ -6,6 +6,7 @@ use std::{
     cmp::Ordering,
     fmt::{self, Debug, Display, Formatter, Write},
     hash::{Hash, Hasher},
+    mem::MaybeUninit,
     str::FromStr,
 };
 
@@ -230,7 +231,7 @@ impl TryFrom<&str> for Name {
     type Error = Error;
 
     fn try_from(value: &str) -> Result<Self> {
-        Ok(NameBuf::from_text(value)?.finish())
+        value.parse()
     }
 }
 
@@ -238,7 +239,9 @@ impl FromStr for Name {
     type Err = Error;
 
     fn from_str(s: &str) -> Result<Self> {
-        Ok(NameBuf::from_text(s)?.finish())
+        let mut nb = NameBuf::new();
+        nb.parse(s)?;
+        Ok(nb.finish())
     }
 }
 
@@ -252,10 +255,8 @@ impl Eq for Name {}
 
 impl PartialEq<&str> for Name {
     fn eq(&self, other: &&str) -> bool {
-        match NameBuf::from_text(other) {
-            Ok(mut nb) => nb.wire().eq_ignore_ascii_case(self.as_wire()),
-            Err(_) => false,
-        }
+        let mut nb = NameBuf::new();
+        nb.parse(other).is_ok() && nb.wire().eq_ignore_ascii_case(self.as_wire())
     }
 }
 
@@ -350,30 +351,27 @@ impl Write for TextBuf {
 }
 
 pub(crate) struct NameBuf {
-    buf: [u8; DOMAIN_NAME_MAX_LENGTH],
+    buf: [MaybeUninit<u8>; DOMAIN_NAME_MAX_LENGTH],
     len: usize,
 }
 
 impl NameBuf {
     pub(crate) fn new() -> Self {
         Self {
-            buf: [0u8; DOMAIN_NAME_MAX_LENGTH],
+            buf: [MaybeUninit::uninit(); DOMAIN_NAME_MAX_LENGTH],
             len: 0,
         }
     }
 
-    pub(crate) fn from_text(s: &str) -> Result<Self> {
+    pub(crate) fn parse(&mut self, s: &str) -> Result<()> {
         let bytes = s.as_bytes();
         if bytes.is_empty() {
             return Err(Error::DomainNameLabelIsEmpty);
         }
-
-        let mut nb = Self::new();
         if bytes == b"." {
-            return Ok(nb);
+            return Ok(());
         }
 
-        let mut label = [0u8; DOMAIN_NAME_LABEL_MAX_LENGTH];
         let mut label_len = 0;
         let mut i = 0;
 
@@ -382,7 +380,7 @@ impl NameBuf {
             i += 1;
             let value = match b {
                 b'.' => {
-                    nb.append_text_label(&label, label_len)?;
+                    self.close_text_label(label_len)?;
                     label_len = 0;
                     continue;
                 }
@@ -399,16 +397,16 @@ impl NameBuf {
                     ));
                 }
             };
-            if label_len < DOMAIN_NAME_LABEL_MAX_LENGTH {
-                label[label_len] = value;
+            if let Some(byte) = self.buf.get_mut(self.len + 1 + label_len) {
+                byte.write(value);
             }
             label_len += 1;
         }
 
         if label_len > 0 {
-            nb.append_text_label(&label, label_len)?;
+            self.close_text_label(label_len)?;
         }
-        Ok(nb)
+        Ok(())
     }
 
     fn unescape(bytes: &[u8]) -> Result<(u8, usize)> {
@@ -434,42 +432,44 @@ impl NameBuf {
         }
     }
 
-    fn append_text_label(
-        &mut self,
-        label: &[u8; DOMAIN_NAME_LABEL_MAX_LENGTH],
-        len: usize,
-    ) -> Result<()> {
+    fn close_text_label(&mut self, len: usize) -> Result<()> {
+        let end = self.check_label(len)?;
+        self.buf[self.len].write(len as u8);
+        self.len = end;
+        Ok(())
+    }
+
+    fn check_label(&self, len: usize) -> Result<usize> {
+        if len == 0 {
+            return Err(Error::DomainNameLabelIsEmpty);
+        }
         if len > DOMAIN_NAME_LABEL_MAX_LENGTH {
             return Err(Error::DomainNameLabelTooLong(len));
         }
-        self.append_label(&label[..len])
-    }
-
-    pub(crate) fn append_label(&mut self, label: &[u8]) -> Result<()> {
-        if label.is_empty() {
-            return Err(Error::DomainNameLabelIsEmpty);
-        }
-        if label.len() > DOMAIN_NAME_LABEL_MAX_LENGTH {
-            return Err(Error::DomainNameLabelTooLong(label.len()));
-        }
-
-        let end = self.len + 1 + label.len();
+        let end = self.len + 1 + len;
         if end + 1 > DOMAIN_NAME_MAX_LENGTH {
             return Err(Error::DomainNameTooLong(end + 1));
         }
+        Ok(end)
+    }
 
-        self.buf[self.len] = label.len() as u8;
-        self.buf[self.len + 1..end].copy_from_slice(label);
+    pub(crate) fn append_label(&mut self, label: &[u8]) -> Result<()> {
+        let end = self.check_label(label.len())?;
+        self.buf[self.len].write(label.len() as u8);
+        for (dst, src) in self.buf[self.len + 1..end].iter_mut().zip(label) {
+            dst.write(*src);
+        }
         self.len = end;
         Ok(())
     }
 
     pub(crate) fn wire(&mut self) -> &[u8] {
-        self.buf[self.len] = 0;
-        &self.buf[..self.len + 1]
+        self.buf[self.len].write(0);
+        let wire = &self.buf[..=self.len];
+        unsafe { &*(wire as *const [MaybeUninit<u8>] as *const [u8]) }
     }
 
-    pub(crate) fn finish(mut self) -> Name {
+    pub(crate) fn finish(&mut self) -> Name {
         Name::from_wire(self.wire())
     }
 }
@@ -630,7 +630,7 @@ mod tests {
         let l_61 = "c".repeat(61);
 
         // a fourth label of 62 bytes would need 256 bytes with the root
-        let res = NameBuf::from_text(&[l_63.as_str(), &l_63, &l_63, &l_62].join("."));
+        let res = NameBuf::new().parse(&[l_63.as_str(), &l_63, &l_63, &l_62].join("."));
         assert!(matches!(res, Err(Error::DomainNameTooLong(256))));
 
         // a fourth label of 61 bytes fills exactly 255 bytes
