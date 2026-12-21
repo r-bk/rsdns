@@ -6,6 +6,7 @@ pub fn render(crate_name: &str) -> TokenStream {
             clients::config::{ProtocolStrategy, Recursion, ClientConfig, EDns},
             constants::DNS_MESSAGE_BUFFER_MIN_LENGTH,
             message::{reader::MessageReader, Flags, QueryWriter},
+            names::Name,
             records::{data::RData, Class, RecordSet, Opt, Type},
             Error, Result,
         };
@@ -60,6 +61,7 @@ pub fn render(crate_name: &str) -> TokenStream {
                 }
                 let mut ctx = ClientCtx {
                     qname,
+                    name: Name::try_from(qname)?,
                     qtype,
                     qclass,
                     sock: &self.sock,
@@ -110,6 +112,7 @@ pub fn render(crate_name: &str) -> TokenStream {
 
         struct ClientCtx<'a, 'b, 'c, 'd> {
             qname: &'a str,
+            name: Name,
             qtype: Type,
             qclass: Class,
             sock: &'b UdpSocket,
@@ -220,7 +223,7 @@ pub fn render(crate_name: &str) -> TokenStream {
                     if let Ok(question) = mr.the_question()
                         && question.qtype == self.qtype
                         && question.qclass == self.qclass
-                        && question.qname == self.qname
+                        && question.qname == self.name
                     {
                         return Ok((size, header.flags));
                     }

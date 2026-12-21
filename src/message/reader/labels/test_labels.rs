@@ -46,7 +46,7 @@ fn test_basic_flow() {
     let packet = b"\x03sub\x07example\x03com\x00";
     let dn: Name = read_domain_name(&mut Cursor::new(&packet[..])).unwrap();
 
-    assert_eq!(dn.as_str(), "sub.example.com.");
+    assert_eq!(dn.to_string(), "sub.example.com.");
 }
 
 #[test]
@@ -55,7 +55,7 @@ fn test_root_domain_name() {
 
     let dn: Name = read_domain_name(&mut Cursor::new(&packet[..])).unwrap();
 
-    assert_eq!(dn.as_str(), ".");
+    assert_eq!(dn.to_string(), ".");
 }
 
 #[test]
@@ -64,7 +64,7 @@ fn test_basic_flow_with_pointers() {
 
     let dn: Name = read_domain_name(&mut Cursor::with_pos(&packet[..], 15)).unwrap();
 
-    assert_eq!(dn.as_str(), "sub.example.com.");
+    assert_eq!(dn.to_string(), "sub.example.com.");
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn test_too_much_pointers() {
     {
         let dn: Name =
             read_domain_name(&mut Cursor::with_pos(packet.as_ref(), packet.len() - 2)).unwrap();
-        assert_eq!(dn.as_str(), "example.com.");
+        assert_eq!(dn.to_string(), "example.com.");
     }
 
     {
@@ -132,7 +132,7 @@ fn test_cursor_read() {
     let mut cursor = Cursor::new(&packet[..]);
     let dn: Name = cursor.read().unwrap();
 
-    assert_eq!(dn.as_str(), "sub.example.com.");
+    assert_eq!(dn.to_string(), "sub.example.com.");
 }
 
 #[test]
@@ -162,6 +162,31 @@ fn test_labels() {
 }
 
 #[test]
+fn test_name_length_limit() {
+    // labels of 63, 63, 63 and 61 bytes take 255 bytes on the wire, the most a name may take
+    let mut packet = Vec::new();
+    for len in [63, 63, 63, 61] {
+        packet.push(len as u8);
+        packet.extend(std::iter::repeat_n(b'a', len));
+    }
+    packet.push(0);
+    let dn: Name = read_domain_name(&mut Cursor::new(&packet)).unwrap();
+    assert_eq!(dn.as_wire(), &packet[..]);
+
+    // one more byte in the last label makes 256 bytes, which is too long
+    let mut packet = Vec::new();
+    for len in [63, 63, 63, 62] {
+        packet.push(len as u8);
+        packet.extend(std::iter::repeat_n(b'a', len));
+    }
+    packet.push(0);
+    assert!(matches!(
+        read_domain_name(&mut Cursor::new(&packet)),
+        Err(Error::DomainNameTooLong(256))
+    ));
+}
+
+#[test]
 fn test_read_compressed_name() {
     let expectations: &[(usize, &str, usize)] = &[
         (12, "ibm.com.", 21),
@@ -178,7 +203,7 @@ fn test_read_compressed_name() {
     for t in expectations {
         let mut cursor = Cursor::with_pos(&IBM_NS[..], t.0);
         let dn: Name = read_domain_name(&mut cursor).unwrap();
-        assert_eq!(dn.as_str(), t.1);
+        assert_eq!(dn.to_string(), t.1);
         assert_eq!(cursor.pos(), t.2);
     }
 }

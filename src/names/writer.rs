@@ -140,7 +140,7 @@ mod tests {
                 dn,
                 Name::from_str(&long_label[..long_label.len() - 2]).unwrap()
             );
-            assert_eq!(dn.len(), 254);
+            assert_eq!(dn.as_wire().len(), 255);
         }
     }
 
