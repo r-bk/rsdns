@@ -70,7 +70,7 @@ mod tests {
     use super::*;
     use crate::{
         bytes::{Cursor, Reader},
-        names::InlineName,
+        names::Name,
     };
     use std::str::FromStr;
 
@@ -95,9 +95,9 @@ mod tests {
             assert_eq!(&arr[..len], ex.1);
 
             let mut cursor = Cursor::new(&arr[..len]);
-            let dn: InlineName = cursor.read().unwrap();
+            let dn: Name = cursor.read().unwrap();
 
-            assert_eq!(dn, InlineName::from_str(ex.0).unwrap());
+            assert_eq!(dn, Name::from_str(ex.0).unwrap());
         }
     }
 
@@ -134,11 +134,11 @@ mod tests {
             assert_eq!(len, 255);
 
             let mut cursor = Cursor::new(&arr[..len]);
-            let dn: InlineName = cursor.read().unwrap();
+            let dn: Name = cursor.read().unwrap();
 
             assert_eq!(
                 dn,
-                InlineName::from_str(&long_label[..long_label.len() - 2]).unwrap()
+                Name::from_str(&long_label[..long_label.len() - 2]).unwrap()
             );
             assert_eq!(dn.len(), 254);
         }

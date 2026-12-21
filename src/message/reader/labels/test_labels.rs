@@ -1,9 +1,5 @@
 use super::{Cursor, Labels, Reader, read_domain_name, skip_domain_name};
-use crate::{
-    Error,
-    constants::DOMAIN_NAME_MAX_POINTERS,
-    names::{InlineName, Name},
-};
+use crate::{Error, constants::DOMAIN_NAME_MAX_POINTERS, names::Name};
 
 // ; <<>> ch4 0.6.0 <<>> --read ibm.ns
 // ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 19921
@@ -48,14 +44,6 @@ const IBM_NS: [u8; 191] = [
 #[test]
 fn test_basic_flow() {
     let packet = b"\x03sub\x07example\x03com\x00";
-    let dn: InlineName = read_domain_name(&mut Cursor::new(&packet[..])).unwrap();
-
-    assert_eq!(dn.as_str(), "sub.example.com.");
-}
-
-#[test]
-fn test_basic_flow_string() {
-    let packet = b"\x03sub\x07example\x03com\x00";
     let dn: Name = read_domain_name(&mut Cursor::new(&packet[..])).unwrap();
 
     assert_eq!(dn.as_str(), "sub.example.com.");
@@ -63,15 +51,6 @@ fn test_basic_flow_string() {
 
 #[test]
 fn test_root_domain_name() {
-    let packet = b"\x00";
-
-    let dn: InlineName = read_domain_name(&mut Cursor::new(&packet[..])).unwrap();
-
-    assert_eq!(dn.as_str(), ".");
-}
-
-#[test]
-fn test_root_domain_name_string() {
     let packet = b"\x00";
 
     let dn: Name = read_domain_name(&mut Cursor::new(&packet[..])).unwrap();
@@ -83,7 +62,7 @@ fn test_root_domain_name_string() {
 fn test_basic_flow_with_pointers() {
     let packet = b"\x03com\x00\x07example\xC0\x00\x03sub\xC0\x05";
 
-    let dn: InlineName = read_domain_name(&mut Cursor::with_pos(&packet[..], 15)).unwrap();
+    let dn: Name = read_domain_name(&mut Cursor::with_pos(&packet[..], 15)).unwrap();
 
     assert_eq!(dn.as_str(), "sub.example.com.");
 }
@@ -93,7 +72,7 @@ fn test_invalid_pointer() {
     let packet = b"\x03com\x00\x07example\xC0\x13\x03sub\xC0\x05";
 
     assert!(matches!(
-        read_domain_name::<InlineName>(&mut Cursor::with_pos(&packet[..], 5)),
+        read_domain_name(&mut Cursor::with_pos(&packet[..], 5)),
         Err(Error::DomainNameBadPointer { pointer: p, max_offset: o }) if p == 0x13 && o == 15
     ));
 }
@@ -103,7 +82,7 @@ fn test_pointer_loop() {
     let packet = b"\x03com\x00\x07example\xC0\x0F\x03sub\xC0\x05";
 
     assert!(matches!(
-        read_domain_name::<InlineName>(&mut Cursor::with_pos(&packet[..], 15)),
+        read_domain_name(&mut Cursor::with_pos(&packet[..], 15)),
         Err(Error::DomainNameTooMuchPointers)
     ));
 }
@@ -113,7 +92,7 @@ fn test_invalid_label_type() {
     let packet = b"\x03com\x00\x07example\xC0\x0F\x03sub\xA0\x05";
 
     assert!(matches!(
-        read_domain_name::<InlineName>(&mut Cursor::with_pos(&packet[..], 15)),
+        read_domain_name(&mut Cursor::with_pos(&packet[..], 15)),
         Err(Error::DomainNameBadLabelType(l)) if l == 0xA0
     ));
 }
@@ -131,7 +110,7 @@ fn test_too_much_pointers() {
     }
 
     {
-        let dn: InlineName =
+        let dn: Name =
             read_domain_name(&mut Cursor::with_pos(packet.as_ref(), packet.len() - 2)).unwrap();
         assert_eq!(dn.as_str(), "example.com.");
     }
@@ -141,10 +120,7 @@ fn test_too_much_pointers() {
         packet.push((start + 2 * (DOMAIN_NAME_MAX_POINTERS - 1)) as u8);
 
         assert!(matches!(
-            read_domain_name::<InlineName>(&mut Cursor::with_pos(
-                packet.as_ref(),
-                packet.len() - 2
-            )),
+            read_domain_name(&mut Cursor::with_pos(packet.as_ref(), packet.len() - 2)),
             Err(Error::DomainNameTooMuchPointers)
         ));
     }
@@ -154,7 +130,7 @@ fn test_too_much_pointers() {
 fn test_cursor_read() {
     let packet = b"\x03sub\x07example\x03com\x00";
     let mut cursor = Cursor::new(&packet[..]);
-    let dn: InlineName = cursor.read().unwrap();
+    let dn: Name = cursor.read().unwrap();
 
     assert_eq!(dn.as_str(), "sub.example.com.");
 }

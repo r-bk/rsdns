@@ -1,7 +1,7 @@
 use crate::{
     Error,
     message::{RecordsSection, reader::*},
-    names::{InlineName, Name},
+    names::Name,
     records::{Class, Type, data::*},
 };
 use std::{
@@ -270,9 +270,7 @@ fn test_answer_section() {
             break;
         }
 
-        let header = mr
-            .record_header::<InlineName>()
-            .expect("failed to read record header");
+        let header = mr.record_header().expect("failed to read record header");
 
         if header.section() != RecordsSection::Answer {
             break;
@@ -382,7 +380,7 @@ fn test_seek() {
         .expect("seek(Answer) failed");
     assert_eq!(mr.records_count(), 24);
 
-    let record_header = mr.record_header::<Name>().unwrap();
+    let record_header = mr.record_header().unwrap();
     assert_eq!(record_header.name.as_str(), "bbc.com.");
     let a_record = mr.record_data::<A>(record_header.marker()).unwrap();
     assert_eq!(
@@ -394,7 +392,7 @@ fn test_seek() {
         .expect("seek(Authority) failed");
     assert_eq!(mr.records_count(), 20);
 
-    let record_header = mr.record_header::<Name>().unwrap();
+    let record_header = mr.record_header().unwrap();
     assert_eq!(record_header.name.as_str(), "bbc.com.");
     let ns_record = mr.record_data::<Ns>(record_header.marker()).unwrap();
     assert_eq!(ns_record.nsdname.as_str(), "ddns1.bbc.com.");
@@ -403,7 +401,7 @@ fn test_seek() {
         .expect("seek(Additional) failed");
     assert_eq!(mr.records_count(), 12);
 
-    let record_header = mr.record_header::<Name>().unwrap();
+    let record_header = mr.record_header().unwrap();
     assert_eq!(record_header.name.as_str(), "dns0.bbc.co.uk.");
     let a_record = mr.record_data::<A>(record_header.marker()).unwrap();
     assert_eq!(a_record.address, Ipv4Addr::from_str("198.51.44.9").unwrap());
@@ -434,7 +432,7 @@ fn test_seek_empty_section() {
     mr.seek(RecordsSection::Answer).expect("seek failed");
     assert_eq!(mr.records_count(), 4);
 
-    let record_header = mr.record_header::<Name>().unwrap();
+    let record_header = mr.record_header().unwrap();
     assert_eq!(record_header.name.as_str(), "cnn.com.");
     assert_eq!(record_header.marker.section, RecordsSection::Answer);
     assert_eq!(record_header.marker.rtype, Type::A);
@@ -464,7 +462,7 @@ fn test_seek_answer() {
 
     assert_eq!(mr.records_count(), 24);
 
-    let record_header = mr.record_header::<Name>().unwrap();
+    let record_header = mr.record_header().unwrap();
     assert_eq!(record_header.name.as_str(), "bbc.com.");
     let a_record = mr.record_data::<A>(record_header.marker()).unwrap();
     assert_eq!(
@@ -482,7 +480,7 @@ fn test_seek_authority() {
 
     assert_eq!(mr.records_count(), 20);
 
-    let record_header = mr.record_header::<Name>().unwrap();
+    let record_header = mr.record_header().unwrap();
     assert_eq!(record_header.name.as_str(), "bbc.com.");
     let ns_record = mr.record_data::<Ns>(record_header.marker()).unwrap();
     assert_eq!(ns_record.nsdname.as_str(), "ddns1.bbc.com.");
@@ -497,9 +495,7 @@ fn test_srv_records() {
     let mut records = Vec::new();
 
     while mr.has_records() {
-        let header = mr
-            .record_header::<Name>()
-            .expect("failed to read record header");
+        let header = mr.record_header().expect("failed to read record header");
 
         if header.section() != RecordsSection::Answer {
             break;
@@ -549,9 +545,7 @@ fn test_caa_records() {
 
     // read every answer, checking its header before its data
     while mr.has_records() {
-        let header = mr
-            .record_header::<Name>()
-            .expect("failed to read record header");
+        let header = mr.record_header().expect("failed to read record header");
 
         if header.section() != RecordsSection::Answer {
             break;
@@ -669,9 +663,7 @@ fn test_spf_records() {
 
     // read every answer, checking its header before its data
     while mr.has_records() {
-        let header = mr
-            .record_header::<Name>()
-            .expect("failed to read record header");
+        let header = mr.record_header().expect("failed to read record header");
 
         assert_eq!(header.section(), RecordsSection::Answer);
         assert_eq!(header.rtype(), Type::SPF);
@@ -765,7 +757,7 @@ fn test_seek_additional() {
 
     assert_eq!(mr.records_count(), 12);
 
-    let record_header = mr.record_header::<Name>().unwrap();
+    let record_header = mr.record_header().unwrap();
     assert_eq!(record_header.name.as_str(), "dns0.bbc.co.uk.");
     let a_record = mr.record_data::<A>(record_header.marker()).unwrap();
     assert_eq!(a_record.address, Ipv4Addr::from_str("198.51.44.9").unwrap());

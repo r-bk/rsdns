@@ -9,8 +9,8 @@
 //! * Two independent asynchronous clients for different async runtimes:
 //!   [`tokio`] and [`smol`]
 //! * An independent blocking client implemented with [`std::net`]
-//! * Zero memory allocations when parsing records with no variable size fields
-//!   (e.g. [`A`], [`AAAA`])
+//! * Records with no variable size fields (e.g. [`A`], [`AAAA`]) can be read without memory
+//!   allocation
 //! * Sockets can be bound to network interfaces by name (requires `SO_BINDTODEVICE` support
 //!   from the underlying OS)
 //! * Minimal set of dependencies

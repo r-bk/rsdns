@@ -1,5 +1,5 @@
 use crate::{
-    names::InlineName,
+    names::Name,
     records::{Class, Type, data::RecordData},
 };
 
@@ -7,7 +7,7 @@ use crate::{
 #[derive(Clone, Debug, Ord, PartialOrd, Eq, PartialEq, Hash)]
 pub struct ResourceRecord {
     /// A domain name to which this resource record pertains.
-    pub name: InlineName,
+    pub name: Name,
 
     /// The record class.
     pub rclass: Class,

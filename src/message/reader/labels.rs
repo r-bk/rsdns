@@ -2,7 +2,7 @@ use crate::{
     Error, Result,
     bytes::{Cursor, Reader},
     constants::DOMAIN_NAME_MAX_POINTERS,
-    names::{self, DName},
+    names::{self, Name},
 };
 
 #[macro_use]
@@ -113,8 +113,8 @@ impl<'a> Iterator for Labels<'a> {
     }
 }
 
-pub(crate) fn read_domain_name<N: DName>(c: &mut Cursor<'_>) -> Result<N> {
-    let mut dn = N::default();
+pub(crate) fn read_domain_name(c: &mut Cursor<'_>) -> Result<Name> {
+    let mut dn = Name::default();
     let mut cursor = c.clone();
     let mut max_pos = 0;
     let mut n_pointers = 0;
@@ -179,12 +179,9 @@ const fn pointer_to_offset(o1: u8, o2: u8) -> u16 {
     (((o1 & LENGTH_MASK) as u16) << 8) | o2 as u16
 }
 
-impl<N> Reader<N> for Cursor<'_>
-where
-    N: DName,
-{
+impl Reader<Name> for Cursor<'_> {
     #[inline]
-    fn read(&mut self) -> Result<N> {
+    fn read(&mut self) -> Result<Name> {
         read_domain_name(self)
     }
 }

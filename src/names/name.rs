@@ -1,9 +1,4 @@
-use crate::{
-    Error, Result,
-    bytes::{Cursor, Reader},
-    constants::DOMAIN_NAME_MAX_LENGTH,
-    names::InlineName,
-};
+use crate::{Error, Result, constants::DOMAIN_NAME_MAX_LENGTH};
 use std::{
     cmp::Ordering,
     fmt::{self, Display, Formatter},
@@ -12,15 +7,6 @@ use std::{
 };
 
 /// A domain name backed by [String].
-///
-/// This struct implements the domain name using the standard [String].
-/// Construction of [Name] involves dynamic memory allocation.
-///
-/// [Name] is used in resource record data, where usage of
-/// [InlineName] would make the size of the [ResourceRecord] structure too large.
-/// For example, the [Soa] record includes two domain names.
-/// This, together with the domain name in the record header, would make the size of
-/// [ResourceRecord] at least 765 bytes long, if [InlineName] was used in record data too.
 ///
 /// [Name] stores the name in the canonical form `example.com.`.
 /// The trailing period denotes the root DNS zone.
@@ -41,9 +27,6 @@ use std::{
 /// - [RFC 2181 section 11](https://www.rfc-editor.org/rfc/rfc2181#section-11)
 ///
 /// [RFC 1035]: https://www.rfc-editor.org/rfc/rfc1035.html#section-3.1
-/// [InlineName]: crate::names::InlineName
-/// [ResourceRecord]: crate::records::ResourceRecord
-/// [Soa]: crate::records::data::Soa
 #[derive(Debug, Default, Clone)]
 pub struct Name {
     name: String,
@@ -239,20 +222,6 @@ impl Name {
         Ok(())
     }
 
-    pub(crate) fn append_label(&mut self, label: &str) -> Result<()> {
-        super::check_label(label)?;
-
-        let new_len = self.name.len() + label.len() + 1;
-        if new_len > DOMAIN_NAME_MAX_LENGTH {
-            return Err(Error::DomainNameTooLong(new_len));
-        }
-
-        self.name.push_str(label);
-        self.name.push('.');
-
-        Ok(())
-    }
-
     /// Sets the domain name to denote the root DNS zone `.`.
     ///
     /// # Examples
@@ -377,66 +346,6 @@ impl From<Name> for String {
     }
 }
 
-impl From<InlineName> for Name {
-    fn from(name: InlineName) -> Self {
-        Self {
-            name: name.as_str().to_string(),
-        }
-    }
-}
-
-impl From<&InlineName> for Name {
-    fn from(name: &InlineName) -> Self {
-        Self {
-            name: name.as_str().to_string(),
-        }
-    }
-}
-
-impl super::private::DNameBase for Name {
-    #[inline(always)]
-    fn as_str(&self) -> &str {
-        self.as_str()
-    }
-
-    #[inline(always)]
-    fn len(&self) -> usize {
-        self.len()
-    }
-
-    #[inline(always)]
-    fn is_empty(&self) -> bool {
-        self.is_empty()
-    }
-
-    #[inline(always)]
-    fn clear(&mut self) {
-        self.clear()
-    }
-
-    #[inline(always)]
-    fn append_label_bytes(&mut self, label: &[u8]) -> Result<()> {
-        self.append_label_bytes(label)
-    }
-
-    #[inline(always)]
-    fn append_label(&mut self, label: &str) -> Result<()> {
-        self.append_label(label)
-    }
-
-    #[inline(always)]
-    fn set_root(&mut self) {
-        self.set_root()
-    }
-
-    #[inline(always)]
-    fn from_cursor(c: &mut Cursor<'_>) -> Result<Self> {
-        c.read()
-    }
-}
-
-impl super::DName for Name {}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -532,10 +441,10 @@ mod tests {
         let mut dn = Name::new();
         assert_eq!(dn.len(), 0);
 
-        dn.append_label("example").unwrap();
+        dn.append_label_bytes(b"example").unwrap();
         assert_eq!(dn.len(), 8);
 
-        dn.append_label("com").unwrap();
+        dn.append_label_bytes(b"com").unwrap();
         assert_eq!(dn.len(), 12);
     }
 
@@ -546,31 +455,31 @@ mod tests {
 
         let mut dn = Name::new();
 
-        dn.append_label(&l_63).unwrap();
+        dn.append_label_bytes(l_63.as_bytes()).unwrap();
         assert_eq!(dn.len(), 64);
 
-        dn.append_label(&l_63).unwrap();
+        dn.append_label_bytes(l_63.as_bytes()).unwrap();
         assert_eq!(dn.len(), 128);
 
-        dn.append_label(&l_63).unwrap();
+        dn.append_label_bytes(l_63.as_bytes()).unwrap();
         assert_eq!(dn.len(), 192);
 
         // test total size > 255
         {
             let mut dn = dn.clone();
-            dn.append_label("small").unwrap();
+            dn.append_label_bytes(b"small").unwrap();
 
-            let res = dn.append_label(&l_63);
+            let res = dn.append_label_bytes(l_63.as_bytes());
             assert!(
                 matches!(res, Err(Error::DomainNameTooLong(s)) if s == dn.len() + l_63.len() + 1)
             );
         }
 
         // test total size == 255
-        let res = dn.clone().append_label(&l_63);
+        let res = dn.clone().append_label_bytes(l_63.as_bytes());
         assert!(matches!(res, Err(Error::DomainNameTooLong(s)) if s == dn.len() + l_63.len() + 1));
 
-        dn.append_label(&l_62).unwrap();
+        dn.append_label_bytes(l_62.as_bytes()).unwrap();
         assert_eq!(dn.len(), 255);
     }
 

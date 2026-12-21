@@ -13,9 +13,6 @@ use crate::{
 /// is read and returned together with its corresponding section type.
 /// Unknown resource record types are silently skipped.
 ///
-/// Memory is allocated only for those records which contain dynamically allocated fields in the
-/// record data. In particular, reading A and AAAA records does not involve memory allocation.
-///
 /// # Returns
 ///
 /// - `Some(Ok((`[`RecordsSection`]`, `[`ResourceRecord`]`)))` - if a record was read successfully
