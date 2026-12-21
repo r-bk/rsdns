@@ -369,10 +369,9 @@ pub(crate) struct NameBuf {
 
 impl NameBuf {
     pub(crate) fn new() -> Self {
-        Self {
-            buf: [MaybeUninit::uninit(); DOMAIN_NAME_MAX_LENGTH],
-            len: 0,
-        }
+        let mut buf = [MaybeUninit::uninit(); DOMAIN_NAME_MAX_LENGTH];
+        buf[..INLINE_CAPACITY].fill(MaybeUninit::new(0));
+        Self { buf, len: 0 }
     }
 
     pub(crate) fn parse(&mut self, s: &str) -> Result<()> {
@@ -482,7 +481,17 @@ impl NameBuf {
     }
 
     pub(crate) fn finish(&mut self) -> Name {
-        Name::from_wire(self.wire())
+        self.buf[self.len].write(0);
+        let len = self.len + 1;
+        if len <= INLINE_CAPACITY {
+            let head = unsafe { &*self.buf.as_ptr().cast::<[u8; INLINE_CAPACITY]>() };
+            Name(Repr::Inline {
+                len: len as u8,
+                buf: *head,
+            })
+        } else {
+            Name::from_wire(self.wire())
+        }
     }
 }
 
@@ -742,7 +751,11 @@ mod tests {
         ];
         for (wire_len, labels) in cases {
             // a lowercase name and the same name in uppercase
-            let lower = labels.iter().map(|l| "x".repeat(*l)).collect::<Vec<_>>().join(".");
+            let lower = labels
+                .iter()
+                .map(|l| "x".repeat(*l))
+                .collect::<Vec<_>>()
+                .join(".");
             let upper = lower.to_uppercase();
             assert_eq!(name(&lower).as_wire().len(), *wire_len);
 
