@@ -7,6 +7,48 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Removed
+
+- (breaking) remove `InlineName` and the `DName` trait. Use `Name`, the only
+  owned domain name type. `MessageReader::record_header()` no longer takes a
+  type argument.
+
+### Changed
+
+- (breaking) `Name` holds the name in wire format and no longer stores its text.
+  `as_str()`, `len()`, `is_empty()`, `new()`, `clear()`, `set_root()` and
+  `AsRef<str>` are removed: use `to_string()` or `text_len()` for the text, and
+  `as_wire()` or `labels()` for the bytes. The default name is the root `.`.
+- the owner names of records and the names of questions are `Name`. A name of
+  up to 22 bytes in wire format is stored inline, a longer one allocates.
+  Reading records through `MessageReader::record_header_ref()` still does not
+  allocate.
+- (breaking) names sort in the canonical DNS name order [RFC 4034]: by labels,
+  starting from the rightmost one. This also changes the order of records,
+  questions and record sets.
+
+### Fixed
+
+- accept any byte in a domain name label [RFC 2181]. Messages with a name such
+  as `0/26.2.0.192.in-addr.arpa.` [RFC 2317] no longer fail to parse. Names are
+  printed with special characters escaped as *dig* does, e.g. `a\.b.example.`
+  or `\000.example.`, and parsing a name accepts the same escapes. A query name
+  may now start or end with `-`.
+
+  A name read from a message is no longer limited to letters, digits, `-` and
+  `_`. It may hold characters such as `/`, `'`, `<` or `*`, which are printed
+  as they are, so code that puts a name into a path, a shell command, HTML or
+  SQL must escape it.
+- reject a name longer than 255 bytes in wire format, the limit of [RFC 1035].
+  A name of 256 bytes was accepted before.
+
+[RFC 1035]: https://www.rfc-editor.org/rfc/rfc1035.html#section-2.3.4
+[RFC 2181]: https://www.rfc-editor.org/rfc/rfc2181.html#section-11
+[RFC 2317]: https://www.rfc-editor.org/rfc/rfc2317.html
+[RFC 4034]: https://www.rfc-editor.org/rfc/rfc4034.html#section-6.1
+
 ## [0.25.0] - 2026-12-21
 
 ### Added
