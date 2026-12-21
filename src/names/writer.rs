@@ -1,67 +1,14 @@
-use crate::{bytes::WCursor, constants::DOMAIN_NAME_MAX_LENGTH, Error, Result};
+use crate::{Error, Result, bytes::WCursor, names::NameBuf};
 
 impl WCursor<'_> {
-    #[inline]
-    fn write_label(&mut self, label: &[u8]) -> Result<()> {
-        super::check_label_bytes(label)?;
-        if self.len() > label.len() {
-            unsafe {
-                self.u8_unchecked(label.len() as u8);
-                self.bytes_unchecked(label);
-            }
-            Ok(())
-        } else {
-            Err(Error::BufferTooShort(self.pos() + label.len() + 1))
-        }
-    }
-
     pub fn write_domain_name(&mut self, name: &str) -> Result<usize> {
-        self.write_domain_name_bytes(name.as_bytes())
-    }
-
-    pub fn write_domain_name_bytes(&mut self, name: &[u8]) -> Result<usize> {
-        if name.is_empty() {
-            return Err(Error::DomainNameLabelIsEmpty);
+        let mut nb = NameBuf::from_text(name)?;
+        let wire = nb.wire();
+        if self.len() < wire.len() {
+            return Err(Error::BufferTooShort(self.pos() + wire.len()));
         }
-
-        if name == b"." {
-            self.u8(0)?;
-            return Ok(1);
-        }
-
-        let start = self.pos();
-        let len = name.len();
-
-        let mut i = 0;
-        let mut domain_start = None;
-
-        for j in 0..len {
-            let byte = unsafe { *name.get_unchecked(j) };
-            if byte == b'.' {
-                let label = unsafe { name.get_unchecked(i..j) };
-                self.write_label(label)?;
-                i = j + 1;
-                domain_start = Some(i);
-            }
-        }
-
-        match domain_start {
-            Some(ds) if len - ds > 0 => {
-                let label = unsafe { name.get_unchecked(ds..len) };
-                self.write_label(label)?;
-            }
-            None => self.write_label(name)?,
-            _ => {}
-        };
-
-        self.u8(0)?;
-
-        let length = self.pos() - start;
-        if length > DOMAIN_NAME_MAX_LENGTH {
-            return Err(Error::DomainNameTooLong(length));
-        }
-
-        Ok(length)
+        unsafe { self.bytes_unchecked(wire) };
+        Ok(wire.len())
     }
 }
 
@@ -80,6 +27,9 @@ mod tests {
             ("sub.example.com", b"\x03sub\x07example\x03com\x00"),
             ("example.com.", b"\x07example\x03com\x00"),
             ("_example.com.", b"\x08_example\x03com\x00"),
+            ("-xample-.com", b"\x08-xample-\x03com\x00"),
+            ("0/26.2.0.192.in-addr.arpa", b"\x040/26\x012\x010\x03192\x07in-addr\x04arpa\x00"),
+            ("a\\.b\\000.com", b"\x04a.b\x00\x03com\x00"),
             ("com", b"\x03com\x00"),
             ("com.", b"\x03com\x00"),
             (".", b"\x00"),
@@ -163,31 +113,14 @@ mod tests {
             ));
         }
 
-        let samples: Vec<(&str, u8)> = vec![("-xample.com", b'-')];
+        let samples: Vec<(&str, u8)> = vec![("exa mple.com", b' '), ("a\\256.com", b'2')];
 
         for (s, c) in samples {
             let mut arr = [0xFFu8; 32];
             let mut wcursor = WCursor::new(&mut arr[..]);
             assert!(matches!(
                 wcursor.write_domain_name(s),
-                Err(Error::DomainNameLabelInvalidChar(
-                    "domain name label first character is '-'",
-                    v
-                )) if v == c
-            ));
-        }
-
-        let samples: Vec<(&str, u8)> = vec![("co-", b'-'), ("example-.com", b'-')];
-
-        for (s, c) in samples {
-            let mut arr = [0xFFu8; 32];
-            let mut wcursor = WCursor::new(&mut arr[..]);
-            assert!(matches!(
-                wcursor.write_domain_name(s),
-                Err(Error::DomainNameLabelInvalidChar(
-                    "domain name label last character is '-'",
-                    v
-                )) if v == c
+                Err(Error::DomainNameLabelInvalidChar(_, v)) if v == c
             ));
         }
     }
