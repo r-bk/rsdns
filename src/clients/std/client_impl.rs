@@ -42,7 +42,7 @@ impl ClientImpl {
 
         let buf = match config.buffer_size() {
             0 => Vec::new(),
-            bs => Vec::with_capacity(bs),
+            bs => vec![0; bs],
         };
 
         Ok(Self {
@@ -75,7 +75,7 @@ impl ClientImpl {
             sock: &self.socket,
             config: &self.config,
             msg_id: 0,
-            msg: MsgBuf::default(),
+            msg: MsgBuf::from([0; QUERY_BUFFER_SIZE]),
             buf,
             start: now,
             query_start: now,
@@ -91,29 +91,13 @@ impl ClientImpl {
         if !qclass.is_data_class() {
             return Err(Error::UnsupportedClass(qclass));
         }
-        let mut buf = unsafe { self.take_buf() };
-        let response_len = match self.query_raw(qname, D::RTYPE, qclass, &mut buf) {
-            Ok(v) => v,
-            Err(e) => {
-                std::mem::swap(&mut self.buf, &mut buf);
-                return Err(e);
-            }
-        };
-        unsafe { buf.set_len(response_len) };
-        let result = RecordSet::from_msg(&buf);
-        std::mem::swap(&mut self.buf, &mut buf);
-        result
-    }
-
-    unsafe fn take_buf(&mut self) -> Vec<u8> {
         let mut buf = std::mem::take(&mut self.buf);
-        if buf.capacity() < self.config.buffer_size() {
-            buf.reserve(self.config.buffer_size() - buf.capacity());
-        }
-        unsafe {
-            buf.set_len(self.config.buffer_size());
-        }
-        buf
+        buf.resize(self.config.buffer_size(), 0);
+        let result = self
+            .query_raw(qname, D::RTYPE, qclass, &mut buf)
+            .and_then(|len| RecordSet::from_msg(&buf[..len]));
+        self.buf = buf;
+        result
     }
 }
 
@@ -224,19 +208,13 @@ impl ClientCtx<'_, '_, '_, '_> {
             EDns::Off => None,
         };
 
-        unsafe {
-            self.msg.set_len(self.msg.capacity());
-        }
-
         let recursion = self.config.recursion_ == Recursion::On;
         let mut qw = QueryWriter::new(&mut self.msg);
 
         self.msg_id = qw.message_id();
         let msg_len = qw.write(self.qname, self.qtype, self.qclass, recursion, opt)?;
 
-        unsafe {
-            self.msg.set_len(msg_len);
-        }
+        self.msg.truncate(msg_len);
 
         Ok(())
     }

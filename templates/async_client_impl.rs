@@ -46,7 +46,7 @@ pub fn render(crate_name: &str) -> TokenStream {
                 let sock = udp_socket(&config).await?;
                 let buf = match config.buffer_size() {
                     0 => Vec::new(),
-                    bs => Vec::with_capacity(bs),
+                    bs => vec![0; bs],
                 };
                 Ok(Self { config, sock, buf })
             }
@@ -67,7 +67,7 @@ pub fn render(crate_name: &str) -> TokenStream {
                     sock: &self.sock,
                     config: &self.config,
                     msg_id: 0,
-                    msg: MsgBuf::default(),
+                    msg: MsgBuf::from([0; QUERY_BUFFER_SIZE]),
                     buf
                 };
                 ctx.prepare_message()?;
@@ -82,31 +82,14 @@ pub fn render(crate_name: &str) -> TokenStream {
                 if !qclass.is_data_class() {
                     return Err(Error::UnsupportedClass(qclass));
                 }
-                let mut buf = unsafe { self.take_buf() };
-                let response_len = match self.query_raw(qname, D::RTYPE, qclass, &mut buf).await {
-                    Ok(v) => v,
-                    Err(e) => {
-                        std::mem::swap(&mut self.buf, &mut buf);
-                        return Err(e);
-                    }
-                };
-                unsafe {
-                    buf.set_len(response_len);
-                }
-                let result = RecordSet::from_msg(&buf);
-                std::mem::swap(&mut self.buf, &mut buf);
-                result
-            }
-
-            unsafe fn take_buf(&mut self) -> Vec<u8> {
                 let mut buf = std::mem::take(&mut self.buf);
-                if buf.capacity() < self.config.buffer_size() {
-                    buf.reserve(self.config.buffer_size() - buf.capacity());
-                }
-                unsafe {
-                    buf.set_len(self.config.buffer_size());
-                }
-                buf
+                buf.resize(self.config.buffer_size(), 0);
+                let result = self
+                    .query_raw(qname, D::RTYPE, qclass, &mut buf)
+                    .await
+                    .and_then(|len| RecordSet::from_msg(&buf[..len]));
+                self.buf = buf;
+                result
             }
         }
 
@@ -241,12 +224,11 @@ pub fn render(crate_name: &str) -> TokenStream {
                     },
                     EDns::Off => None,
                 };
-                unsafe { self.msg.set_len(self.msg.capacity()); }
                 let mut qw = QueryWriter::new(&mut self.msg);
                 self.msg_id = qw.message_id();
                 let msg_len = qw.write(self.qname, self.qtype, self.qclass,
                                        self.config.recursion_ == Recursion::On, opt)?;
-                unsafe { self.msg.set_len(msg_len); }
+                self.msg.truncate(msg_len);
                 Ok(())
             }
 
