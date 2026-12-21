@@ -18,21 +18,17 @@ impl<'s, 'a: 's> Cursor<'a> {
     }
 
     #[inline]
-    pub const fn with_pos(buf: &'a [u8], pos: usize) -> Cursor<'a> {
+    pub fn with_pos(buf: &'a [u8], pos: usize) -> Cursor<'a> {
         Cursor {
             buf,
-            pos,
+            pos: pos.min(buf.len()),
             orig: None,
         }
     }
 
     #[inline]
     pub fn clone_with_pos(&'s self, pos: usize) -> Cursor<'a> {
-        Cursor {
-            buf: self.buf,
-            pos,
-            orig: None,
-        }
+        Cursor::with_pos(self.buf, pos)
     }
 
     pub fn window(&mut self, size: usize) -> Result<()> {
@@ -72,7 +68,7 @@ impl<'s, 'a: 's> Cursor<'a> {
 
     #[inline]
     pub fn set_pos(&mut self, pos: usize) {
-        self.pos = pos
+        self.pos = pos.min(self.buf.len())
     }
 
     pub fn skip(&mut self, distance: usize) -> Result<()> {
@@ -84,9 +80,10 @@ impl<'s, 'a: 's> Cursor<'a> {
         }
     }
 
+    #[inline]
     pub fn len(&self) -> usize {
-        let capacity = self.capacity();
-        capacity.saturating_sub(self.pos)
+        debug_assert!(self.pos <= self.buf.len());
+        self.buf.len() - self.pos
     }
 
     #[inline]
@@ -142,5 +139,29 @@ impl<'s, 'a: 's> Cursor<'a> {
         } else {
             Error::EndOfWindow
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A position past the end of the buffer is clamped to its end.
+    #[test]
+    fn test_pos_clamped() {
+        let buf = [1, 2, 3];
+
+        // positions given at creation and later are both clamped
+        let mut c = Cursor::with_pos(&buf, 10);
+        assert_eq!(c.pos(), 3);
+        c.set_pos(1);
+        assert_eq!(c.pos(), 1);
+        c.set_pos(10);
+        assert_eq!(c.pos(), 3);
+
+        // nothing is left to read at the end
+        assert!(c.is_empty());
+        assert!(matches!(c.u8(), Err(Error::EndOfBuffer)));
+        assert_eq!(c.slice(0).unwrap(), b"");
     }
 }

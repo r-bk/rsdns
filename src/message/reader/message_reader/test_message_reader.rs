@@ -850,3 +850,46 @@ fn test_any_byte_in_names_record_set() {
     assert_eq!(rrset.rdata.len(), 1);
     assert_eq!(rrset.rdata[0].ptrdname.to_string(), "host.example.com.");
 }
+
+// One A record with empty data, which starts at offset 41
+#[rustfmt::skip]
+const M_EMPTY_A: [u8; 41] = [
+    // Header (id=0x1234, qdcount=1, ancount=1)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, // 0
+    // Question: example.com. A IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // 12
+    0x00, 0x00, 0x01, 0x00, 0x01,                                           // 24
+    // Answer header: ptr->12, type=1, class=1, ttl=300, rdlen=0
+    0xc0, 0x0c, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x00, // 29
+];
+
+#[test]
+fn test_marker_of_another_message() {
+    // take the marker of a record whose data starts at offset 41
+    let mut mr = MessageReader::new(&M_EMPTY_A[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read header");
+    mr.skip_questions().expect("failed to skip questions");
+    let marker = mr
+        .record_header_ref()
+        .expect("failed to read record header")
+        .marker()
+        .clone();
+
+    // use it with a reader of a message that ends at offset 12, before the data
+    let short = MessageReader::new(&M_EMPTY_A[..12]).expect("failed to create MessageReader");
+
+    // the empty data is read from the end of the short message
+    assert_eq!(short.record_data_bytes_at(&marker).unwrap(), b"");
+
+    // an address needs four bytes that the short message does not have
+    assert!(matches!(
+        short.record_data_at::<A>(&marker),
+        Err(Error::EndOfWindow)
+    ));
+
+    // a name needs at least one byte
+    assert!(matches!(
+        Name::try_from(short.name_ref_at(&marker)),
+        Err(Error::EndOfBuffer)
+    ));
+}
