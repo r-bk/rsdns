@@ -580,6 +580,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore)]
     fn test_from_str() {
         assert_eq!(Type::from_str("A").unwrap(), Type::A);
         assert_eq!(Type::from_str("NS").unwrap(), Type::NS);
@@ -624,6 +625,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore)]
     fn test_is_defined() {
         assert!(Type::A.is_defined());
         assert!(Type::NS.is_defined());
