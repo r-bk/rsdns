@@ -46,11 +46,6 @@ pub fn check_label_bytes(label: &[u8]) -> Result<()> {
     Ok(())
 }
 
-#[inline(always)]
-pub fn check_label(label: &str) -> Result<()> {
-    check_label_bytes(label.as_bytes())
-}
-
 pub fn check_name_bytes(name: &[u8]) -> Result<()> {
     if name.is_empty() {
         return Err(Error::DomainNameLabelIsEmpty);
@@ -120,30 +115,12 @@ mod tests {
                     v
                 )) if v == *c
             ));
-
-            let res = check_label(std::str::from_utf8(m).unwrap());
-            assert!(matches!(
-                res,
-                Err(Error::DomainNameLabelInvalidChar(
-                    "domain name label first character is '-'",
-                    v
-                )) if v == *c
-            ));
         }
 
         let malformed: &[(&[u8], u8)] = &[(b"label-", b'-')];
 
         for (m, c) in malformed {
             let res = check_label_bytes(m);
-            assert!(matches!(
-                res,
-                Err(Error::DomainNameLabelInvalidChar(
-                    "domain name label last character is '-'",
-                    v
-                )) if v == *c
-            ));
-
-            let res = check_label(std::str::from_utf8(m).unwrap());
             assert!(matches!(
                 res,
                 Err(Error::DomainNameLabelInvalidChar(
@@ -160,12 +137,6 @@ mod tests {
                 res,
                 Err(Error::DomainNameLabelInvalidChar("domain name label invalid character", v)) if v == *c
             ));
-
-            let res = check_label(std::str::from_utf8(ic).unwrap());
-            assert!(matches!(
-                res,
-                Err(Error::DomainNameLabelInvalidChar("domain name label invalid character", v)) if v == *c
-            ));
         }
 
         let l_64 = "a".repeat(64);
@@ -173,16 +144,12 @@ mod tests {
         for tl in too_large {
             let res = check_label_bytes(tl);
             assert!(matches!(res, Err(Error::DomainNameLabelTooLong(l)) if l == tl.len()));
-
-            let res = check_label(std::str::from_utf8(tl).unwrap());
-            assert!(matches!(res, Err(Error::DomainNameLabelTooLong(l)) if l == tl.len()));
         }
 
         let l_63 = "a".repeat(63);
         let good: &[&[u8]] = &[b"label", b"labe1", b"1abel", l_63.as_bytes()];
         for g in good {
             assert!(check_label_bytes(g).is_ok());
-            assert!(check_label(std::str::from_utf8(g).unwrap()).is_ok());
         }
     }
 

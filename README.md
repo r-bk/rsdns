@@ -26,7 +26,7 @@ runtimes. Moreover, *rsdns* has an independent synchronous client as well.
 * Minimal API
 * Asynchronous DNS clients for `tokio` and `smol`
 * Blocking client implemented with `std::net`
-* Zero memory allocations when parsing records with no variable size fields
+* Records with no variable size fields can be read without memory allocation
 * Sockets can be bound to network interfaces by name (available on operating
   systems with `SO_BINDTODEVICE` support)
 * Minimal set of dependencies

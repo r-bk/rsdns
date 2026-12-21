@@ -9,7 +9,7 @@ use crate::{
             SectionTracker,
         },
     },
-    names::DName,
+    names::Name,
     records::{Class, Opt, Type, data::RData},
 };
 
@@ -153,14 +153,10 @@ use crate::{
 /// is required to correctly parse both the domain name and the record data that follows the header.
 /// The `RecordHeader` and `RecordHeaderRef` types add the domain name to `RecordMarker`. The
 /// difference between them is similar to the difference between [`Question`] and [`QuestionRef`].
-/// `RecordHeader` owns the domain name bytes by using a type implementing the [`DName`] trait.
+/// `RecordHeader` owns the domain name bytes in a [`Name`].
 /// `RecordHeaderRef` doesn't own the domain name bytes, and points back to the encoded domain name
 /// in the message buffer. This allows efficient comparison of the domain name to a domain name of
 /// another record or the question.
-///
-/// Ideally these three types would be implemented in a single type `RecordHeader` with a generic
-/// type parameter for the domain name. However, as of now, Rust doesn't allow having both
-/// [`NameRef`] and [`DName`] hidden behind the same trait.
 ///
 ///
 /// # EDNS OPT pseudo-record
@@ -218,7 +214,6 @@ use crate::{
 /// ```rust
 /// use rsdns::{
 ///     message::{reader::MessageReader, RCode, RecordsSection},
-///     names::Name,
 ///     records::{data::{A, Aaaa}, Type},
 ///     Error, Result,
 /// };
@@ -239,7 +234,7 @@ use crate::{
 ///     mr.seek(RecordsSection::Answer)?;
 ///
 ///     while mr.has_records_in(RecordsSection::Answer) {
-///         let rh = mr.record_header::<Name>()?;
+///         let rh = mr.record_header()?;
 ///
 ///         if rh.rtype() == Type::A {
 ///             let rdata = mr.record_data::<A>(rh.marker())?;
@@ -576,15 +571,12 @@ impl<'s, 'a: 's> MessageReader<'a> {
     }
 
     /// Reads the header of the current resource record.
-    ///
-    /// This method is generic over the domain name type `N` used for the name of the record.
-    /// This allows parsing the header without memory allocations, if appropriate type is used.
     #[inline]
-    pub fn record_header<N: DName>(&mut self) -> Result<RecordHeader<N>> {
+    pub fn record_header(&mut self) -> Result<RecordHeader> {
         if self.done {
             return Err(Error::ReaderDone);
         }
-        let res = self.record_header_impl::<N>();
+        let res = self.record_header_impl();
         if res.is_err() {
             self.done = true;
         }
@@ -592,10 +584,10 @@ impl<'s, 'a: 's> MessageReader<'a> {
     }
 
     #[inline(always)]
-    fn record_header_impl<N: DName>(&mut self) -> Result<RecordHeader<N>> {
+    fn record_header_impl(&mut self) -> Result<RecordHeader> {
         let pos = self.cursor.pos();
         let section = self.calc_section()?;
-        let name = N::from_cursor(&mut self.cursor)?;
+        let name: Name = self.cursor.read()?;
         let marker = self.raw_marker_impl(pos, section)?;
         Ok(RecordHeader { name, marker })
     }

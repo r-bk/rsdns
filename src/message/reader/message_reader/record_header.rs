@@ -3,30 +3,29 @@ use crate::{
         RecordsSection,
         reader::{RecordMarker, RecordOffset},
     },
-    names::DName,
+    names::Name,
     records::{Class, Type},
 };
 
 /// A resource record header.
 ///
-/// The difference between [`RecordHeader`] and [`RecordHeaderRef`] is that the former uses a domain
-/// name type which owns the domain name bytes, while the latter uses [`NameRef`] which instead
-/// is a reference to the original message buffer. Unfortunately, rust still doesn't allow
-/// these two types to be expressed as a single type with a generic name parameter.
+/// The difference between [`RecordHeader`] and [`RecordHeaderRef`] is that the former owns the
+/// domain name in a [`Name`], while the latter uses [`NameRef`] which instead is a reference to
+/// the original message buffer.
 ///
 /// [`RecordsReader`]: super::RecordsReader
 /// [`RecordHeaderRef`]: super::RecordHeaderRef
 /// [`NameRef`]: crate::message::reader::NameRef
 #[allow(dead_code)]
-pub struct RecordHeader<N: DName> {
-    pub(crate) name: N,
+pub struct RecordHeader {
+    pub(crate) name: Name,
     pub(crate) marker: RecordMarker,
 }
 
-impl<N: DName> RecordHeader<N> {
+impl RecordHeader {
     /// Returns the name of the record.
     #[inline]
-    pub fn name(&self) -> &N {
+    pub fn name(&self) -> &Name {
         &self.name
     }
 

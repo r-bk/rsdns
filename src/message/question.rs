@@ -1,7 +1,7 @@
 use crate::{
     Result,
     bytes::{Cursor, Reader},
-    names::InlineName,
+    names::Name,
     records::{Class, Type},
 };
 
@@ -13,7 +13,7 @@ use crate::{
 #[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq, Hash)]
 pub struct Question {
     /// Domain name to query.
-    pub qname: InlineName,
+    pub qname: Name,
     /// Question type.
     pub qtype: Type,
     /// Question class.

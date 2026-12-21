@@ -6,8 +6,6 @@ use crate::{
 
 /// An iterator over the questions section of a message.
 ///
-/// Reading questions doesn't involve memory allocation.
-///
 /// # Returns
 ///
 /// - `Some(Ok(`[`Question`]`))` - if a question was read successfully

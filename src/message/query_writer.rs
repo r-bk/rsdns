@@ -60,7 +60,7 @@ mod tests {
     use super::*;
     use crate::{
         bytes::{Cursor, Reader},
-        names::InlineName,
+        names::Name,
         records::{Class, Type},
     };
 
@@ -82,7 +82,7 @@ mod tests {
 
         let size = c.u16_be().unwrap();
         let header: Header = c.read().unwrap();
-        let dn: InlineName = c.read().unwrap();
+        let dn: Name = c.read().unwrap();
         let qt = Type::from(c.u16_be().unwrap());
         let qc = Class::from(c.u16_be().unwrap());
 
@@ -118,11 +118,11 @@ mod tests {
 
         let size = c.u16_be().unwrap();
         let header: Header = c.read().unwrap();
-        let dn: InlineName = c.read().unwrap();
+        let dn: Name = c.read().unwrap();
         let qt = Type::from(c.u16_be().unwrap());
         let qc = Class::from(c.u16_be().unwrap());
 
-        let opt_dn: InlineName = c.read().unwrap();
+        let opt_dn: Name = c.read().unwrap();
         let opt_rtype = Type::from(c.u16_be().unwrap());
         let opt_rclass = c.u16_be().unwrap();
         let opt_ttl = c.u32_be().unwrap();
