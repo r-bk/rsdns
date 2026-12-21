@@ -1,6 +1,6 @@
 use crate::{
     Error, Result,
-    bytes::{Cursor, Reader, RrDataReader},
+    bytes::{Cursor, Reader},
     message::{Header, RecordsSection, reader::SectionTracker},
     records::{Class, ResourceRecord, Type, data::RecordData},
 };
@@ -37,7 +37,7 @@ macro_rules! rrr {
             rclass: $rclass,
             rtype: $rt,
             $ttl,
-            rdata: RecordData::$rr($self.cursor.read_rr_data($rdlen)?),
+            rdata: RecordData::$rr($self.cursor.read_rdata($rdlen)?),
         }
     }};
 }

@@ -16,7 +16,7 @@ macro_rules! rr_data {
         impl crate::records::data::private::RDataBase for $RR {
             #[inline]
             fn from_cursor(c: &mut Cursor<'_>, rdlen: usize) -> crate::Result<Self> {
-                c.read_rr_data(rdlen)
+                c.read_rdata(rdlen)
             }
         }
 
@@ -38,12 +38,9 @@ macro_rules! rr_dn_data {
         rr_data!($RR, $RT);
 
         impl crate::bytes::RrDataReader<$RR> for crate::bytes::Cursor<'_> {
-            fn read_rr_data(&mut self, rd_len: usize) -> crate::Result<$RR> {
+            fn read_rr_data(&mut self, _rd_len: usize) -> crate::Result<$RR> {
                 use crate::bytes::Reader;
-                self.window(rd_len)?;
-                let rr = Ok($RR{$DN: self.read()?});
-                self.close_window()?;
-                rr
+                Ok($RR{$DN: self.read()?})
             }
         }
     };

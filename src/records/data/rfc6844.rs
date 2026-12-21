@@ -27,14 +27,12 @@ pub struct Caa {
 rr_data!(Caa, Type::CAA);
 
 impl RrDataReader<Caa> for Cursor<'_> {
-    fn read_rr_data(&mut self, rd_len: usize) -> Result<Caa> {
-        self.window(rd_len)?;
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Caa> {
         let flags = self.u8()?;
         let tag_len = self.u8()? as usize;
         let tag = self.slice(tag_len)?.to_vec();
         let value_len = self.len();
         let value = self.slice(value_len)?.to_vec();
-        self.close_window()?;
         Ok(Caa { flags, tag, value })
     }
 }
@@ -51,7 +49,7 @@ mod tests {
 
     // Parses the CAA data of the first rd_len bytes of buf.
     fn read(buf: &[u8], rd_len: usize) -> Result<Caa> {
-        Cursor::new(buf).read_rr_data(rd_len)
+        Cursor::new(buf).read_rdata(rd_len)
     }
 
     // An rdata of length 0 has no room for the flags octet.

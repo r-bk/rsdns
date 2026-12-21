@@ -1,20 +1,15 @@
-use crate::{Error, Result};
+use crate::{Error, Result, bytes::RrDataReader};
 
 #[derive(Clone, Debug)]
 pub struct Cursor<'a> {
     buf: &'a [u8],
     pos: usize,
-    orig: Option<&'a [u8]>,
 }
 
 impl<'s, 'a: 's> Cursor<'a> {
     #[inline]
     pub const fn new(buf: &'a [u8]) -> Cursor<'a> {
-        Cursor {
-            buf,
-            pos: 0,
-            orig: None,
-        }
+        Cursor { buf, pos: 0 }
     }
 
     #[inline]
@@ -22,7 +17,6 @@ impl<'s, 'a: 's> Cursor<'a> {
         Cursor {
             buf,
             pos: pos.min(buf.len()),
-            orig: None,
         }
     }
 
@@ -31,34 +25,40 @@ impl<'s, 'a: 's> Cursor<'a> {
         Cursor::with_pos(self.buf, pos)
     }
 
-    pub fn window(&mut self, size: usize) -> Result<()> {
-        if self.orig.is_none() {
-            if self.len() >= size {
-                self.orig = Some(self.buf);
-                self.buf = unsafe { self.buf.get_unchecked(..self.pos + size) };
-                Ok(())
-            } else {
-                Err(Error::EndOfBuffer)
-            }
-        } else {
-            Err(Error::CursorAlreadyInWindow)
+    #[inline]
+    pub fn window<T>(
+        &mut self,
+        size: usize,
+        read: impl FnOnce(&mut Cursor<'a>) -> Result<T>,
+    ) -> Result<T> {
+        if self.len() < size {
+            return Err(Error::EndOfBuffer);
         }
+        let end = self.pos + size;
+        let mut window = Cursor {
+            buf: unsafe { self.buf.get_unchecked(..end) },
+            pos: self.pos,
+        };
+        let value = read(&mut window).map_err(|e| match e {
+            Error::EndOfBuffer => Error::EndOfWindow,
+            e => e,
+        })?;
+        if window.pos != end {
+            return Err(Error::CursorWindowError {
+                window_end: end,
+                pos: window.pos,
+            });
+        }
+        self.pos = end;
+        Ok(value)
     }
 
-    pub fn close_window(&mut self) -> Result<()> {
-        if self.orig.is_some() {
-            if self.pos == self.buf.len() {
-                self.buf = self.orig.take().unwrap();
-                Ok(())
-            } else {
-                Err(Error::CursorWindowError {
-                    window_end: self.buf.len(),
-                    pos: self.pos,
-                })
-            }
-        } else {
-            Err(Error::CursorNotInWindow)
-        }
+    #[inline]
+    pub fn read_rdata<T>(&mut self, rd_len: usize) -> Result<T>
+    where
+        Cursor<'a>: RrDataReader<T>,
+    {
+        self.window(rd_len, |w| w.read_rr_data(rd_len))
     }
 
     #[inline]
@@ -76,7 +76,7 @@ impl<'s, 'a: 's> Cursor<'a> {
             self.pos += distance;
             Ok(())
         } else {
-            Err(self.bound_error())
+            Err(Error::EndOfBuffer)
         }
     }
 
@@ -118,7 +118,7 @@ impl<'s, 'a: 's> Cursor<'a> {
             self.pos += 1;
             Ok(v)
         } else {
-            Err(self.bound_error())
+            Err(Error::EndOfBuffer)
         }
     }
 
@@ -128,16 +128,7 @@ impl<'s, 'a: 's> Cursor<'a> {
             self.pos += size;
             Ok(unsafe { self.buf.get_unchecked(pos..pos + size) })
         } else {
-            Err(self.bound_error())
-        }
-    }
-
-    #[inline]
-    fn bound_error(&self) -> Error {
-        if self.orig.is_none() {
-            Error::EndOfBuffer
-        } else {
-            Error::EndOfWindow
+            Err(Error::EndOfBuffer)
         }
     }
 }
@@ -145,6 +136,82 @@ impl<'s, 'a: 's> Cursor<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // A window that is read to its end moves the cursor past it.
+    #[test]
+    fn test_window_read_to_end() {
+        let buf = [1, 2, 3, 4, 5];
+        let mut c = Cursor::with_pos(&buf, 1);
+
+        // read two bytes in a window of two
+        let v = c.window(2, |w| w.u16_be()).unwrap();
+        assert_eq!(v, 0x0203);
+
+        // the cursor continues after the window
+        assert_eq!(c.pos(), 3);
+        assert_eq!(c.u8().unwrap(), 4);
+    }
+
+    // Reading past the end of a window fails with EndOfWindow and leaves the
+    // cursor where it was.
+    #[test]
+    fn test_window_end() {
+        let buf = [1, 2, 3, 4, 5];
+        let mut c = Cursor::new(&buf);
+
+        // a four-byte read in a window of three bytes
+        assert!(matches!(
+            c.window(3, |w| w.u32_be()),
+            Err(Error::EndOfWindow)
+        ));
+        assert_eq!(c.pos(), 0);
+    }
+
+    // A window larger than the rest of the buffer fails with EndOfBuffer.
+    #[test]
+    fn test_window_past_buffer() {
+        let buf = [1, 2, 3];
+        let mut c = Cursor::with_pos(&buf, 1);
+
+        // a window of three bytes where two are left
+        assert!(matches!(c.window(3, |w| w.u8()), Err(Error::EndOfBuffer)));
+        assert_eq!(c.pos(), 1);
+    }
+
+    // A window that is not read to its end fails with CursorWindowError and
+    // leaves the cursor where it was.
+    #[test]
+    fn test_window_not_read_to_end() {
+        let buf = [1, 2, 3, 4, 5];
+        let mut c = Cursor::with_pos(&buf, 1);
+
+        // read one byte of a window of three
+        assert!(matches!(
+            c.window(3, |w| w.u8()),
+            Err(Error::CursorWindowError {
+                window_end: 4,
+                pos: 2
+            })
+        ));
+        assert_eq!(c.pos(), 1);
+    }
+
+    // Windows nest: an inner window ends within the outer one.
+    #[test]
+    fn test_window_nested() {
+        let buf = [1, 2, 3, 4];
+        let mut c = Cursor::new(&buf);
+
+        // an outer window of four bytes reads an inner window of two, then two more bytes
+        let v = c
+            .window(4, |outer| {
+                let inner = outer.window(2, |inner| inner.u16_be())?;
+                Ok((inner, outer.u16_be()?))
+            })
+            .unwrap();
+        assert_eq!(v, (0x0102, 0x0304));
+        assert_eq!(c.pos(), 4);
+    }
 
     // A position past the end of the buffer is clamped to its end.
     #[test]

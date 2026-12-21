@@ -20,13 +20,10 @@ pub struct A {
 rr_data!(A, Type::A);
 
 impl RrDataReader<A> for Cursor<'_> {
-    fn read_rr_data(&mut self, rd_len: usize) -> Result<A> {
-        self.window(rd_len)?;
-        let rr = Ok(A {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<A> {
+        Ok(A {
             address: self.read()?,
-        });
-        self.close_window()?;
-        rr
+        })
     }
 }
 
@@ -63,14 +60,11 @@ pub struct Hinfo {
 rr_data!(Hinfo, Type::HINFO);
 
 impl RrDataReader<Hinfo> for Cursor<'_> {
-    fn read_rr_data(&mut self, rd_len: usize) -> Result<Hinfo> {
-        self.window(rd_len)?;
-        let rr = Ok(Hinfo {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Hinfo> {
+        Ok(Hinfo {
             cpu: self.read_character_string()?,
             os: self.read_character_string()?,
-        });
-        self.close_window()?;
-        rr
+        })
     }
 }
 
@@ -102,14 +96,11 @@ rr_data!(Wks, Type::WKS);
 
 impl RrDataReader<Wks> for Cursor<'_> {
     fn read_rr_data(&mut self, rd_len: usize) -> Result<Wks> {
-        self.window(rd_len)?;
-        let rr = Ok(Wks {
+        Ok(Wks {
             address: self.read()?,
             protocol: self.u8()?,
             bitmap: Vec::from(self.slice(rd_len - 5)?),
-        });
-        self.close_window()?;
-        rr
+        })
     }
 }
 
@@ -189,14 +180,11 @@ pub struct Minfo {
 rr_data!(Minfo, Type::MINFO);
 
 impl RrDataReader<Minfo> for Cursor<'_> {
-    fn read_rr_data(&mut self, rd_len: usize) -> Result<Minfo> {
-        self.window(rd_len)?;
-        let rr = Ok(Minfo {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Minfo> {
+        Ok(Minfo {
             rmailbx: self.read()?,
             emailbx: self.read()?,
-        });
-        self.close_window()?;
-        rr
+        })
     }
 }
 
@@ -229,14 +217,11 @@ pub struct Mx {
 rr_data!(Mx, Type::MX);
 
 impl RrDataReader<Mx> for Cursor<'_> {
-    fn read_rr_data(&mut self, rd_len: usize) -> Result<Mx> {
-        self.window(rd_len)?;
-        let rr = Ok(Mx {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Mx> {
+        Ok(Mx {
             preference: self.u16_be()?,
             exchange: self.read()?,
-        });
-        self.close_window()?;
-        rr
+        })
     }
 }
 
@@ -255,12 +240,9 @@ rr_data!(Null, Type::NULL);
 
 impl RrDataReader<Null> for Cursor<'_> {
     fn read_rr_data(&mut self, rd_len: usize) -> Result<Null> {
-        self.window(rd_len)?;
-        let rr = Ok(Null {
+        Ok(Null {
             anything: Vec::from(self.slice(rd_len)?),
-        });
-        self.close_window()?;
-        rr
+        })
     }
 }
 
@@ -318,9 +300,8 @@ pub struct Soa {
 rr_data!(Soa, Type::SOA);
 
 impl RrDataReader<Soa> for Cursor<'_> {
-    fn read_rr_data(&mut self, rd_len: usize) -> Result<Soa> {
-        self.window(rd_len)?;
-        let rr = Ok(Soa {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Soa> {
+        Ok(Soa {
             mname: self.read()?,
             rname: self.read()?,
             serial: self.u32_be()?,
@@ -328,9 +309,7 @@ impl RrDataReader<Soa> for Cursor<'_> {
             retry: self.u32_be()?,
             expire: self.u32_be()?,
             minimum: self.u32_be()?,
-        });
-        self.close_window()?;
-        rr
+        })
     }
 }
 
@@ -350,7 +329,6 @@ rr_data!(Txt, Type::TXT);
 
 impl RrDataReader<Txt> for Cursor<'_> {
     fn read_rr_data(&mut self, mut rd_len: usize) -> Result<Txt> {
-        self.window(rd_len)?;
         let mut text = Vec::with_capacity(rd_len);
         while rd_len > 0 {
             let len = self.u8()? as usize;
@@ -359,7 +337,6 @@ impl RrDataReader<Txt> for Cursor<'_> {
             }
             rd_len -= len + 1;
         }
-        self.close_window()?;
         Ok(Txt { text })
     }
 }

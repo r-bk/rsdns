@@ -17,12 +17,9 @@ pub struct Aaaa {
 rr_data!(Aaaa, Type::AAAA);
 
 impl RrDataReader<Aaaa> for Cursor<'_> {
-    fn read_rr_data(&mut self, rd_len: usize) -> Result<Aaaa> {
-        self.window(rd_len)?;
-        let rr = Ok(Aaaa {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Aaaa> {
+        Ok(Aaaa {
             address: self.read()?,
-        });
-        self.close_window()?;
-        rr
+        })
     }
 }
