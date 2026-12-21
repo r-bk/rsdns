@@ -291,8 +291,12 @@ impl Ord for Name {
 
 impl Hash for Name {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        for b in self.as_wire() {
-            state.write_u8(b.to_ascii_lowercase());
+        let mut lower = [0u8; 32];
+        for chunk in self.as_wire().chunks(lower.len()) {
+            for (dst, src) in lower.iter_mut().zip(chunk) {
+                *dst = src.to_ascii_lowercase();
+            }
+            state.write(&lower[..chunk.len()]);
         }
     }
 }
@@ -723,6 +727,33 @@ mod tests {
         assert!(s.contains(&name("EXAMPLE.COM")));
 
         assert!(!s.contains(&name("suB.Example.com.")));
+    }
+
+    #[test]
+    fn test_hash_chunks() {
+        // names of 31 to 66 bytes in wire format, around the 32-byte chunks the hash reads
+        let cases: &[(usize, &[usize])] = &[
+            (31, &[29]),
+            (32, &[30]),
+            (33, &[31]),
+            (64, &[62]),
+            (65, &[63]),
+            (66, &[31, 32]),
+        ];
+        for (wire_len, labels) in cases {
+            // a lowercase name and the same name in uppercase
+            let lower = labels.iter().map(|l| "x".repeat(*l)).collect::<Vec<_>>().join(".");
+            let upper = lower.to_uppercase();
+            assert_eq!(name(&lower).as_wire().len(), *wire_len);
+
+            // the uppercase name is found among lowercase ones
+            let s: HashSet<Name> = [name(&lower)].into_iter().collect();
+            assert!(s.contains(&name(&upper)), "{wire_len}");
+
+            // a name that differs in its last byte is not
+            let other = format!("{}y", &lower[..lower.len() - 1]);
+            assert!(!s.contains(&name(&other)), "{wire_len}");
+        }
     }
 
     #[test]
