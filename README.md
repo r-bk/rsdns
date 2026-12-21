@@ -42,8 +42,7 @@ especially on platforms where *dig* is not originally supported.
 ## Supported RFCs
 
 * [RFC 1035] - the foundation of DNS protocol: `A`, `NS`, `TXT`, `CNAME`, `SOA`, `MX`, `PTR`, `ANY` etc.
-* [RFC 1101], [RFC 1123] - allow leading digits in domain name labels
-* [RFC 2181] - RRSet definition and TTL handling
+* [RFC 2181] - RRSet definition, TTL handling and any byte in domain name labels
 * [RFC 2671], [RFC 6891] - EDNS0
 * [RFC 2782] - `SRV`
 * [RFC 3596] - `AAAA`
@@ -52,9 +51,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 7766] - DNS Transport over TCP, TCP message length field handling
 
 [RFC 1035]: https://www.rfc-editor.org/rfc/rfc1035.html
-[RFC 1101]: https://www.rfc-editor.org/rfc/rfc1101.html
-[RFC 1123]: https://www.rfc-editor.org/rfc/rfc1123.html
-[RFC 2181]: https://www.rfc-editor.org/rfc/rfc2181#section-5
+[RFC 2181]: https://www.rfc-editor.org/rfc/rfc2181.html
 [RFC 2671]: https://www.rfc-editor.org/rfc/rfc2671.html
 [RFC 2782]: https://www.rfc-editor.org/rfc/rfc2782.html
 [RFC 3596]: https://www.rfc-editor.org/rfc/rfc3596.html
