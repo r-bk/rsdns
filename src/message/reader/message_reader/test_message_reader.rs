@@ -249,7 +249,7 @@ fn test_whole_message() {
         assert_eq!(h.ttl(), 106241);
 
         let name: Name = h.name().try_into().expect("name_ref::try_into failed");
-        assert_eq!(name.as_str(), "bbc.com.");
+        assert_eq!(name.to_string(), "bbc.com.");
 
         mr.record_data_at::<Ns>(h.marker())
             .expect("record_data_at failed");
@@ -276,7 +276,7 @@ fn test_answer_section() {
             break;
         }
 
-        assert_eq!(header.name().as_str(), "bbc.com.");
+        assert_eq!(header.name().to_string(), "bbc.com.");
         assert_eq!(header.rtype(), Type::A);
         assert_eq!(header.rclass(), Class::IN);
         assert_eq!(header.section(), RecordsSection::Answer);
@@ -381,7 +381,7 @@ fn test_seek() {
     assert_eq!(mr.records_count(), 24);
 
     let record_header = mr.record_header().unwrap();
-    assert_eq!(record_header.name.as_str(), "bbc.com.");
+    assert_eq!(record_header.name.to_string(), "bbc.com.");
     let a_record = mr.record_data::<A>(record_header.marker()).unwrap();
     assert_eq!(
         a_record.address,
@@ -393,16 +393,16 @@ fn test_seek() {
     assert_eq!(mr.records_count(), 20);
 
     let record_header = mr.record_header().unwrap();
-    assert_eq!(record_header.name.as_str(), "bbc.com.");
+    assert_eq!(record_header.name.to_string(), "bbc.com.");
     let ns_record = mr.record_data::<Ns>(record_header.marker()).unwrap();
-    assert_eq!(ns_record.nsdname.as_str(), "ddns1.bbc.com.");
+    assert_eq!(ns_record.nsdname.to_string(), "ddns1.bbc.com.");
 
     mr.seek(RecordsSection::Additional)
         .expect("seek(Additional) failed");
     assert_eq!(mr.records_count(), 12);
 
     let record_header = mr.record_header().unwrap();
-    assert_eq!(record_header.name.as_str(), "dns0.bbc.co.uk.");
+    assert_eq!(record_header.name.to_string(), "dns0.bbc.co.uk.");
     let a_record = mr.record_data::<A>(record_header.marker()).unwrap();
     assert_eq!(a_record.address, Ipv4Addr::from_str("198.51.44.9").unwrap());
 }
@@ -433,7 +433,7 @@ fn test_seek_empty_section() {
     assert_eq!(mr.records_count(), 4);
 
     let record_header = mr.record_header().unwrap();
-    assert_eq!(record_header.name.as_str(), "cnn.com.");
+    assert_eq!(record_header.name.to_string(), "cnn.com.");
     assert_eq!(record_header.marker.section, RecordsSection::Answer);
     assert_eq!(record_header.marker.rtype, Type::A);
     assert_eq!(record_header.marker.rclass, Class::IN);
@@ -463,7 +463,7 @@ fn test_seek_answer() {
     assert_eq!(mr.records_count(), 24);
 
     let record_header = mr.record_header().unwrap();
-    assert_eq!(record_header.name.as_str(), "bbc.com.");
+    assert_eq!(record_header.name.to_string(), "bbc.com.");
     let a_record = mr.record_data::<A>(record_header.marker()).unwrap();
     assert_eq!(
         a_record.address,
@@ -481,9 +481,9 @@ fn test_seek_authority() {
     assert_eq!(mr.records_count(), 20);
 
     let record_header = mr.record_header().unwrap();
-    assert_eq!(record_header.name.as_str(), "bbc.com.");
+    assert_eq!(record_header.name.to_string(), "bbc.com.");
     let ns_record = mr.record_data::<Ns>(record_header.marker()).unwrap();
-    assert_eq!(ns_record.nsdname.as_str(), "ddns1.bbc.com.");
+    assert_eq!(ns_record.nsdname.to_string(), "ddns1.bbc.com.");
 }
 
 #[test]
@@ -501,7 +501,7 @@ fn test_srv_records() {
             break;
         }
 
-        assert_eq!(header.name().as_str(), "_sip._tcp.example.com.");
+        assert_eq!(header.name().to_string(), "_sip._tcp.example.com.");
         assert_eq!(header.rtype(), Type::SRV);
         assert_eq!(header.rclass(), Class::IN);
         assert_eq!(header.ttl(), 300);
@@ -551,7 +551,7 @@ fn test_caa_records() {
             break;
         }
 
-        assert_eq!(header.name().as_str(), "example.com.");
+        assert_eq!(header.name().to_string(), "example.com.");
         assert_eq!(header.rtype(), Type::CAA);
         assert_eq!(header.rclass(), Class::IN);
         assert_eq!(header.ttl(), 300);
@@ -603,7 +603,7 @@ fn test_caa_records_iterator() {
     assert_eq!(records.len(), 3);
     for (section, rr) in &records {
         assert_eq!(*section, RecordsSection::Answer);
-        assert_eq!(rr.name.as_str(), "example.com.");
+        assert_eq!(rr.name.to_string(), "example.com.");
         assert_eq!(rr.rtype, Type::CAA);
         assert_eq!(rr.rclass, Class::IN);
         assert_eq!(rr.ttl, 300);
@@ -673,7 +673,7 @@ fn test_spf_records() {
         let spf = mr
             .record_data::<Spf>(header.marker())
             .expect("failed to read SPF record data");
-        records.push((header.name().as_str().to_string(), spf));
+        records.push((header.name().to_string(), spf));
     }
 
     // the second record joins its two character-strings with no separator
@@ -758,7 +758,7 @@ fn test_seek_additional() {
     assert_eq!(mr.records_count(), 12);
 
     let record_header = mr.record_header().unwrap();
-    assert_eq!(record_header.name.as_str(), "dns0.bbc.co.uk.");
+    assert_eq!(record_header.name.to_string(), "dns0.bbc.co.uk.");
     let a_record = mr.record_data::<A>(record_header.marker()).unwrap();
     assert_eq!(a_record.address, Ipv4Addr::from_str("198.51.44.9").unwrap());
 }

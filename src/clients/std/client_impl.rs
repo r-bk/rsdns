@@ -3,6 +3,7 @@ use crate::{
     constants::DNS_MESSAGE_BUFFER_MIN_LENGTH,
     errors::{Error, Result},
     message::{Flags, QueryWriter, reader::MessageReader},
+    names::Name,
     records::{Class, Opt, RecordSet, Type, data::RData},
 };
 use std::{
@@ -16,6 +17,7 @@ type MsgBuf = arrayvec::ArrayVec<u8, QUERY_BUFFER_SIZE>;
 
 struct ClientCtx<'a, 'b, 'c, 'd> {
     qname: &'a str,
+    name: Name,
     qtype: Type,
     qclass: Class,
     sock: &'b UdpSocket,
@@ -67,6 +69,7 @@ impl ClientImpl {
         let now = Instant::now();
         let mut ctx = ClientCtx {
             qname,
+            name: Name::try_from(qname)?,
             qtype,
             qclass,
             sock: &self.socket,
@@ -202,7 +205,7 @@ impl ClientCtx<'_, '_, '_, '_> {
             if let Ok(question) = mr.the_question()
                 && question.qtype == self.qtype
                 && question.qclass == self.qclass
-                && question.qname == self.qname
+                && question.qname == self.name
             {
                 return Ok((size, header.flags));
             }

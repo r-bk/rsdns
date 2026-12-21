@@ -69,7 +69,7 @@ macro_rules! return_true {
 macro_rules! append_label {
     ($bytes:ident, $pos:ident, $dn:expr) => {
         let _ = $pos;
-        $dn.append_label_bytes($bytes)?;
+        $dn.append_label($bytes)?;
     };
 }
 

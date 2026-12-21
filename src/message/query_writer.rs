@@ -91,7 +91,7 @@ mod tests {
         assert_eq!(header.id, msg_id);
         assert_eq!(header.qd_count, 1);
         assert_eq!(header.ar_count, 0);
-        assert_eq!(dn.as_str(), "host.example.com.");
+        assert_eq!(dn.to_string(), "host.example.com.");
         assert_eq!(qt, Type::CNAME);
         assert_eq!(qc, Class::IN);
     }
@@ -134,11 +134,11 @@ mod tests {
         assert_eq!(header.id, msg_id);
         assert_eq!(header.qd_count, 1);
         assert_eq!(header.ar_count, 1);
-        assert_eq!(dn.as_str(), "host.example.com.");
+        assert_eq!(dn.to_string(), "host.example.com.");
         assert_eq!(qt, Type::CNAME);
         assert_eq!(qc, Class::IN);
 
-        assert_eq!(opt_dn.as_str(), ".");
+        assert_eq!(opt_dn.to_string(), ".");
         assert_eq!(opt_rtype, Type::OPT);
         assert_eq!(opt_rclass, payload_size);
         assert_eq!(opt.version(), 0);

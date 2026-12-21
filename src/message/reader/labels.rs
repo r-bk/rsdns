@@ -2,7 +2,7 @@ use crate::{
     Error, Result,
     bytes::{Cursor, Reader},
     constants::DOMAIN_NAME_MAX_POINTERS,
-    names::{self, Name},
+    names::{self, Name, NameBuf},
 };
 
 #[macro_use]
@@ -114,7 +114,7 @@ impl<'a> Iterator for Labels<'a> {
 }
 
 pub(crate) fn read_domain_name(c: &mut Cursor<'_>) -> Result<Name> {
-    let mut dn = Name::default();
+    let mut nb = NameBuf::new();
     let mut cursor = c.clone();
     let mut max_pos = 0;
     let mut n_pointers = 0;
@@ -126,18 +126,15 @@ pub(crate) fn read_domain_name(c: &mut Cursor<'_>) -> Result<Name> {
         max_pos,
         n_pointers,
         done,
-        dn,
+        nb,
         break_loop,
         append_label
     );
 
     let _ = done; // make clippy happy
 
-    if dn.is_empty() {
-        dn.set_root();
-    }
     c.set_pos(max_pos);
-    Ok(dn)
+    Ok(nb.finish())
 }
 
 pub(crate) fn skip_domain_name(c: &mut Cursor<'_>) -> Result<usize> {
