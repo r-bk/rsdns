@@ -372,6 +372,7 @@ mod test {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore)]
     fn test_from_str() {
         assert_eq!(RCode::from_str("NOERROR").unwrap(), RCode::NOERROR);
         assert_eq!(RCode::from_str("FORMERR").unwrap(), RCode::FORMERR);

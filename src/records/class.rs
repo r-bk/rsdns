@@ -402,6 +402,7 @@ mod test {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore)]
     fn test_from_str() {
         assert_eq!(Class::from_str("IN").unwrap(), Class::IN);
         assert_eq!(Class::from_str("CS").unwrap(), Class::CS);
@@ -426,6 +427,7 @@ mod test {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore)]
     fn test_is_defined() {
         assert!(Class::IN.is_defined());
         assert!(Class::CS.is_defined());
