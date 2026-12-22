@@ -38,6 +38,7 @@ impl<'a> WCursor<'a> {
     #[inline]
     pub fn slice(&mut self, size: usize) -> Result<&mut [u8]> {
         if self.len() >= size {
+            // SAFETY: the check above makes self.pos + size at most self.buf.len().
             Ok(unsafe { self.buf.get_unchecked_mut(self.pos..self.pos + size) })
         } else {
             Err(Error::BufferTooShort(self.pos() + size))
@@ -54,6 +55,9 @@ impl<'a> WCursor<'a> {
         w_be!(self, u32, val)
     }
 
+    /// # Safety
+    ///
+    /// At least two bytes must be left after the position of the cursor.
     #[inline]
     pub unsafe fn u16_be_unchecked(&mut self, val: u16) {
         wu_be!(self, u16, val)
@@ -61,6 +65,7 @@ impl<'a> WCursor<'a> {
 
     #[inline]
     pub fn u8(&mut self, val: u8) -> Result<()> {
+        // SAFETY: slice(1) returns a slice of one byte.
         unsafe {
             *self.slice(1)?.get_unchecked_mut(0) = val;
         }
@@ -68,8 +73,12 @@ impl<'a> WCursor<'a> {
         Ok(())
     }
 
+    /// # Safety
+    ///
+    /// At least `buf.len()` bytes must be left after the position of the cursor.
     #[inline]
     pub unsafe fn bytes_unchecked(&mut self, buf: &[u8]) {
+        // SAFETY: the caller guarantees at least buf.len() bytes after self.pos.
         unsafe {
             self.buf
                 .get_unchecked_mut(self.pos..self.pos + buf.len())

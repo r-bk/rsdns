@@ -36,6 +36,7 @@ impl<'s, 'a: 's> Cursor<'a> {
         }
         let end = self.pos + size;
         let mut window = Cursor {
+            // SAFETY: the check above makes end at most self.buf.len().
             buf: unsafe { self.buf.get_unchecked(..end) },
             pos: self.pos,
         };
@@ -100,6 +101,9 @@ impl<'s, 'a: 's> Cursor<'a> {
         r_be!(self, u16)
     }
 
+    /// # Safety
+    ///
+    /// At least two bytes must be left after the position of the cursor.
     pub unsafe fn u16_be_unchecked(&mut self) -> u16 {
         ru_be!(self, u16)
     }
@@ -114,6 +118,7 @@ impl<'s, 'a: 's> Cursor<'a> {
 
     pub fn u8(&mut self) -> Result<u8> {
         if !self.is_empty() {
+            // SAFETY: the cursor is not empty, so self.pos is within the buffer.
             let v = unsafe { *self.buf.get_unchecked(self.pos) };
             self.pos += 1;
             Ok(v)
@@ -126,6 +131,7 @@ impl<'s, 'a: 's> Cursor<'a> {
         if self.len() >= size {
             let pos = self.pos;
             self.pos += size;
+            // SAFETY: the check above makes pos + size at most self.buf.len().
             Ok(unsafe { self.buf.get_unchecked(pos..pos + size) })
         } else {
             Err(Error::EndOfBuffer)
