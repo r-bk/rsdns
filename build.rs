@@ -58,5 +58,9 @@ fn write_clients() {
 }
 
 fn main() {
+    println!("cargo::rustc-check-cfg=cfg(client)");
+    if NET_CRATES.iter().any(|crate_name| need_crate(crate_name)) {
+        println!("cargo::rustc-cfg=client");
+    }
     write_clients();
 }
