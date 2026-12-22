@@ -44,6 +44,9 @@ cfg-if = "1.0.0"
 rand = "0.10.1"
 tokio = { version = "1", features = ["macros"] }
 
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
