@@ -12,7 +12,7 @@ exclude = [".git*", "AGENTS.md", "Makefile.toml"]
 rust-version = "1.88"
 
 [dependencies]
-thiserror = "2.0.12"
+thiserror = "2.0.19"
 arrayvec = "0.7.1"
 rand = { version = "0.10.1", optional = true }
 cfg-if = { version = "1.0.0", optional = true }
@@ -36,10 +36,10 @@ net-smol = ["dep:smol", "dep:smol-timeout", "dep:rand"]
 socket2 = ["dep:socket2"]
 
 [build-dependencies]
-prettyplease = "0.2"
+prettyplease = "0.3"
 proc-macro2 = "1.0"
 quote = "1.0"
-syn = { version = "2.0", default-features = false, features = ["full", "parsing"] }
+syn = { version = "3.0", default-features = false, features = ["full", "parsing"] }
 
 [dev-dependencies]
 cfg-if = "1.0.0"
