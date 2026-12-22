@@ -30,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - (breaking) names sort in the canonical DNS name order [RFC 4034]: by labels,
   starting from the rightmost one. This also changes the order of records,
   questions and record sets.
+- replace the `zyn` build dependency with `quote`, and upgrade to `syn v3`,
+  `prettyplease v0.3` and `thiserror v2.0.19`. `rsdns` no longer depends on
+  `syn v2`.
 
 ### Fixed
 
