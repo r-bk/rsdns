@@ -23,7 +23,3 @@ updates:
       cargo:
         patterns:
           - "*"
-    ignore:
-      - dependency-name: prettyplease
-        versions:
-          - ">=0.3"
