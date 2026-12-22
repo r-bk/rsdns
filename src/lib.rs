@@ -112,8 +112,6 @@
 #![warn(missing_docs)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-#[macro_use]
-pub(crate) mod macros;
 pub(crate) mod bytes;
 pub mod constants;
 pub mod errors;
@@ -121,9 +119,8 @@ pub mod message;
 pub mod names;
 pub mod records;
 
-cfg_any_client! {
-    pub mod clients;
-}
+#[cfg(any(client, test))]
+pub mod clients;
 
 #[doc(inline)]
 pub use errors::{Error, Result};

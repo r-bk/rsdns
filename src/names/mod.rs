@@ -3,6 +3,5 @@
 mod name;
 pub use name::*;
 
-cfg_any_client! {
-    mod writer;
-}
+#[cfg(any(client, test))]
+mod writer;
