@@ -29,7 +29,10 @@ mod tests {
             ("example.com.", b"\x07example\x03com\x00"),
             ("_example.com.", b"\x08_example\x03com\x00"),
             ("-xample-.com", b"\x08-xample-\x03com\x00"),
-            ("0/26.2.0.192.in-addr.arpa", b"\x040/26\x012\x010\x03192\x07in-addr\x04arpa\x00"),
+            (
+                "0/26.2.0.192.in-addr.arpa",
+                b"\x040/26\x012\x010\x03192\x07in-addr\x04arpa\x00",
+            ),
             ("a\\.b\\000.com", b"\x04a.b\x00\x03com\x00"),
             ("com", b"\x03com\x00"),
             ("com.", b"\x03com\x00"),

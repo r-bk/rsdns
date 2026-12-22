@@ -1,5 +1,5 @@
 #[cfg(any(client, test))]
-use crate::{records::Type, Result};
+use crate::{Result, records::Type};
 
 /// OPT pseudo-record.
 ///
