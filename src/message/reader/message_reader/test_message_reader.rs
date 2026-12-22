@@ -104,7 +104,7 @@ const M0: [u8; 494] = [
 // cnn.com.                51     IN     A      151.101.1.67
 // cnn.com.                51     IN     A      151.101.193.67
 //
-// ;; Query time: 358.084µs
+// ;; Query time: 358.084us
 // ;; SERVER: 127.0.0.53:53
 // ;; MSG SIZE rcvd: 89
 #[rustfmt::skip]
