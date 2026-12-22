@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - replace the `zyn` build dependency with `quote`, and upgrade to `syn v3`,
   `prettyplease v0.3` and `thiserror v2.0.19`. `rsdns` no longer depends on
   `syn v2`.
+- require `tokio v1.7` or later for the `net-tokio` feature.
 
 ### Fixed
 
