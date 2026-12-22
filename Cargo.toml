@@ -16,7 +16,7 @@ thiserror = "2.0.12"
 arrayvec = "0.7.1"
 rand = { version = "0.10.1", optional = true }
 cfg-if = { version = "1.0.0", optional = true }
-tokio = { version = "1", optional = true, default-features = false, features = [
+tokio = { version = "1.7", optional = true, default-features = false, features = [
     "rt",
     "net",
     "time",

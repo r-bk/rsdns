@@ -19,9 +19,6 @@ pub fn render(crate_name: &str) -> TokenStream {
             };
 
             #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))]
-            use std::os::unix::io::{IntoRawFd, FromRawFd};
-
-            #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))]
             use tokio::net::TcpSocket;
         }
         @else if (crate_name == "smol") {
@@ -270,7 +267,7 @@ pub fn render(crate_name: &str) -> TokenStream {
                 let sockaddr = socket2::SockAddr::from(config.nameserver_);
                 sock.connect(&sockaddr)?;
 
-                let std_sock = unsafe { std::net::UdpSocket::from_raw_fd(sock.into_raw_fd()) };
+                let std_sock = std::net::UdpSocket::from(sock);
 
                 Ok(UdpSocket::from_std(std_sock)?)
             }
@@ -293,7 +290,7 @@ pub fn render(crate_name: &str) -> TokenStream {
                 sock.bind_device(Some(interface.as_bytes()))?;
                 sock.set_tcp_nodelay(true)?;
 
-                let tcp_socket = unsafe { TcpSocket::from_raw_fd(sock.into_raw_fd()) };
+                let tcp_socket = TcpSocket::from_std_stream(sock.into());
 
                 Ok(tcp_socket.connect(config.nameserver_).await?)
             }
