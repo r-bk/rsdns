@@ -30,6 +30,7 @@ pub struct Header {
 impl crate::bytes::Writer<Header> for crate::bytes::WCursor<'_> {
     fn write(&mut self, h: &Header) -> Result<usize> {
         if self.len() >= HEADER_LENGTH {
+            // SAFETY: the check above leaves room for the six u16 values of the header.
             unsafe {
                 self.u16_be_unchecked(h.id);
                 self.u16_be_unchecked(h.flags.into());
@@ -48,6 +49,7 @@ impl crate::bytes::Writer<Header> for crate::bytes::WCursor<'_> {
 impl Reader<Header> for Cursor<'_> {
     fn read(&mut self) -> Result<Header> {
         if self.len() >= HEADER_LENGTH {
+            // SAFETY: the check above leaves enough bytes for the six u16 values of the header.
             unsafe {
                 Ok(Header {
                     id: self.u16_be_unchecked(),
