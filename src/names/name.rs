@@ -356,6 +356,8 @@ impl TextBuf {
 
     fn as_str(&self) -> &str {
         let text = &self.buf[..self.len];
+        // SAFETY: push() wrote the first self.len bytes, and render() pushes only ASCII, which is
+        // valid UTF-8.
         unsafe {
             std::str::from_utf8_unchecked(&*(text as *const [MaybeUninit<u8>] as *const [u8]))
         }
@@ -477,6 +479,8 @@ impl NameBuf {
     pub(crate) fn wire(&mut self) -> &[u8] {
         self.buf[self.len].write(0);
         let wire = &self.buf[..=self.len];
+        // SAFETY: a label is written before self.len moves past it, and the line above writes the
+        // byte at self.len.
         unsafe { &*(wire as *const [MaybeUninit<u8>] as *const [u8]) }
     }
 
@@ -484,6 +488,8 @@ impl NameBuf {
         self.buf[self.len].write(0);
         let len = self.len + 1;
         if len <= INLINE_CAPACITY {
+            // SAFETY: new() writes the first INLINE_CAPACITY bytes, and MaybeUninit<u8> has the
+            // layout of u8.
             let head = unsafe { &*self.buf.as_ptr().cast::<[u8; INLINE_CAPACITY]>() };
             Name(Repr::Inline {
                 len: len as u8,
