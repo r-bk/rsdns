@@ -18,7 +18,7 @@ use crate::{Error, constants::DOMAIN_NAME_MAX_POINTERS, names::Name};
 // ibm.com.                7154   IN     NS     ns1-206.akam.net.
 // ibm.com.                7154   IN     NS     usc3.akam.net.
 //
-// ;; Query time: 605.526µs
+// ;; Query time: 605.526us
 // ;; SERVER: 127.0.0.53:53
 // ;; WHEN: Sat, 18 Sep 2021 07:25:20 +0300
 // ;; MSG SIZE rcvd: 191
