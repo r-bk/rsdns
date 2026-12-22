@@ -9,11 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Name::is_root()` tells whether a name is the root `.`.
+
 ### Removed
 
 - (breaking) remove `InlineName` and the `DName` trait. Use `Name`, the only
-  owned domain name type. `MessageReader::record_header()` no longer takes a
-  type argument.
+  owned domain name type. `RecordHeader` and `MessageReader::record_header()`
+  no longer take a type argument.
 - (breaking) remove `Error::CursorAlreadyInWindow` and
   `Error::CursorNotInWindow`, which nothing returns any more.
 
@@ -43,12 +47,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or `\000.example.`, and parsing a name accepts the same escapes. A query name
   may now start or end with `-`.
 
-  A name read from a message is no longer limited to letters, digits, `-` and
-  `_`. It may hold characters such as `/`, `'`, `<` or `*`, which are printed
-  as they are, so code that puts a name into a path, a shell command, HTML or
-  SQL must escape it.
+  A name read from a message or parsed from text is no longer limited to
+  letters, digits, `-` and `_`. It may hold characters such as `/`, `'`, `<`
+  or `*`, which are printed as they are, so code that puts a name into a path,
+  a shell command, HTML or SQL must escape it. `Name::from_str()` no longer
+  checks that a text is a host name.
 - reject a name longer than 255 bytes in wire format, the limit of [RFC 1035].
-  A name of 256 bytes was accepted before.
+  A name of 256 bytes was accepted before. `Error::DomainNameTooLong` holds the
+  length in wire format.
 - `MessageReader::record_data_at()`, `record_data_bytes_at()` and
   `name_ref_at()` no longer have undefined behaviour when given a
   `RecordMarker` of another, longer message.
