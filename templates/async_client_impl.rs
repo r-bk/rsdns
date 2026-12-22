@@ -60,7 +60,7 @@ pub fn render(crate_name: &str) -> TokenStream {
     let socket2_fns = tokio.then(|| {
         quote! {
             #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))]
-            async fn udp_socket2(config: &ClientConfig) -> Result<UdpSocket> {
+            async fn udp_socket(config: &ClientConfig) -> Result<UdpSocket> {
                 if config.interface_.is_empty() {
                     return udp_socket_simple(config).await;
                 }
@@ -88,7 +88,7 @@ pub fn render(crate_name: &str) -> TokenStream {
             }
 
             #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))]
-            async fn tcp_socket2(config: &ClientConfig) -> Result<TcpStream> {
+            async fn tcp_socket(config: &ClientConfig) -> Result<TcpStream> {
                 if config.interface_.is_empty() {
                     return tcp_socket_simple(config).await;
                 }
@@ -112,39 +112,11 @@ pub fn render(crate_name: &str) -> TokenStream {
         }
     });
 
-    let udp_socket_impl = if tokio {
+    let simple_socket_cfg = tokio.then(|| {
         quote! {
-            cfg_if::cfg_if! {
-                if #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))] {
-                    udp_socket2(config).await
-                }
-                else {
-                    udp_socket_simple(config).await
-                }
-            }
+            #[cfg(not(all(target_os = "linux", feature = "net-tokio", feature = "socket2")))]
         }
-    } else {
-        quote! {
-            udp_socket_simple(config).await
-        }
-    };
-
-    let tcp_socket_impl = if tokio {
-        quote! {
-            cfg_if::cfg_if! {
-                if #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))] {
-                    tcp_socket2(config).await
-                }
-                else {
-                    tcp_socket_simple(config).await
-                }
-            }
-        }
-    } else {
-        quote! {
-            tcp_socket_simple(config).await
-        }
-    };
+    });
 
     quote! {
         use crate::{
@@ -366,14 +338,16 @@ pub fn render(crate_name: &str) -> TokenStream {
             Ok(sock)
         }
 
+        #simple_socket_cfg
         #[inline(always)]
         async fn udp_socket(config: &ClientConfig) -> Result<UdpSocket> {
-            #udp_socket_impl
+            udp_socket_simple(config).await
         }
 
+        #simple_socket_cfg
         #[inline(always)]
         async fn tcp_socket(config: &ClientConfig) -> Result<TcpStream> {
-            #tcp_socket_impl
+            tcp_socket_simple(config).await
         }
     }
 }
