@@ -8,6 +8,7 @@ impl WCursor<'_> {
         if self.len() < wire.len() {
             return Err(Error::BufferTooShort(self.pos() + wire.len()));
         }
+        // SAFETY: the check above leaves at least wire.len() bytes.
         unsafe { self.bytes_unchecked(wire) };
         Ok(wire.len())
     }
