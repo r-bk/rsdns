@@ -10,15 +10,15 @@ use {
 #[cfg(any(feature = "net-tokio", feature = "net-smol", feature = "net-std"))]
 const HOSTNAME: &str = "a.gtld-servers.net";
 
-cfg_if::cfg_if! {
-    if #[cfg(feature = "net-tokio")] {
-        use rsdns::clients::{tokio::Client, ClientConfig};
-    } else if #[cfg(feature = "net-smol")] {
-        use rsdns::clients::{smol::Client, ClientConfig};
-    } else if #[cfg(feature = "net-std")] {
-        use rsdns::clients::ClientConfig;
-    }
-}
+#[cfg(all(
+    feature = "net-std",
+    not(any(feature = "net-tokio", feature = "net-smol"))
+))]
+use rsdns::clients::ClientConfig;
+#[cfg(all(feature = "net-smol", not(feature = "net-tokio")))]
+use rsdns::clients::{ClientConfig, smol::Client};
+#[cfg(feature = "net-tokio")]
+use rsdns::clients::{ClientConfig, tokio::Client};
 
 #[cfg(any(feature = "net-tokio", feature = "net-smol", feature = "net-std"))]
 fn check_rrset(rrset: &RecordSet<A>) {
@@ -56,40 +56,44 @@ fn test_sync_query_rrset() {
     check_rrset(&rrset);
 }
 
-cfg_if::cfg_if! {
-    if #[cfg(feature = "net-tokio")] {
-        #[tokio::test]
-        #[cfg_attr(miri, ignore)]
-        async fn test_query_rrset() {
-            test_async_query_rrset().await
-        }
+#[cfg(feature = "net-tokio")]
+#[tokio::test]
+#[cfg_attr(miri, ignore)]
+async fn test_query_rrset() {
+    test_async_query_rrset().await
+}
 
-        #[tokio::test]
-        #[cfg_attr(miri, ignore)]
-        async fn test_query_rrset_spawn() {
-            let handle = tokio::spawn(async { test_async_query_rrset().await } );
-            handle.await.unwrap()
-        }
-    } else if #[cfg(feature = "net-smol")] {
-        #[test]
-        #[cfg_attr(miri, ignore)]
-        fn test_query_rrset() {
-            smol::block_on(async { test_async_query_rrset().await })
-        }
+#[cfg(feature = "net-tokio")]
+#[tokio::test]
+#[cfg_attr(miri, ignore)]
+async fn test_query_rrset_spawn() {
+    let handle = tokio::spawn(async { test_async_query_rrset().await });
+    handle.await.unwrap()
+}
 
-        #[test]
-        #[cfg_attr(miri, ignore)]
-        fn test_query_rrset_spawn() {
-            smol::block_on(async {
-                let handle = smol::spawn(async { test_async_query_rrset().await } );
-                handle.await
-            })
-        }
-    } else if #[cfg(feature = "net-std")] {
-        #[test]
-        #[cfg_attr(miri, ignore)]
-        fn test_query_rrset() {
-            test_sync_query_rrset()
-        }
-    }
+#[cfg(all(feature = "net-smol", not(feature = "net-tokio")))]
+#[test]
+#[cfg_attr(miri, ignore)]
+fn test_query_rrset() {
+    smol::block_on(async { test_async_query_rrset().await })
+}
+
+#[cfg(all(feature = "net-smol", not(feature = "net-tokio")))]
+#[test]
+#[cfg_attr(miri, ignore)]
+fn test_query_rrset_spawn() {
+    smol::block_on(async {
+        let handle = smol::spawn(async { test_async_query_rrset().await });
+        handle.await
+    })
+}
+
+#[cfg(all(
+    feature = "net-std",
+    not(any(feature = "net-tokio", feature = "net-smol"))
+))]
+#[test]
+#[cfg_attr(miri, ignore)]
+fn test_query_rrset() {
+    test_sync_query_rrset()
 }
