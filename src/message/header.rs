@@ -26,22 +26,21 @@ pub struct Header {
     pub ar_count: u16,
 }
 
-cfg_any_client! {
-    impl crate::bytes::Writer<Header> for crate::bytes::WCursor<'_> {
-        fn write(&mut self, h: &Header) -> Result<usize> {
-            if self.len() >= HEADER_LENGTH {
-                unsafe {
-                    self.u16_be_unchecked(h.id);
-                    self.u16_be_unchecked(h.flags.into());
-                    self.u16_be_unchecked(h.qd_count);
-                    self.u16_be_unchecked(h.an_count);
-                    self.u16_be_unchecked(h.ns_count);
-                    self.u16_be_unchecked(h.ar_count);
-                }
-                Ok(HEADER_LENGTH)
-            } else {
-                Err(Error::EndOfBuffer)
+#[cfg(any(client, test))]
+impl crate::bytes::Writer<Header> for crate::bytes::WCursor<'_> {
+    fn write(&mut self, h: &Header) -> Result<usize> {
+        if self.len() >= HEADER_LENGTH {
+            unsafe {
+                self.u16_be_unchecked(h.id);
+                self.u16_be_unchecked(h.flags.into());
+                self.u16_be_unchecked(h.qd_count);
+                self.u16_be_unchecked(h.an_count);
+                self.u16_be_unchecked(h.ns_count);
+                self.u16_be_unchecked(h.ar_count);
             }
+            Ok(HEADER_LENGTH)
+        } else {
+            Err(Error::EndOfBuffer)
         }
     }
 }

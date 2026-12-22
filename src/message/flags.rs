@@ -6,17 +6,16 @@ macro_rules! get_bit {
     };
 }
 
-cfg_any_client! {
-    macro_rules! set_bit {
-        ($e:expr, $l:literal, $v:ident) => {
-            let mask = 1 << $l;
-            if $v {
-                $e |= mask;
-            } else {
-                $e &= !mask;
-            }
-        };
-    }
+#[cfg(any(client, test))]
+macro_rules! set_bit {
+    ($e:expr, $l:literal, $v:ident) => {
+        let mask = 1 << $l;
+        if $v {
+            $e |= mask;
+        } else {
+            $e &= !mask;
+        }
+    };
 }
 
 /// Message flags.
@@ -101,12 +100,11 @@ impl Flags {
         get_bit!(self.bits, 8)
     }
 
-    cfg_any_client! {
-        /// Sets the recursion desired flag.
-        pub(crate) fn set_recursion_desired(&mut self, value: bool) -> &mut Self {
-            set_bit!(self.bits, 8, value);
-            self
-        }
+    /// Sets the recursion desired flag.
+    #[cfg(any(client, test))]
+    pub(crate) fn set_recursion_desired(&mut self, value: bool) -> &mut Self {
+        set_bit!(self.bits, 8, value);
+        self
     }
 
     /// Returns the recursion available flag.

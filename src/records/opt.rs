@@ -1,6 +1,5 @@
-cfg_any_client! {
-    use crate::{records::Type, Result};
-}
+#[cfg(any(client, test))]
+use crate::{records::Type, Result};
 
 /// OPT pseudo-record.
 ///
@@ -15,20 +14,20 @@ pub struct Opt {
 }
 
 impl Opt {
-    cfg_any_client! {
-        #[allow(dead_code)]
-        #[inline]
-        pub(crate) fn new(version: u8, udp_payload_size: u16) -> Opt {
-            Opt {
-                udp_payload_size,
-                version,
-                ..Default::default()
-            }
+    #[cfg(any(client, test))]
+    #[allow(dead_code)]
+    #[inline]
+    pub(crate) fn new(version: u8, udp_payload_size: u16) -> Opt {
+        Opt {
+            udp_payload_size,
+            version,
+            ..Default::default()
         }
+    }
 
-        fn ttl(&self) -> u32 {
-            ((self.rcode_extension as u32) << 24) | ((self.version as u32) << 16) | self.flags as u32
-        }
+    #[cfg(any(client, test))]
+    fn ttl(&self) -> u32 {
+        ((self.rcode_extension as u32) << 24) | ((self.version as u32) << 16) | self.flags as u32
     }
 
     #[inline]
@@ -75,15 +74,14 @@ impl Opt {
     }
 }
 
-cfg_any_client! {
-    impl crate::bytes::WCursor<'_> {
-        pub(crate) fn write_opt(&mut self, opt: &Opt) -> Result<()> {
-            self.u8(0)?; // DNAME
-            self.u16_be(Type::OPT.value())?; // TYPE
-            self.u16_be(opt.udp_payload_size)?; // CLASS
-            self.u32_be(opt.ttl())?; // TTL
-            self.u16_be(0)?; // RDLEN
-            Ok(())
-        }
+#[cfg(any(client, test))]
+impl crate::bytes::WCursor<'_> {
+    pub(crate) fn write_opt(&mut self, opt: &Opt) -> Result<()> {
+        self.u8(0)?; // DNAME
+        self.u16_be(Type::OPT.value())?; // TYPE
+        self.u16_be(opt.udp_payload_size)?; // CLASS
+        self.u32_be(opt.ttl())?; // TTL
+        self.u16_be(0)?; // RDLEN
+        Ok(())
     }
 }

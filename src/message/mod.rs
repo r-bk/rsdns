@@ -17,12 +17,12 @@ pub use records_section::*;
 mod opcode;
 pub use opcode::*;
 
-cfg_any_client! {
-    mod query_writer;
+#[cfg(any(client, test))]
+mod query_writer;
 
-    #[cfg_attr(test, allow(unused_imports))]
-    pub(crate) use query_writer::*;
-}
+#[cfg(any(client, test))]
+#[cfg_attr(test, allow(unused_imports))]
+pub(crate) use query_writer::*;
 
 mod question;
 pub use question::*;
