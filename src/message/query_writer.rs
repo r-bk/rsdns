@@ -1,8 +1,8 @@
 use crate::{
+    Result,
     bytes::{WCursor, Writer},
     message::{Flags, Header},
     records::{Class, Opt, Type},
-    Result,
 };
 
 pub struct QueryWriter<'a> {
