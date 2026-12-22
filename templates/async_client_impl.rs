@@ -1,17 +1,11 @@
-use zyn::TokenStream;
+use proc_macro2::TokenStream;
+use quote::quote;
 
 pub fn render(crate_name: &str) -> TokenStream {
-    zyn::zyn! {
-        use crate::{
-            clients::config::{ProtocolStrategy, Recursion, ClientConfig, EDns},
-            constants::DNS_MESSAGE_BUFFER_MIN_LENGTH,
-            message::{reader::MessageReader, Flags, QueryWriter},
-            names::Name,
-            records::{data::RData, Class, RecordSet, Opt, Type},
-            Error, Result,
-        };
+    let tokio = crate_name == "tokio";
 
-        @if (crate_name == "tokio") {
+    let runtime_imports = if tokio {
+        quote! {
             use tokio::{
                 net::{TcpStream, UdpSocket},
                 io::{AsyncReadExt, AsyncWriteExt},
@@ -21,13 +15,148 @@ pub fn render(crate_name: &str) -> TokenStream {
             #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))]
             use tokio::net::TcpSocket;
         }
-        @else if (crate_name == "smol") {
+    } else {
+        quote! {
             use smol::{
                 net::{TcpStream, UdpSocket},
                 io::{AsyncReadExt, AsyncWriteExt},
             };
             use smol_timeout::TimeoutExt;
         }
+    };
+
+    let timed_query = if tokio {
+        quote! {
+            match timeout(query_lifetime, future).await {
+                Ok(res) => res,
+                Err(_) => Err(Error::Timeout),
+            }
+        }
+    } else {
+        quote! {
+            match future.timeout(query_lifetime).await {
+                Some(res) => res,
+                None => Err(Error::Timeout),
+            }
+        }
+    };
+
+    let timed_receive = if tokio {
+        quote! {
+            match timeout(query_timeout, future).await {
+                Ok(res) => return res,
+                Err(_) => continue,
+            };
+        }
+    } else {
+        quote! {
+            match future.timeout(query_timeout).await {
+                Some(res) => return res,
+                None => continue,
+            };
+        }
+    };
+
+    let socket2_fns = tokio.then(|| {
+        quote! {
+            #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))]
+            async fn udp_socket2(config: &ClientConfig) -> Result<UdpSocket> {
+                if config.interface_.is_empty() {
+                    return udp_socket_simple(config).await;
+                }
+
+                let mut interface = config.interface_;
+                interface.try_push(char::default()).ok();
+
+                let sock = socket2::Socket::new(
+                    socket2::Domain::for_address(config.nameserver_),
+                    socket2::Type::DGRAM.nonblocking().cloexec(),
+                    Some(socket2::Protocol::UDP)
+                )?;
+
+                sock.bind_device(Some(interface.as_bytes()))?;
+
+                let sockaddr = socket2::SockAddr::from(config.bind_addr_);
+                sock.bind(&sockaddr)?;
+
+                let sockaddr = socket2::SockAddr::from(config.nameserver_);
+                sock.connect(&sockaddr)?;
+
+                let std_sock = std::net::UdpSocket::from(sock);
+
+                Ok(UdpSocket::from_std(std_sock)?)
+            }
+
+            #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))]
+            async fn tcp_socket2(config: &ClientConfig) -> Result<TcpStream> {
+                if config.interface_.is_empty() {
+                    return tcp_socket_simple(config).await;
+                }
+
+                let mut interface = config.interface_;
+                interface.try_push(char::default()).ok();
+
+                let sock = socket2::Socket::new(
+                    socket2::Domain::for_address(config.nameserver_),
+                    socket2::Type::STREAM.nonblocking().cloexec(),
+                    Some(socket2::Protocol::TCP)
+                )?;
+
+                sock.bind_device(Some(interface.as_bytes()))?;
+                sock.set_tcp_nodelay(true)?;
+
+                let tcp_socket = TcpSocket::from_std_stream(sock.into());
+
+                Ok(tcp_socket.connect(config.nameserver_).await?)
+            }
+        }
+    });
+
+    let udp_socket_impl = if tokio {
+        quote! {
+            cfg_if::cfg_if! {
+                if #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))] {
+                    udp_socket2(config).await
+                }
+                else {
+                    udp_socket_simple(config).await
+                }
+            }
+        }
+    } else {
+        quote! {
+            udp_socket_simple(config).await
+        }
+    };
+
+    let tcp_socket_impl = if tokio {
+        quote! {
+            cfg_if::cfg_if! {
+                if #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))] {
+                    tcp_socket2(config).await
+                }
+                else {
+                    tcp_socket_simple(config).await
+                }
+            }
+        }
+    } else {
+        quote! {
+            tcp_socket_simple(config).await
+        }
+    };
+
+    quote! {
+        use crate::{
+            clients::config::{ProtocolStrategy, Recursion, ClientConfig, EDns},
+            constants::DNS_MESSAGE_BUFFER_MIN_LENGTH,
+            message::{reader::MessageReader, Flags, QueryWriter},
+            names::Name,
+            records::{data::RData, Class, RecordSet, Opt, Type},
+            Error, Result,
+        };
+
+        #runtime_imports
 
         const QUERY_BUFFER_SIZE: usize = 288;
         type MsgBuf = arrayvec::ArrayVec<u8, QUERY_BUFFER_SIZE>;
@@ -108,18 +237,7 @@ pub fn render(crate_name: &str) -> TokenStream {
 
                 let future = self.query_raw_impl();
 
-                @if (crate_name == "tokio") {
-                    match timeout(query_lifetime, future).await {
-                        Ok(res) => res,
-                        Err(_) => Err(Error::Timeout),
-                    }
-                }
-                @else if (crate_name == "smol") {
-                    match future.timeout(query_lifetime).await {
-                        Some(res) => res,
-                        None => Err(Error::Timeout),
-                    }
-                }
+                #timed_query
             }
 
             async fn query_raw_impl(&mut self) -> Result<usize> {
@@ -164,18 +282,7 @@ pub fn render(crate_name: &str) -> TokenStream {
                     let future = self.udp_receive_loop();
 
                     if let Some(query_timeout) = query_timeout {
-                        @if (crate_name == "tokio") {
-                            match timeout(query_timeout, future).await {
-                                Ok(res) => return res,
-                                Err(_) => continue,
-                            };
-                        }
-                        @else if (crate_name == "smol") {
-                            match future.timeout(query_timeout).await {
-                                Some(res) => return res,
-                                None => continue,
-                            };
-                        }
+                        #timed_receive
                     } else {
                         return future.await;
                     }
@@ -243,58 +350,7 @@ pub fn render(crate_name: &str) -> TokenStream {
             }
         }
 
-        @if (crate_name == "tokio") {
-            #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))]
-            async fn udp_socket2(config: &ClientConfig) -> Result<UdpSocket> {
-                if config.interface_.is_empty() {
-                    return udp_socket_simple(config).await;
-                }
-
-                let mut interface = config.interface_;
-                interface.try_push(char::default()).ok();
-
-                let sock = socket2::Socket::new(
-                    socket2::Domain::for_address(config.nameserver_),
-                    socket2::Type::DGRAM.nonblocking().cloexec(),
-                    Some(socket2::Protocol::UDP)
-                )?;
-
-                sock.bind_device(Some(interface.as_bytes()))?;
-
-                let sockaddr = socket2::SockAddr::from(config.bind_addr_);
-                sock.bind(&sockaddr)?;
-
-                let sockaddr = socket2::SockAddr::from(config.nameserver_);
-                sock.connect(&sockaddr)?;
-
-                let std_sock = std::net::UdpSocket::from(sock);
-
-                Ok(UdpSocket::from_std(std_sock)?)
-            }
-
-            #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))]
-            async fn tcp_socket2(config: &ClientConfig) -> Result<TcpStream> {
-                if config.interface_.is_empty() {
-                    return tcp_socket_simple(config).await;
-                }
-
-                let mut interface = config.interface_;
-                interface.try_push(char::default()).ok();
-
-                let sock = socket2::Socket::new(
-                    socket2::Domain::for_address(config.nameserver_),
-                    socket2::Type::STREAM.nonblocking().cloexec(),
-                    Some(socket2::Protocol::TCP)
-                )?;
-
-                sock.bind_device(Some(interface.as_bytes()))?;
-                sock.set_tcp_nodelay(true)?;
-
-                let tcp_socket = TcpSocket::from_std_stream(sock.into());
-
-                Ok(tcp_socket.connect(config.nameserver_).await?)
-            }
-        }
+        #socket2_fns
 
         #[inline(always)]
         async fn udp_socket_simple(config: &ClientConfig) -> Result<UdpSocket> {
@@ -312,37 +368,12 @@ pub fn render(crate_name: &str) -> TokenStream {
 
         #[inline(always)]
         async fn udp_socket(config: &ClientConfig) -> Result<UdpSocket> {
-            @if (crate_name != "tokio") {
-                udp_socket_simple(config).await
-            }
-            @else {
-                cfg_if::cfg_if! {
-                    if #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))] {
-                        udp_socket2(config).await
-                    }
-                    else {
-                        udp_socket_simple(config).await
-                    }
-                }
-            }
+            #udp_socket_impl
         }
 
         #[inline(always)]
         async fn tcp_socket(config: &ClientConfig) -> Result<TcpStream> {
-            @if (crate_name != "tokio") {
-                tcp_socket_simple(config).await
-            }
-            @else {
-                cfg_if::cfg_if! {
-                    if #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))] {
-                        tcp_socket2(config).await
-                    }
-                    else {
-                        tcp_socket_simple(config).await
-                    }
-                }
-            }
+            #tcp_socket_impl
         }
     }
-    .into()
 }

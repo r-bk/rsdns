@@ -1,4 +1,4 @@
-use zyn::TokenStream;
+use proc_macro2::TokenStream;
 
 #[path = "templates/async_client_impl.rs"]
 mod async_client_impl_template;
@@ -25,8 +25,7 @@ fn write_file(tokens: TokenStream, file_name: &str, crate_name: &str) {
     let out_dir = std::env::var_os("OUT_DIR").unwrap();
     let dest_file_name = format!("{}_{}.rs", file_name, dashes_to_underscores(crate_name));
     let dest_file_path = std::path::Path::new(&out_dir).join(dest_file_name);
-    let syntax_tree: zyn::syn::File =
-        zyn::syn::parse2(tokens).expect("failed to parse generated tokens");
+    let syntax_tree: syn::File = syn::parse2(tokens).expect("failed to parse generated tokens");
     let pretty = prettyplease::unparse(&syntax_tree);
     std::fs::write(&dest_file_path, pretty).expect("failed to write file");
 }

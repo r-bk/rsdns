@@ -1,7 +1,8 @@
-use zyn::TokenStream;
+use proc_macro2::TokenStream;
+use quote::{format_ident, quote};
 
 pub fn render(crate_name: &str, is_async: bool) -> TokenStream {
-    let module = zyn::format_ident!("{}", super::dashes_to_underscores(crate_name));
+    let module = format_ident!("{}", super::dashes_to_underscores(crate_name));
     let struct_doc_lines: Vec<String> = if is_async {
         vec![
             format!(
@@ -18,20 +19,20 @@ pub fn render(crate_name: &str, is_async: bool) -> TokenStream {
             " [`std::net`]: https://doc.rust-lang.org/std/net".into(),
         ]
     };
+    let async_kw = is_async.then(|| quote!(async));
+    let await_kw = is_async.then(|| quote!(.await));
 
-    zyn::zyn! {
+    quote! {
         use crate::{
             clients::{
-                {{ module }}::ClientImpl,
+                #module::ClientImpl,
                 config::ClientConfig,
             },
             records::{data::RData, Class, RecordSet, Type},
             Result
         };
 
-        @for (line in struct_doc_lines.iter()) {
-            #[doc = {{ line }}]
-        }
+        #(#[doc = #struct_doc_lines])*
         pub struct Client {
             internal: ClientImpl,
         }
@@ -39,10 +40,10 @@ pub fn render(crate_name: &str, is_async: bool) -> TokenStream {
         impl Client {
             /// Creates a new instance of [`Client`] with specified configuration.
             #[inline(always)]
-            pub @if (is_async) { async } fn new(conf: ClientConfig) -> Result<Self> {
+            pub #async_kw fn new(conf: ClientConfig) -> Result<Self> {
                 conf.check()?;
                 Ok(Self {
-                    internal: ClientImpl::new(conf) @if (is_async) { .await } ?,
+                    internal: ClientImpl::new(conf) #await_kw ?,
                 })
             }
 
@@ -69,8 +70,8 @@ pub fn render(crate_name: &str, is_async: bool) -> TokenStream {
             ///
             /// [`message::reader`]: crate::message::reader
             #[inline(always)]
-            pub @if (is_async) { async } fn query_raw(&mut self, qname: &str, qtype: Type, qclass: Class, buf: &mut [u8]) -> Result<usize> {
-                self.internal.query_raw(qname, qtype, qclass, buf) @if (is_async) { .await }
+            pub #async_kw fn query_raw(&mut self, qname: &str, qtype: Type, qclass: Class, buf: &mut [u8]) -> Result<usize> {
+                self.internal.query_raw(qname, qtype, qclass, buf) #await_kw
             }
 
             /// Issues a DNS query and returns the resulting [`RecordSet`].
@@ -86,10 +87,9 @@ pub fn render(crate_name: &str, is_async: bool) -> TokenStream {
             ///
             /// [`CNAME`]: crate::records::data::Cname
             /// [`query_raw`]: Self::query_raw
-            pub @if (is_async) { async } fn query_rrset<D: RData>(&mut self, qname: &str, qclass: Class) -> Result<RecordSet<D>> {
-                self.internal.query_rrset(qname, qclass) @if (is_async) { .await }
+            pub #async_kw fn query_rrset<D: RData>(&mut self, qname: &str, qclass: Class) -> Result<RecordSet<D>> {
+                self.internal.query_rrset(qname, qclass) #await_kw
             }
         }
     }
-    .into()
 }
