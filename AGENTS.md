@@ -71,7 +71,8 @@ and runs the tests under miri.
   comes with numbers from `bench/` that show the gain.
 - Unsafe code has no undefined behaviour. The CI runs the tests under miri.
 - Every unsafe block comes with a `// SAFETY:` comment that says why the
-  code is sound.
+  code is sound. `Cargo.toml` denies the clippy lint
+  `undocumented_unsafe_blocks`, which checks this.
 - Every `unsafe fn` has a `# Safety` section in its doc comment that lists
   what the caller must guarantee.
 
