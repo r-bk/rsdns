@@ -12,7 +12,6 @@ exclude = [".git*", "AGENTS.md", "Makefile.toml"]
 rust-version = "1.95"
 
 [dependencies]
-thiserror = "2.0.19"
 tighterror = "0.1.2"
 arrayvec = "0.7.1"
 rand = { version = "0.10.1", optional = true }
