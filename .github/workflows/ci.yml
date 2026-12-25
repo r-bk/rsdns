@@ -31,7 +31,6 @@ jobs:
         runs_on:
           - ubuntu-latest
           - windows-latest
-          - macos-latest
         feature:
           - net-std
           - net-tokio

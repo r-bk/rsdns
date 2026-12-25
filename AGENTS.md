@@ -31,9 +31,9 @@ The CI runs on every pull request. Before pushing, run at least:
   `cargo clippy --no-default-features --all-targets`, with no warnings
 - `cargo test --all-features` and `cargo test --no-default-features`
 
-The CI also builds and tests every feature on Linux, Windows and macOS, on
-stable, beta and the oldest supported Rust, runs cargo-deny, builds the docs
-and runs the tests under miri.
+The CI also builds and tests every feature on Linux and Windows, on stable,
+beta and the oldest supported Rust, runs cargo-deny, builds the docs and runs
+the tests under miri.
 
 ## Code
 
