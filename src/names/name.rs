@@ -1,7 +1,6 @@
 use crate::{
-    Error, Result,
     constants::{DOMAIN_NAME_LABEL_MAX_LENGTH, DOMAIN_NAME_MAX_LENGTH},
-    errors::kind,
+    errors::NameError,
 };
 use std::{
     cmp::Ordering,
@@ -230,17 +229,17 @@ impl Default for Name {
 }
 
 impl TryFrom<&str> for Name {
-    type Error = Error;
+    type Error = NameError;
 
-    fn try_from(value: &str) -> Result<Self> {
+    fn try_from(value: &str) -> Result<Self, NameError> {
         value.parse()
     }
 }
 
 impl FromStr for Name {
-    type Err = Error;
+    type Err = NameError;
 
-    fn from_str(s: &str) -> Result<Self> {
+    fn from_str(s: &str) -> Result<Self, NameError> {
         let mut nb = NameBuf::new();
         nb.parse(s)?;
         Ok(nb.finish())
@@ -377,10 +376,10 @@ impl NameBuf {
         Self { buf, len: 0 }
     }
 
-    pub(crate) fn parse(&mut self, s: &str) -> Result<()> {
+    pub(crate) fn parse(&mut self, s: &str) -> Result<(), NameError> {
         let bytes = s.as_bytes();
         if bytes.is_empty() {
-            return kind::LABEL_IS_EMPTY.into();
+            return Err(NameError::LabelIsEmpty);
         }
         if bytes == b"." {
             return Ok(());
@@ -405,7 +404,7 @@ impl NameBuf {
                 }
                 0x21..=0x7E => b,
                 _ => {
-                    return kind::LABEL_INVALID_CHAR.into();
+                    return Err(NameError::LabelInvalidChar { byte: b });
                 }
             };
             if let Some(byte) = self.buf.get_mut(self.len + 1 + label_len) {
@@ -420,47 +419,48 @@ impl NameBuf {
         Ok(())
     }
 
-    fn unescape(bytes: &[u8]) -> Result<(u8, usize)> {
+    fn unescape(bytes: &[u8]) -> Result<(u8, usize), NameError> {
+        let bad_escape = |byte| NameError::LabelBadEscape { byte };
         match bytes.first() {
             Some(d) if d.is_ascii_digit() => {
                 let digits = bytes
                     .get(..3)
                     .filter(|ds| ds.iter().all(u8::is_ascii_digit))
-                    .ok_or(kind::LABEL_BAD_ESCAPE)?;
+                    .ok_or(bad_escape(*d))?;
                 let value = digits
                     .iter()
                     .fold(0u16, |v, d| v * 10 + u16::from(d - b'0'));
-                let value = u8::try_from(value).map_err(|_| kind::LABEL_BAD_ESCAPE)?;
+                let value = u8::try_from(value).map_err(|_| bad_escape(*d))?;
                 Ok((value, 3))
             }
             Some(&c) if (0x20..=0x7E).contains(&c) => Ok((c, 1)),
-            Some(_) => kind::LABEL_INVALID_CHAR.into(),
-            None => kind::LABEL_BAD_ESCAPE.into(),
+            Some(&byte) => Err(NameError::LabelInvalidChar { byte }),
+            None => Err(bad_escape(b'\\')),
         }
     }
 
-    fn close_text_label(&mut self, len: usize) -> Result<()> {
+    fn close_text_label(&mut self, len: usize) -> Result<(), NameError> {
         let end = self.check_label(len)?;
         self.buf[self.len].write(len as u8);
         self.len = end;
         Ok(())
     }
 
-    fn check_label(&self, len: usize) -> Result<usize> {
+    fn check_label(&self, len: usize) -> Result<usize, NameError> {
         if len == 0 {
-            return kind::LABEL_IS_EMPTY.into();
+            return Err(NameError::LabelIsEmpty);
         }
         if len > DOMAIN_NAME_LABEL_MAX_LENGTH {
-            return kind::LABEL_TOO_LONG.into();
+            return Err(NameError::LabelTooLong { len });
         }
         let end = self.len + 1 + len;
         if end + 1 > DOMAIN_NAME_MAX_LENGTH {
-            return kind::NAME_TOO_LONG.into();
+            return Err(NameError::NameTooLong { len: end + 1 });
         }
         Ok(end)
     }
 
-    pub(crate) fn append_label(&mut self, label: &[u8]) -> Result<()> {
+    pub(crate) fn append_label(&mut self, label: &[u8]) -> Result<(), NameError> {
         let end = self.check_label(label.len())?;
         self.buf[self.len].write(label.len() as u8);
         for (dst, src) in self.buf[self.len + 1..end].iter_mut().zip(label) {
@@ -652,7 +652,7 @@ mod tests {
 
         // a fourth label of 62 bytes would need 256 bytes with the root
         let res = NameBuf::new().parse(&[l_63.as_str(), &l_63, &l_63, &l_62].join("."));
-        assert!(matches!(res, Err(e) if e.kind() == kind::NAME_TOO_LONG));
+        assert!(matches!(res, Err(NameError::NameTooLong { len: 256 })));
 
         // a fourth label of 61 bytes fills exactly 255 bytes
         let mut nb = NameBuf::new();
@@ -661,6 +661,25 @@ mod tests {
         nb.append_label(l_63.as_bytes()).unwrap();
         nb.append_label(l_61.as_bytes()).unwrap();
         assert_eq!(nb.finish().as_wire().len(), 255);
+    }
+
+    // Checks that a parse error shows the byte or the length that it keeps.
+    #[test]
+    fn test_parse_error_text() {
+        // a space is not allowed in a label
+        let e = Name::from_str("exa mple.com").unwrap_err();
+        assert_eq!(e.to_string(), "domain name label invalid character: 0x20");
+
+        // an escaped value above 255
+        let e = Name::from_str("a\\256.com").unwrap_err();
+        assert_eq!(e.to_string(), "domain name label bad escape: 0x32");
+
+        // a label of 64 bytes
+        let e = Name::from_str(&"a".repeat(64)).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "domain name label length exceeds allowed limit 63: 64"
+        );
     }
 
     #[test]
@@ -905,7 +924,7 @@ mod tests {
         let label_64 = "\\000".repeat(64);
         assert!(matches!(
             Name::from_str(&label_64),
-            Err(e) if e.kind() == kind::LABEL_TOO_LONG
+            Err(NameError::LabelTooLong { len: 64 })
         ));
     }
 

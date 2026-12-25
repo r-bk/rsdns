@@ -24,12 +24,35 @@ module errors {
         error BIND_DEVICE_FAILED num=9 display="failed to bind the socket to the interface"
     }
     category Name num=2 {
-        spec { doc "Errors of the labels and the length of a domain name." }
+        spec {
+            doc "Errors of the labels and the length of a domain name."
+            category-type #true
+        }
         error LABEL_IS_EMPTY num=1 display="domain name label is empty"
-        error LABEL_INVALID_CHAR num=2 display="domain name label invalid character"
-        error LABEL_BAD_ESCAPE num=3 display="domain name label bad escape"
-        error LABEL_TOO_LONG num=4 display="domain name label length exceeds allowed limit 63"
-        error NAME_TOO_LONG num=5 display="domain name length exceeds allowed limit 255"
+        error LABEL_INVALID_CHAR num=2 display="domain name label invalid character" {
+            spec { format "domain name label invalid character: {byte:#X}" }
+            field byte type=u8 {
+                spec { doc "The invalid byte." }
+            }
+        }
+        error LABEL_BAD_ESCAPE num=3 display="domain name label bad escape" {
+            spec { format "domain name label bad escape: {byte:#X}" }
+            field byte type=u8 {
+                spec { doc "The byte after the backslash, or the backslash when none follows." }
+            }
+        }
+        error LABEL_TOO_LONG num=4 display="domain name label length exceeds allowed limit 63" {
+            spec { format "domain name label length exceeds allowed limit 63: {len}" }
+            field len type=usize {
+                spec { doc "The length of the label." }
+            }
+        }
+        error NAME_TOO_LONG num=5 display="domain name length exceeds allowed limit 255" {
+            spec { format "domain name length exceeds allowed limit 255: {len}" }
+            field len type=usize {
+                spec { doc "The wire length of the name up to the label that crosses the limit, with the root." }
+            }
+        }
     }
     category Buffer num=3 {
         spec { doc "Errors of reading and writing a buffer." }
