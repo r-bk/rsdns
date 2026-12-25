@@ -30,10 +30,12 @@ The CI runs on every pull request. Before pushing, run at least:
 - `cargo clippy --all-features --all-targets` and
   `cargo clippy --no-default-features --all-targets`, with no warnings
 - `cargo test --all-features` and `cargo test --no-default-features`
+- `cargo +nightly doc --all-features --no-deps`, with
+  `RUSTDOCFLAGS="--cfg docsrs --deny warnings"`
 
 The CI also builds and tests every feature on Linux and Windows, on stable,
-beta and the oldest supported Rust, runs cargo-deny, builds the docs and runs
-the tests under miri.
+beta and the oldest supported Rust, runs cargo-deny and runs the tests under
+miri.
 
 ## Code
 
