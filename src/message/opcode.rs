@@ -1,4 +1,4 @@
-use crate::errors::{OpCodeFromStrError, UnknownOpCodeName};
+use crate::errors::{Error, kind};
 use core::{
     cmp::Ordering,
     fmt::{self, Display, Formatter, Write},
@@ -137,8 +137,8 @@ impl OpCode {
     ///
     /// # Examples
     /// ```rust
-    /// # use rsdns::{message::OpCode, errors::UnknownOpCodeName};
-    /// # fn foo() -> Result<(), UnknownOpCodeName> {
+    /// # use rsdns::{message::OpCode, Error};
+    /// # fn foo() -> Result<(), Error> {
     /// assert_eq!(OpCode::from_name("QUERY")?, OpCode::QUERY);
     /// assert!(OpCode::from_name("UNKNOWN").is_err());
     /// assert!(OpCode::from_name("Query").is_err());
@@ -149,19 +149,21 @@ impl OpCode {
     ///
     /// # Errors
     ///
-    /// - [`UnknownOpCodeName`] - the operation code name is not recognized    
-    pub fn from_name(name: &str) -> core::result::Result<Self, UnknownOpCodeName> {
+    /// - [`UNKNOWN_OPCODE_NAME`] - the operation code name is not recognized
+    ///
+    /// [`UNKNOWN_OPCODE_NAME`]: crate::errors::kind::UNKNOWN_OPCODE_NAME
+    pub fn from_name(name: &str) -> core::result::Result<Self, Error> {
         match name.len() {
             5 => match name {
                 "QUERY" => Ok(OpCode::QUERY),
-                _ => Err(UnknownOpCodeName),
+                _ => kind::UNKNOWN_OPCODE_NAME.into(),
             },
             6 => match name {
                 "IQUERY" => Ok(OpCode::IQUERY),
                 "STATUS" => Ok(OpCode::STATUS),
-                _ => Err(UnknownOpCodeName),
+                _ => kind::UNKNOWN_OPCODE_NAME.into(),
             },
-            _ => Err(UnknownOpCodeName),
+            _ => kind::UNKNOWN_OPCODE_NAME.into(),
         }
     }
 
@@ -222,7 +224,7 @@ impl PartialOrd<u8> for OpCode {
 }
 
 impl FromStr for OpCode {
-    type Err = OpCodeFromStrError;
+    type Err = Error;
 
     /// Creates an OpCode from a string.
     ///
@@ -231,9 +233,9 @@ impl FromStr for OpCode {
     ///
     /// # Examples
     /// ```rust
-    /// # use rsdns::{message::OpCode, errors::OpCodeFromStrError};
+    /// # use rsdns::{message::OpCode, Error};
     /// # use core::str::FromStr;
-    /// # fn foo() -> Result<(), OpCodeFromStrError> {
+    /// # fn foo() -> Result<(), Error> {
     /// assert_eq!(OpCode::from_str("QUERY")?, OpCode::QUERY);
     /// assert_eq!(OpCode::from_str("OPCODE2")?, OpCode::STATUS);
     /// assert_eq!(OpCode::from_str("OPCODE100")?, OpCode::from(100));
@@ -255,10 +257,10 @@ impl FromStr for OpCode {
         if let Some(sfx) = s.strip_prefix(RFC3597_PFX) {
             match sfx.parse::<u8>() {
                 Ok(v) => Ok(OpCode::from(v)),
-                _ => Err(OpCodeFromStrError),
+                _ => kind::BAD_OPCODE.into(),
             }
         } else {
-            Err(OpCodeFromStrError)
+            kind::BAD_OPCODE.into()
         }
     }
 }
