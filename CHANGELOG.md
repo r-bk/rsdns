@@ -23,9 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parameter with the same text, e.g. `kind::NO_NAMESERVERS`.
 - (breaking) an I/O error becomes the kind of its `std::io::ErrorKind`, e.g.
   `kind::CONNECTION_REFUSED`, and shows its text, e.g. "connection refused",
-  instead of "io error". The OS error code and message are not kept. With
-  `socket2`, a failed bind to an interface that std gives no kind, e.g. to
-  an interface that does not exist, becomes `kind::BIND_DEVICE_FAILED`.
+  instead of "io error". The OS error code and message are not kept, so an
+  error that std does not categorize shows only "other error", as
+  `kind::OTHER`. With `socket2`, such an error from binding to an interface,
+  e.g. to one that does not exist, becomes `kind::BIND_DEVICE_FAILED`
+  instead.
 - (breaking) a response with an error code fails with a kind per code, e.g.
   `kind::NXDOMAIN`, with the same text as before. A code with no name fails
   with `kind::BAD_RESPONSE_CODE`.
