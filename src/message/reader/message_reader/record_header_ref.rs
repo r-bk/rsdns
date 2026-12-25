@@ -13,9 +13,6 @@ use crate::{
 /// back to the message buffer. This allows parsing a DNS message while avoiding unnecessary
 /// memory allocations for the domain name (for example in the process of CNAME flattening).
 ///
-/// Ideally,
-///
-/// [`RecordsReader`]: super::RecordsReader
 /// [`RecordHeader`]: super::RecordHeader
 #[allow(dead_code)]
 pub struct RecordHeaderRef<'a> {
