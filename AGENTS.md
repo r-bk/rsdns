@@ -14,6 +14,7 @@ them over UDP and TCP.
 | -------------------------- | --------------------------------------------- |
 | `src/`                     | the library                                   |
 | `templates/`, `build.rs`   | the code of the clients, generated at build   |
+| `tighterror.kdl`           | the errors, generated at build                |
 | `bench/`                   | the benchmarks, run with criterion            |
 | `fuzz/`                    | the fuzz target, a workspace of its own       |
 | `.github/workflows/ci.yml` | the CI, on every pull request and on `master` |
@@ -61,6 +62,11 @@ and runs the tests under miri.
   `fuzz/` exercises this.
 - `build.rs` generates the clients from the files in `templates/`. Edit the
   templates, never the generated code.
+- `build.rs` generates the errors from `tighterror.kdl` with
+  [tighterror](https://docs.rs/tighterror). Every category and error sets its
+  `num`, which `explicit-layout` checks. A new error takes a `num` above
+  every number used so far in its category, a new category one above every
+  category number, and the number of a removed one is never reused.
 - The oldest supported Rust is the `rust-version` in `Cargo.toml`, and the CI
   builds and tests on it. Use no language or library feature newer than it.
   Raising it is a commit of its own, with a changelog entry.
@@ -118,6 +124,7 @@ The title is `topic: subject`.
   | -------------------------------- | ---------------------------------------- |
   | `names`, `message`, `bytes`, ... | the module of that name under `src/`     |
   | `build`                          | `build.rs` and `templates/`              |
+  | `errors`                         | `src/errors.rs` and `tighterror.kdl`     |
   | `bench`                          | `bench/`                                 |
   | `fuzz`                           | `fuzz/`                                  |
   | `cargo`                          | manifests, `Cargo.lock` and dependencies |
