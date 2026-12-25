@@ -1,7 +1,8 @@
 use crate::{
-    Error, Result,
+    Result,
     bytes::{Cursor, Reader},
     constants::HEADER_LENGTH,
+    errors::kind,
     message::Flags,
 };
 
@@ -41,7 +42,7 @@ impl crate::bytes::Writer<Header> for crate::bytes::WCursor<'_> {
             }
             Ok(HEADER_LENGTH)
         } else {
-            Err(Error::EndOfBuffer)
+            kind::END_OF_BUFFER.into()
         }
     }
 }
@@ -61,7 +62,7 @@ impl Reader<Header> for Cursor<'_> {
                 })
             }
         } else {
-            Err(Error::EndOfBuffer)
+            kind::END_OF_BUFFER.into()
         }
     }
 }
@@ -117,21 +118,21 @@ mod tests {
         let mut small_arr = [0u8; HEADER_LENGTH - 1];
 
         let res: Result<Header> = Cursor::new(&empty_arr[..]).read();
-        assert!(matches!(res, Err(Error::EndOfBuffer)));
+        assert!(matches!(res, Err(e) if e.kind() == kind::END_OF_BUFFER));
 
         let res: Result<Header> = Cursor::new(&small_arr[..]).read();
-        assert!(matches!(res, Err(Error::EndOfBuffer)));
+        assert!(matches!(res, Err(e) if e.kind() == kind::END_OF_BUFFER));
 
         let header = Header::default();
 
         assert!(matches!(
             WCursor::new(&mut empty_arr[..]).write(&header),
-            Err(Error::EndOfBuffer)
+            Err(e) if e.kind() == kind::END_OF_BUFFER
         ));
 
         assert!(matches!(
             WCursor::new(&mut small_arr[..]).write(&header),
-            Err(Error::EndOfBuffer)
+            Err(e) if e.kind() == kind::END_OF_BUFFER
         ));
     }
 }

@@ -56,10 +56,11 @@ fn write_clients() {
     println!("cargo:rerun-if-changed=templates/async_client_impl.rs");
 }
 
-fn main() {
+fn main() -> Result<(), tighterror_build::errors::TbError> {
     println!("cargo::rustc-check-cfg=cfg(client)");
     if NET_CRATES.iter().any(|crate_name| need_crate(crate_name)) {
         println!("cargo::rustc-cfg=client");
     }
     write_clients();
+    tighterror_build::build()
 }

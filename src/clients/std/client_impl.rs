@@ -1,13 +1,13 @@
 use crate::{
     clients::config::{ClientConfig, EDns, ProtocolStrategy, Recursion},
     constants::DNS_MESSAGE_BUFFER_MIN_LENGTH,
-    errors::{Error, Result},
+    errors::{Result, kind},
     message::{Flags, QueryWriter, reader::MessageReader},
     names::Name,
     records::{Class, Opt, RecordSet, Type, data::RData},
 };
 use std::{
-    io::{ErrorKind, Read, Write},
+    io::{Read, Write},
     net::{TcpStream, UdpSocket},
     time::{Duration, Instant},
 };
@@ -64,7 +64,7 @@ impl ClientImpl {
         buf: &mut [u8],
     ) -> Result<usize> {
         if buf.len() < DNS_MESSAGE_BUFFER_MIN_LENGTH {
-            return Err(Error::BufferTooShort(DNS_MESSAGE_BUFFER_MIN_LENGTH));
+            return kind::BUFFER_TOO_SHORT.into();
         }
         let now = Instant::now();
         let mut ctx = ClientCtx {
@@ -86,10 +86,10 @@ impl ClientImpl {
 
     pub fn query_rrset<D: RData>(&mut self, qname: &str, qclass: Class) -> Result<RecordSet<D>> {
         if self.config.buffer_size() == 0 {
-            return Err(Error::BadParam("non-zero buffer_size is required"));
+            return kind::ZERO_BUFFER_SIZE.into();
         }
         if !qclass.is_data_class() {
-            return Err(Error::UnsupportedClass(qclass));
+            return kind::UNSUPPORTED_CLASS.into();
         }
         let mut buf = std::mem::take(&mut self.buf);
         buf.resize(self.config.buffer_size(), 0);
@@ -105,8 +105,8 @@ impl ClientCtx<'_, '_, '_, '_> {
     #[inline]
     fn query_raw(&mut self) -> Result<usize> {
         match self.query_raw_impl() {
-            Err(Error::IoError(v)) if v.kind() == ErrorKind::TimedOut => Err(Error::Timeout),
-            Err(Error::IoError(v)) if v.kind() == ErrorKind::WouldBlock => Err(Error::Timeout),
+            Err(e) if e.kind() == kind::TIMED_OUT => kind::QUERY_TIMEOUT.into(),
+            Err(e) if e.kind() == kind::WOULD_BLOCK => kind::QUERY_TIMEOUT.into(),
             Ok(s) => Ok(s),
             Err(e) => Err(e),
         }
@@ -138,7 +138,7 @@ impl ClientCtx<'_, '_, '_, '_> {
 
         let response_size = u16::from_be_bytes(response_size_buf) as usize;
         if response_size > self.buf.len() {
-            return Err(Error::BufferTooShort(response_size));
+            return kind::BUFFER_TOO_SHORT.into();
         }
 
         Self::set_timeout_tcp(&sock, self.lifetime_left()?)?;
@@ -156,8 +156,8 @@ impl ClientCtx<'_, '_, '_, '_> {
 
             match self.udp_receive_loop() {
                 Ok(v) => break Ok(v),
-                Err(Error::IoError(v)) if v.kind() == ErrorKind::WouldBlock => continue,
-                Err(Error::IoError(v)) if v.kind() == ErrorKind::TimedOut => continue,
+                Err(e) if e.kind() == kind::WOULD_BLOCK => continue,
+                Err(e) if e.kind() == kind::TIMED_OUT => continue,
                 Err(v) => break Err(v),
             }
         }
@@ -249,7 +249,7 @@ impl ClientCtx<'_, '_, '_, '_> {
     fn lifetime_left(&self) -> Result<Duration> {
         let elapsed = self.start.elapsed();
         if elapsed >= self.config.query_lifetime_ {
-            return Err(Error::Timeout);
+            return kind::QUERY_TIMEOUT.into();
         }
         Ok(self.config.query_lifetime_ - elapsed)
     }

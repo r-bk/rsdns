@@ -1,4 +1,4 @@
-use crate::{Error, Result};
+use crate::{Result, errors::kind};
 
 #[derive(Debug)]
 pub struct WCursor<'a> {
@@ -10,11 +10,6 @@ impl<'a> WCursor<'a> {
     #[inline]
     pub fn new(buf: &'a mut [u8]) -> Self {
         Self { buf, pos: 0 }
-    }
-
-    #[inline]
-    pub fn pos(&self) -> usize {
-        self.pos
     }
 
     #[inline]
@@ -41,7 +36,7 @@ impl<'a> WCursor<'a> {
             // SAFETY: the check above makes self.pos + size at most self.buf.len().
             Ok(unsafe { self.buf.get_unchecked_mut(self.pos..self.pos + size) })
         } else {
-            Err(Error::BufferTooShort(self.pos() + size))
+            kind::BUFFER_TOO_SHORT.into()
         }
     }
 

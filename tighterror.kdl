@@ -1,0 +1,67 @@
+module errors {
+    spec {
+        explicit-layout #true
+        repr u16
+        variant-bits 8
+        doc-from-display #true
+    }
+    category Io num=0 {
+        spec {
+            doc "I/O errors of the sockets."
+            io-error #true
+        }
+    }
+    category Client num=1 {
+        spec { doc "Errors of the clients and their configuration." }
+        error QUERY_TIMEOUT num=1 display="operation timed-out"
+        error NO_NAMESERVERS num=2 display="bad parameter: no nameservers"
+        error ZERO_BUFFER_SIZE num=3 display="bad parameter: non-zero buffer_size is required"
+        error BAD_INTERFACE_NAME_LENGTH num=4 display="bad parameter: invalid interface name length"
+        error BAD_INTERFACE_NAME_CHAR num=5 display="bad parameter: interface name contains forbidden characters - '/' or whitespace"
+        error EDNS_PAYLOAD_SIZE_TOO_SMALL num=6 display="bad parameter: EDNS udp_payload_size min value is 512"
+        error EDNS_PAYLOAD_SIZE_TOO_LARGE num=7 display="bad parameter: EDNS udp_payload_size exceeds internal buffer size"
+        error UNSUPPORTED_CLASS num=8 display="class is not supported"
+        error BIND_DEVICE_FAILED num=9 display="failed to bind the socket to the interface"
+    }
+    category Name num=2 {
+        spec { doc "Errors of the labels and the length of a domain name." }
+        error LABEL_IS_EMPTY num=1 display="domain name label is empty"
+        error LABEL_INVALID_CHAR num=2 display="domain name label invalid character"
+        error LABEL_BAD_ESCAPE num=3 display="domain name label bad escape"
+        error LABEL_TOO_LONG num=4 display="domain name label length exceeds allowed limit 63"
+        error NAME_TOO_LONG num=5 display="domain name length exceeds allowed limit 255"
+    }
+    category Buffer num=3 {
+        spec { doc "Errors of reading and writing a buffer." }
+        error END_OF_BUFFER num=1 display="buffer end reached unexpectedly"
+        error END_OF_WINDOW num=2 display="buffer window end reached unexpectedly"
+        error CURSOR_WINDOW num=3 display="cursor window error"
+        error BUFFER_TOO_SHORT num=4 display="buffer is not large enough"
+    }
+    category Message num=4 {
+        spec { doc "Errors of a DNS message." }
+        error BAD_QUESTIONS_COUNT num=1 display="unexpected questions count"
+        error BAD_MESSAGE_TYPE num=2 display="message type is incompatible in this context"
+        error MESSAGE_TRUNCATED num=3 display="message is truncated"
+        error MESSAGE_TOO_LONG num=4 display="message size exceeds 65535 bytes"
+        error SECTION_OFFSET_UNKNOWN num=5 display="records section offset is unknown"
+        error NO_ANSWER num=6 display="message contains no records that answer the query"
+        error UNEXPECTED_TYPE num=7 display="record type is not expected"
+        error READER_DONE num=8 display="records reader is exhausted or a previous call resulted in error"
+        error TOO_MANY_POINTERS num=9 display="domain name pointer count exceeds allowed limit 32"
+        error BAD_LABEL_TYPE num=10 display="domain name label type is invalid"
+        error BAD_POINTER num=11 display="domain name label pointer exceeds buffer max offset"
+    }
+    category Response num=5 {
+        spec { doc "Response codes other than NOERROR that a server answered with." }
+        error BAD_RESPONSE_CODE num=1 display="bad response code" {
+            spec { doc "A response code with no error kind of its own." }
+        }
+        error FORMERR num=2 display="bad response code: FORMERR"
+        error SERVFAIL num=3 display="bad response code: SERVFAIL"
+        error NXDOMAIN num=4 display="bad response code: NXDOMAIN"
+        error NOTIMP num=5 display="bad response code: NOTIMP"
+        error REFUSED num=6 display="bad response code: REFUSED"
+        error BADVERS num=7 display="bad response code: BADVERS"
+    }
+}

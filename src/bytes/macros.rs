@@ -10,7 +10,7 @@ macro_rules! r_be {
             $self.pos += std::mem::size_of::<$t>();
             Ok(v.to_be())
         } else {
-            Err(crate::Error::EndOfBuffer)
+            crate::errors::kind::END_OF_BUFFER.into()
         }
     }};
 }
@@ -60,7 +60,7 @@ macro_rules! w_be {
             $self.pos += std::mem::size_of::<$t>();
             Ok(())
         } else {
-            Err(Error::BufferTooShort(std::mem::size_of::<$t>()))
+            crate::errors::kind::BUFFER_TOO_SHORT.into()
         }
     }};
 }

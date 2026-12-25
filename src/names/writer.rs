@@ -1,4 +1,4 @@
-use crate::{Error, Result, bytes::WCursor, names::NameBuf};
+use crate::{Result, bytes::WCursor, errors::kind, names::NameBuf};
 
 impl WCursor<'_> {
     pub fn write_domain_name(&mut self, name: &str) -> Result<usize> {
@@ -6,7 +6,7 @@ impl WCursor<'_> {
         nb.parse(name)?;
         let wire = nb.wire();
         if self.len() < wire.len() {
-            return Err(Error::BufferTooShort(self.pos() + wire.len()));
+            return kind::BUFFER_TOO_SHORT.into();
         }
         // SAFETY: the check above leaves at least wire.len() bytes.
         unsafe { self.bytes_unchecked(wire) };
@@ -69,7 +69,7 @@ mod tests {
             let mut wcursor = WCursor::new(&mut arr[..]);
             assert!(matches!(
                 wcursor.write_domain_name(&long_label),
-                Err(Error::DomainNameTooLong(s)) if s == long_label.len() + 2
+                Err(e) if e.kind() == kind::NAME_TOO_LONG
             ));
         }
 
@@ -77,7 +77,7 @@ mod tests {
             let mut wcursor = WCursor::new(&mut arr[..]);
             assert!(matches!(
                 wcursor.write_domain_name(&long_label[..long_label.len() - 1]),
-                Err(Error::DomainNameTooLong(s)) if s == long_label.len() + 1
+                Err(e) if e.kind() == kind::NAME_TOO_LONG
             ));
         }
 
@@ -114,18 +114,21 @@ mod tests {
             let mut wcursor = WCursor::new(&mut arr[..]);
             assert!(matches!(
                 wcursor.write_domain_name(e),
-                Err(Error::DomainNameLabelIsEmpty)
+                Err(e) if e.kind() == kind::LABEL_IS_EMPTY
             ));
         }
 
-        let samples: Vec<(&str, u8)> = vec![("exa mple.com", b' '), ("a\\256.com", b'2')];
+        let samples = [
+            ("exa mple.com", kind::LABEL_INVALID_CHAR),
+            ("a\\256.com", kind::LABEL_BAD_ESCAPE),
+        ];
 
-        for (s, c) in samples {
+        for (s, k) in samples {
             let mut arr = [0xFFu8; 32];
             let mut wcursor = WCursor::new(&mut arr[..]);
             assert!(matches!(
                 wcursor.write_domain_name(s),
-                Err(Error::DomainNameLabelInvalidChar(_, v)) if v == c
+                Err(e) if e.kind() == k
             ));
         }
     }

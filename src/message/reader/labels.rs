@@ -1,5 +1,5 @@
 use crate::{
-    Error, Result,
+    Result,
     bytes::{Cursor, Reader},
     constants::DOMAIN_NAME_MAX_POINTERS,
     names::{Name, NameBuf},

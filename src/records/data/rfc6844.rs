@@ -40,7 +40,7 @@ impl RrDataReader<Caa> for Cursor<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Error;
+    use crate::errors::kind;
 
     // Every buffer below carries the bytes of a valid `issue` record past the
     // rdata length under test, standing for the record that follows in a
@@ -55,13 +55,13 @@ mod tests {
     // An rdata of length 0 has no room for the flags octet.
     #[test]
     fn test_empty_rdata() {
-        assert!(matches!(read(NEXT, 0), Err(Error::EndOfWindow)));
+        assert!(matches!(read(NEXT, 0), Err(e) if e.kind() == kind::END_OF_WINDOW));
     }
 
     // An rdata of length 1 holds the flags octet but not the tag length.
     #[test]
     fn test_no_tag_length() {
-        assert!(matches!(read(NEXT, 1), Err(Error::EndOfWindow)));
+        assert!(matches!(read(NEXT, 1), Err(e) if e.kind() == kind::END_OF_WINDOW));
     }
 
     // The tag length points past the end of the rdata.
@@ -71,7 +71,7 @@ mod tests {
         // rdata length of 7
         let mut buf = NEXT.to_vec();
         buf[1] = 9;
-        assert!(matches!(read(&buf, 7), Err(Error::EndOfWindow)));
+        assert!(matches!(read(&buf, 7), Err(e) if e.kind() == kind::END_OF_WINDOW));
     }
 
     // A record whose tag ends the rdata has an empty value.

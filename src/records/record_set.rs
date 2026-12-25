@@ -1,5 +1,6 @@
 use crate::{
-    Error, Result,
+    Result,
+    errors::kind,
     message::{
         MessageType, RCode, RecordsSection,
         reader::{MessageReader, NameRef, RecordHeaderRef},
@@ -54,11 +55,11 @@ impl<D: RData> RecordSet<D> {
 
         let flags = header.flags;
         if flags.message_type() != MessageType::Response {
-            return Err(Error::BadMessageType(flags.message_type()));
+            return kind::BAD_MESSAGE_TYPE.into();
         }
 
         if flags.truncated() {
-            return Err(Error::MessageTruncated);
+            return kind::MESSAGE_TRUNCATED.into();
         }
 
         let question = mr.the_question_ref()?;
@@ -72,7 +73,16 @@ impl<D: RData> RecordSet<D> {
         };
 
         if response_code != RCode::NOERROR {
-            return Err(Error::BadResponseCode(response_code));
+            return Err(match response_code {
+                RCode::FORMERR => kind::FORMERR,
+                RCode::SERVFAIL => kind::SERVFAIL,
+                RCode::NXDOMAIN => kind::NXDOMAIN,
+                RCode::NOTIMP => kind::NOTIMP,
+                RCode::REFUSED => kind::REFUSED,
+                RCode::BADVERS => kind::BADVERS,
+                _ => kind::BAD_RESPONSE_CODE,
+            }
+            .into());
         }
 
         let rclass = question.qclass;
@@ -85,7 +95,7 @@ impl<D: RData> RecordSet<D> {
                     if let Some(n) = Self::extract_cname(&mr, &mut headers, &name, rclass)? {
                         name = n;
                     } else {
-                        return Err(Error::NoAnswer);
+                        return kind::NO_ANSWER.into();
                     }
                 }
             }
@@ -177,5 +187,48 @@ impl<D: RData> RecordSet<D> {
             }
         }
         Ok(opt)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::records::data::A;
+
+    // Builds a response to "example.com A" with rcode in the header and, when
+    // ext is given, an OPT record that carries ext as the extended code.
+    fn response(rcode: u8, ext: Option<u8>) -> Vec<u8> {
+        // the header: QR and RD, RA and rcode, one question, an OPT record or none
+        let mut msg = vec![0x12, 0x34, 0x81, 0x80 | rcode, 0, 1, 0, 0, 0, 0, 0];
+        msg.push(u8::from(ext.is_some()));
+        // the question
+        msg.extend_from_slice(b"\x07example\x03com\x00\x00\x01\x00\x01");
+        if let Some(e) = ext {
+            // the OPT record: root name, type 41, payload size 4096, the extended
+            // code in the first byte of the TTL, no data
+            msg.extend_from_slice(&[0, 0, 41, 0x10, 0, e, 0, 0, 0, 0, 0]);
+        }
+        msg
+    }
+
+    // Checks that a response with an error code fails with the kind of that
+    // code, and with BAD_RESPONSE_CODE for a code with no kind of its own.
+    #[test]
+    fn test_response_code() {
+        // NXDOMAIN in the header
+        let res = RecordSet::<A>::from_msg(&response(3, None));
+        assert!(matches!(&res, Err(e) if e.kind() == kind::NXDOMAIN));
+        assert_eq!(
+            res.err().unwrap().to_string(),
+            "bad response code: NXDOMAIN"
+        );
+
+        // BADVERS, 16, from the extended code 1 of the OPT record
+        let res = RecordSet::<A>::from_msg(&response(0, Some(1)));
+        assert!(matches!(res, Err(e) if e.kind() == kind::BADVERS));
+
+        // 15, a code with no name
+        let res = RecordSet::<A>::from_msg(&response(15, None));
+        assert!(matches!(res, Err(e) if e.kind() == kind::BAD_RESPONSE_CODE));
     }
 }

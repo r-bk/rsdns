@@ -1,8 +1,9 @@
 //! Defines configuration for clients.
 use crate::{
-    Error, Result,
+    Result,
     clients::{EDns, ProtocolStrategy, Recursion},
     constants::{DNS_MESSAGE_BUFFER_MIN_LENGTH, DNS_MESSAGE_MAX_LENGTH},
+    errors::kind,
 };
 use std::{
     net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6},
@@ -197,13 +198,11 @@ impl ClientConfig {
         match interface_name {
             Some(bd) => {
                 if bd.is_empty() || bd.len() >= self.interface_.capacity() {
-                    return Err(Error::BadParam("invalid interface name length"));
+                    return kind::BAD_INTERFACE_NAME_LENGTH.into();
                 }
                 for b in bd.as_bytes() {
                     if b.is_ascii_whitespace() || *b == b'/' {
-                        return Err(Error::BadParam(
-                            "interface name contains forbidden characters - '/' or whitespace",
-                        ));
+                        return kind::BAD_INTERFACE_NAME_CHAR.into();
                     }
                 }
                 self.interface_.clear();
@@ -303,7 +302,7 @@ impl ClientConfig {
     #[inline]
     pub(crate) fn check(&self) -> Result<()> {
         if !self.has_nameserver() {
-            return Err(Error::BadParam("no nameservers"));
+            return kind::NO_NAMESERVERS.into();
         }
 
         if let EDns::On {
@@ -312,12 +311,10 @@ impl ClientConfig {
         } = self.edns_
         {
             if (udp_payload_size as usize) < DNS_MESSAGE_BUFFER_MIN_LENGTH {
-                return Err(Error::BadParam("EDNS udp_payload_size min value is 512"));
+                return kind::EDNS_PAYLOAD_SIZE_TOO_SMALL.into();
             }
             if self.buffer_size_ > 0 && (udp_payload_size as usize) > self.buffer_size_ {
-                return Err(Error::BadParam(
-                    "EDNS udp_payload_size exceeds internal buffer size",
-                ));
+                return kind::EDNS_PAYLOAD_SIZE_TOO_LARGE.into();
             }
         }
 

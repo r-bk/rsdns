@@ -2,7 +2,7 @@ macro_rules! question_check_no_questions {
     ($self:ident) => {
         if $self.section_tracker.questions_left() == 0 {
             $self.done = true;
-            return Err(Error::ReaderDone);
+            return crate::errors::kind::READER_DONE.into();
         }
     };
 }
@@ -11,9 +11,7 @@ macro_rules! question_check_single_question {
     ($self:ident) => {
         if $self.section_tracker.questions_left() != 1 {
             $self.done = true;
-            return Err(Error::BadQuestionsCount(
-                $self.section_tracker.questions_left(),
-            ));
+            return crate::errors::kind::BAD_QUESTIONS_COUNT.into();
         }
     };
 }
@@ -21,7 +19,7 @@ macro_rules! question_check_single_question {
 macro_rules! question {
     ($self:ident, $check:ident) => {{
         if $self.done {
-            return Err(Error::ReaderDone);
+            return crate::errors::kind::READER_DONE.into();
         }
 
         $check!($self);
