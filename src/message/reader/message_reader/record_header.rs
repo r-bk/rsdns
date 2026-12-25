@@ -13,7 +13,6 @@ use crate::{
 /// domain name in a [`Name`], while the latter uses [`NameRef`] which instead is a reference to
 /// the original message buffer.
 ///
-/// [`RecordsReader`]: super::RecordsReader
 /// [`RecordHeaderRef`]: super::RecordHeaderRef
 /// [`NameRef`]: crate::message::reader::NameRef
 #[allow(dead_code)]
