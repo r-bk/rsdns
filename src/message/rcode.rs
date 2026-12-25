@@ -1,4 +1,4 @@
-use crate::errors::{RCodeFromStrError, UnknownRCodeName};
+use crate::errors::{Error, kind};
 use core::{
     cmp::Ordering,
     fmt::{self, Display, Formatter, Write},
@@ -189,8 +189,8 @@ impl RCode {
     ///
     /// # Examples
     /// ```rust
-    /// # use rsdns::{message::RCode, errors::UnknownRCodeName};
-    /// # fn foo() -> Result<(), UnknownRCodeName> {
+    /// # use rsdns::{message::RCode, Error};
+    /// # fn foo() -> Result<(), Error> {
     /// assert_eq!(RCode::from_name("NOERROR")?, RCode::NOERROR);
     /// assert!(RCode::from_name("UNKNOWN").is_err());
     /// assert!(RCode::from_name("NoError").is_err());
@@ -201,26 +201,28 @@ impl RCode {
     ///
     /// # Errors
     ///
-    /// - [`UnknownRCodeName`] - the return code name is not recognized
-    pub fn from_name(name: &str) -> Result<Self, UnknownRCodeName> {
+    /// - [`UNKNOWN_RCODE_NAME`] - the return code name is not recognized
+    ///
+    /// [`UNKNOWN_RCODE_NAME`]: crate::errors::kind::UNKNOWN_RCODE_NAME
+    pub fn from_name(name: &str) -> Result<Self, Error> {
         match name.len() {
             6 => match name {
                 "NOTIMP" => Ok(RCode::NOTIMP),
-                _ => Err(UnknownRCodeName),
+                _ => kind::UNKNOWN_RCODE_NAME.into(),
             },
             7 => match name {
                 "NOERROR" => Ok(RCode::NOERROR),
                 "FORMERR" => Ok(RCode::FORMERR),
                 "REFUSED" => Ok(RCode::REFUSED),
                 "BADVERS" => Ok(RCode::BADVERS),
-                _ => Err(UnknownRCodeName),
+                _ => kind::UNKNOWN_RCODE_NAME.into(),
             },
             8 => match name {
                 "SERVFAIL" => Ok(RCode::SERVFAIL),
                 "NXDOMAIN" => Ok(RCode::NXDOMAIN),
-                _ => Err(UnknownRCodeName),
+                _ => kind::UNKNOWN_RCODE_NAME.into(),
             },
-            _ => Err(UnknownRCodeName),
+            _ => kind::UNKNOWN_RCODE_NAME.into(),
         }
     }
 
@@ -293,7 +295,7 @@ impl PartialOrd<u16> for RCode {
 }
 
 impl FromStr for RCode {
-    type Err = RCodeFromStrError;
+    type Err = Error;
 
     /// Creates an RCode from a string.
     ///
@@ -302,9 +304,9 @@ impl FromStr for RCode {
     ///
     /// # Examples
     /// ```rust
-    /// # use rsdns::{message::RCode, errors::RCodeFromStrError};
+    /// # use rsdns::{message::RCode, Error};
     /// # use core::str::FromStr;
-    /// # fn foo() -> Result<(), RCodeFromStrError> {
+    /// # fn foo() -> Result<(), Error> {
     /// assert_eq!(RCode::from_str("NOERROR")?, RCode::NOERROR);
     /// assert_eq!(RCode::from_str("RCODE3")?, RCode::NXDOMAIN);
     /// assert_eq!(RCode::from_str("RCODE300")?, RCode::from(300));
@@ -324,10 +326,10 @@ impl FromStr for RCode {
         if let Some(sfx) = s.strip_prefix(RFC3597_PFX) {
             match sfx.parse::<u16>() {
                 Ok(v) => Ok(RCode::from(v)),
-                _ => Err(RCodeFromStrError),
+                _ => kind::BAD_RCODE.into(),
             }
         } else {
-            Err(RCodeFromStrError)
+            kind::BAD_RCODE.into()
         }
     }
 }

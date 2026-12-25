@@ -1,7 +1,7 @@
 use crate::{
     Result,
     bytes::{Cursor, Reader},
-    errors::{ClassFromStrError, UnknownClassName},
+    errors::{Error, kind},
 };
 use core::{
     cmp::Ordering,
@@ -206,8 +206,8 @@ impl Class {
     ///
     /// # Examples
     /// ```rust
-    /// # use rsdns::{records::Class, errors::UnknownClassName};
-    /// # fn foo() -> Result<(), UnknownClassName> {
+    /// # use rsdns::{records::Class, Error};
+    /// # fn foo() -> Result<(), Error> {
     /// assert_eq!(Class::from_name("IN")?, Class::IN);
     /// assert!(Class::from_name("UNKNOWN").is_err());
     /// assert!(Class::from_name("In").is_err());
@@ -218,21 +218,23 @@ impl Class {
     ///
     /// # Errors
     ///
-    /// - [`UnknownClassName`] - the class name is not recognized
-    pub fn from_name(name: &str) -> core::result::Result<Self, UnknownClassName> {
+    /// - [`UNKNOWN_CLASS_NAME`] - the class name is not recognized
+    ///
+    /// [`UNKNOWN_CLASS_NAME`]: crate::errors::kind::UNKNOWN_CLASS_NAME
+    pub fn from_name(name: &str) -> core::result::Result<Self, Error> {
         match name.len() {
             2 => match name {
                 "IN" => Ok(Self::IN),
                 "CS" => Ok(Self::CS),
                 "CH" => Ok(Self::CH),
                 "HS" => Ok(Self::HS),
-                _ => Err(UnknownClassName),
+                _ => kind::UNKNOWN_CLASS_NAME.into(),
             },
             3 => match name {
                 "ANY" => Ok(Self::ANY),
-                _ => Err(UnknownClassName),
+                _ => kind::UNKNOWN_CLASS_NAME.into(),
             },
-            _ => Err(UnknownClassName),
+            _ => kind::UNKNOWN_CLASS_NAME.into(),
         }
     }
 
@@ -319,7 +321,7 @@ impl Default for Class {
 }
 
 impl FromStr for Class {
-    type Err = ClassFromStrError;
+    type Err = Error;
 
     /// Creates a Class from a string.
     ///
@@ -328,9 +330,9 @@ impl FromStr for Class {
     ///
     /// # Examples
     /// ```rust
-    /// # use rsdns::{records::Class, errors::ClassFromStrError};
+    /// # use rsdns::{records::Class, Error};
     /// # use core::str::FromStr;
-    /// # fn foo() -> Result<(), ClassFromStrError> {
+    /// # fn foo() -> Result<(), Error> {
     /// assert_eq!(Class::from_str("IN")?, Class::IN);
     /// assert_eq!(Class::from_str("CLASS1")?, Class::IN);
     /// assert_eq!(Class::from_str("CLASS100")?, Class::from(100));
@@ -344,17 +346,17 @@ impl FromStr for Class {
     /// ```
     ///
     /// [RFC 3597]: https://www.rfc-editor.org/rfc/rfc3597.html#section-5
-    fn from_str(s: &str) -> core::result::Result<Self, ClassFromStrError> {
+    fn from_str(s: &str) -> core::result::Result<Self, Error> {
         if let Ok(c) = Self::from_name(s) {
             return Ok(c);
         }
         if let Some(sfx) = s.strip_prefix(RFC3597_PFX) {
             match sfx.parse::<u16>() {
                 Ok(v) => Ok(Class::from(v)),
-                _ => Err(ClassFromStrError),
+                _ => kind::BAD_CLASS.into(),
             }
         } else {
-            Err(ClassFromStrError)
+            kind::BAD_CLASS.into()
         }
     }
 }

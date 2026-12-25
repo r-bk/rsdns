@@ -1,7 +1,7 @@
 use crate::{
     Result,
     bytes::{Cursor, Reader},
-    errors::{TypeFromStrError, UnknownTypeName},
+    errors::{Error, kind},
 };
 use core::{
     cmp::Ordering,
@@ -303,8 +303,8 @@ impl Type {
     ///
     /// # Examples
     /// ```rust
-    /// # use rsdns::{records::Type, errors::UnknownTypeName};
-    /// # fn foo() -> Result<(), UnknownTypeName> {
+    /// # use rsdns::{records::Type, Error};
+    /// # fn foo() -> Result<(), Error> {
     /// assert_eq!(Type::from_name("CNAME")?, Type::CNAME);
     /// assert!(Type::from_name("UNKNOWN").is_err());
     /// assert!(Type::from_name("Cname").is_err());
@@ -315,12 +315,14 @@ impl Type {
     ///
     /// # Errors
     ///
-    /// - [`UnknownTypeName`] - the type name is not recognized
-    pub fn from_name(name: &str) -> core::result::Result<Self, UnknownTypeName> {
+    /// - [`UNKNOWN_TYPE_NAME`] - the type name is not recognized
+    ///
+    /// [`UNKNOWN_TYPE_NAME`]: crate::errors::kind::UNKNOWN_TYPE_NAME
+    pub fn from_name(name: &str) -> core::result::Result<Self, Error> {
         match name.len() {
             1 => match name {
                 "A" => Ok(Type::A),
-                _ => Err(UnknownTypeName),
+                _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             2 => match name {
                 "NS" => Ok(Type::NS),
@@ -330,7 +332,7 @@ impl Type {
                 "MB" => Ok(Type::MB),
                 "MG" => Ok(Type::MG),
                 "MR" => Ok(Type::MR),
-                _ => Err(UnknownTypeName),
+                _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             3 => match name {
                 "SOA" => Ok(Type::SOA),
@@ -342,13 +344,13 @@ impl Type {
                 "WKS" => Ok(Type::WKS),
                 "CAA" => Ok(Type::CAA),
                 "SPF" => Ok(Type::SPF),
-                _ => Err(UnknownTypeName),
+                _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             4 => match name {
                 "AAAA" => Ok(Type::AAAA),
                 "NULL" => Ok(Type::NULL),
                 "AXFR" => Ok(Type::AXFR),
-                _ => Err(UnknownTypeName),
+                _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             5 => match name {
                 "CNAME" => Ok(Type::CNAME),
@@ -356,9 +358,9 @@ impl Type {
                 "MINFO" => Ok(Type::MINFO),
                 "MAILB" => Ok(Type::MAILB),
                 "MAILA" => Ok(Type::MAILA),
-                _ => Err(UnknownTypeName),
+                _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
-            _ => Err(UnknownTypeName),
+            _ => kind::UNKNOWN_TYPE_NAME.into(),
         }
     }
 
@@ -437,7 +439,7 @@ impl Reader<Type> for Cursor<'_> {
 }
 
 impl FromStr for Type {
-    type Err = TypeFromStrError;
+    type Err = Error;
 
     /// Creates a Type from a string.
     ///
@@ -446,9 +448,9 @@ impl FromStr for Type {
     ///
     /// # Examples
     /// ```rust
-    /// # use rsdns::{records::Type, errors::TypeFromStrError};
+    /// # use rsdns::{records::Type, Error};
     /// # use core::str::FromStr;
-    /// # fn foo() -> Result<(), TypeFromStrError> {
+    /// # fn foo() -> Result<(), Error> {
     /// assert_eq!(Type::from_str("AAAA")?, Type::AAAA);
     /// assert_eq!(Type::from_str("TYPE41")?, Type::OPT);
     /// assert_eq!(Type::from_str("TYPE300")?, Type::from(300));
@@ -468,10 +470,10 @@ impl FromStr for Type {
         if let Some(sfx) = s.strip_prefix(RFC3597_PFX) {
             match sfx.parse::<u16>() {
                 Ok(v) => Ok(Type::from(v)),
-                _ => Err(TypeFromStrError),
+                _ => kind::BAD_TYPE.into(),
             }
         } else {
-            Err(TypeFromStrError)
+            kind::BAD_TYPE.into()
         }
     }
 }

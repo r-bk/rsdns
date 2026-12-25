@@ -87,4 +87,15 @@ module errors {
         error REFUSED num=6 display="bad response code: REFUSED"
         error BADVERS num=7 display="bad response code: BADVERS"
     }
+    category Text num=6 {
+        spec { doc "Errors of creating a class, type, operation code or response code from a string." }
+        error UNKNOWN_CLASS_NAME num=1 display="unknown class name"
+        error BAD_CLASS num=2 display="invalid class"
+        error UNKNOWN_TYPE_NAME num=3 display="unknown type name"
+        error BAD_TYPE num=4 display="invalid type"
+        error UNKNOWN_OPCODE_NAME num=5 display="unknown operation code name"
+        error BAD_OPCODE num=6 display="invalid operation code"
+        error UNKNOWN_RCODE_NAME num=7 display="unknown response code name"
+        error BAD_RCODE num=8 display="invalid response code"
+    }
 }
