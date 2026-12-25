@@ -1,5 +1,5 @@
 use crate::{
-    Error,
+    errors::kind,
     message::{RecordsSection, reader::*},
     names::Name,
     records::{Class, RecordSet, Type, data::*},
@@ -675,7 +675,7 @@ fn test_caa_records_iterator_malformed() {
     let mut records = mi.records();
 
     // the first answer fails, and no record is read after it
-    assert!(matches!(records.next(), Some(Err(Error::EndOfWindow))));
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
     assert!(records.next().is_none());
 }
 
@@ -773,7 +773,7 @@ fn test_spf_records_iterator_malformed() {
     let mut records = mi.records();
 
     // the first answer fails, and no record is read after it
-    assert!(matches!(records.next(), Some(Err(Error::EndOfWindow))));
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
     assert!(records.next().is_none());
 }
 
@@ -884,12 +884,12 @@ fn test_marker_of_another_message() {
     // an address needs four bytes that the short message does not have
     assert!(matches!(
         short.record_data_at::<A>(&marker),
-        Err(Error::EndOfWindow)
+        Err(e) if e.kind() == kind::END_OF_WINDOW
     ));
 
     // a name needs at least one byte
     assert!(matches!(
         Name::try_from(short.name_ref_at(&marker)),
-        Err(Error::EndOfBuffer)
+        Err(e) if e.kind() == kind::END_OF_BUFFER
     ));
 }

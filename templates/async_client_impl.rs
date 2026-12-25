@@ -29,14 +29,14 @@ pub fn render(crate_name: &str) -> TokenStream {
         quote! {
             match timeout(query_lifetime, future).await {
                 Ok(res) => res,
-                Err(_) => Err(Error::Timeout),
+                Err(_) => kind::QUERY_TIMEOUT.into(),
             }
         }
     } else {
         quote! {
             match future.timeout(query_lifetime).await {
                 Some(res) => res,
-                None => Err(Error::Timeout),
+                None => kind::QUERY_TIMEOUT.into(),
             }
         }
     };
@@ -60,6 +60,16 @@ pub fn render(crate_name: &str) -> TokenStream {
     let socket2_fns = tokio.then(|| {
         quote! {
             #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))]
+            fn bind_device_error(e: std::io::Error) -> crate::errors::Error {
+                let k = crate::errors::ErrorKind::from(e.kind());
+                if k == kind::OTHER {
+                    kind::BIND_DEVICE_FAILED.into()
+                } else {
+                    k.into()
+                }
+            }
+
+            #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))]
             async fn udp_socket(config: &ClientConfig) -> Result<UdpSocket> {
                 if config.interface_.is_empty() {
                     return udp_socket_simple(config).await;
@@ -74,7 +84,7 @@ pub fn render(crate_name: &str) -> TokenStream {
                     Some(socket2::Protocol::UDP)
                 )?;
 
-                sock.bind_device(Some(interface.as_bytes()))?;
+                sock.bind_device(Some(interface.as_bytes())).map_err(bind_device_error)?;
 
                 let sockaddr = socket2::SockAddr::from(config.bind_addr_);
                 sock.bind(&sockaddr)?;
@@ -102,7 +112,7 @@ pub fn render(crate_name: &str) -> TokenStream {
                     Some(socket2::Protocol::TCP)
                 )?;
 
-                sock.bind_device(Some(interface.as_bytes()))?;
+                sock.bind_device(Some(interface.as_bytes())).map_err(bind_device_error)?;
                 sock.set_tcp_nodelay(true)?;
 
                 let tcp_socket = TcpSocket::from_std_stream(sock.into());
@@ -125,7 +135,7 @@ pub fn render(crate_name: &str) -> TokenStream {
             message::{reader::MessageReader, Flags, QueryWriter},
             names::Name,
             records::{data::RData, Class, RecordSet, Opt, Type},
-            Error, Result,
+            Result, errors::kind,
         };
 
         #runtime_imports
@@ -155,7 +165,7 @@ pub fn render(crate_name: &str) -> TokenStream {
 
             pub async fn query_raw(&self, qname: &str, qtype: Type, qclass: Class, buf: &mut [u8]) -> Result<usize> {
                 if buf.len() < DNS_MESSAGE_BUFFER_MIN_LENGTH {
-                    return Err(Error::BufferTooShort(DNS_MESSAGE_BUFFER_MIN_LENGTH));
+                    return kind::BUFFER_TOO_SHORT.into();
                 }
                 let mut ctx = ClientCtx {
                     qname,
@@ -175,10 +185,10 @@ pub fn render(crate_name: &str) -> TokenStream {
             #[allow(clippy::await_holding_refcell_ref)]
             pub async fn query_rrset<D: RData>(&mut self, qname: &str, qclass: Class) -> Result<RecordSet<D>> {
                 if self.config.buffer_size() == 0 {
-                    return Err(Error::BadParam("non-zero buffer_size is required"));
+                    return kind::ZERO_BUFFER_SIZE.into();
                 }
                 if !qclass.is_data_class() {
-                    return Err(Error::UnsupportedClass(qclass));
+                    return kind::UNSUPPORTED_CLASS.into();
                 }
                 let mut buf = std::mem::take(&mut self.buf);
                 buf.resize(self.config.buffer_size(), 0);
@@ -237,7 +247,7 @@ pub fn render(crate_name: &str) -> TokenStream {
                 let response_size = u16::from_be_bytes(response_size_buf) as usize;
 
                 if response_size > self.buf.len() {
-                    return Err(Error::BufferTooShort(response_size));
+                    return kind::BUFFER_TOO_SHORT.into();
                 }
 
                 sock.read_exact(&mut self.buf[..response_size]).await?;

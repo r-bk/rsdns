@@ -28,7 +28,7 @@ impl RrDataReader<Spf> for Cursor<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Error;
+    use crate::errors::kind;
 
     // Parses the SPF data of the first rd_len bytes of buf.
     fn read(buf: &[u8], rd_len: usize) -> Result<Spf> {
@@ -50,6 +50,6 @@ mod tests {
     fn test_string_beyond_rdata() {
         // the string claims 11 octets, but the rdata length of 6 holds 5
         let buf = b"\x0bv=spf1 -all";
-        assert!(matches!(read(buf, 6), Err(Error::EndOfWindow)));
+        assert!(matches!(read(buf, 6), Err(e) if e.kind() == kind::END_OF_WINDOW));
     }
 }

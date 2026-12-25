@@ -1,4 +1,4 @@
-use crate::{Error, Result, bytes::RrDataReader};
+use crate::{Result, bytes::RrDataReader, errors::kind};
 
 #[derive(Clone, Debug)]
 pub struct Cursor<'a> {
@@ -32,7 +32,7 @@ impl<'s, 'a: 's> Cursor<'a> {
         read: impl FnOnce(&mut Cursor<'a>) -> Result<T>,
     ) -> Result<T> {
         if self.len() < size {
-            return Err(Error::EndOfBuffer);
+            return kind::END_OF_BUFFER.into();
         }
         let end = self.pos + size;
         let mut window = Cursor {
@@ -40,15 +40,15 @@ impl<'s, 'a: 's> Cursor<'a> {
             buf: unsafe { self.buf.get_unchecked(..end) },
             pos: self.pos,
         };
-        let value = read(&mut window).map_err(|e| match e {
-            Error::EndOfBuffer => Error::EndOfWindow,
-            e => e,
+        let value = read(&mut window).map_err(|e| {
+            if e.kind() == kind::END_OF_BUFFER {
+                kind::END_OF_WINDOW.into()
+            } else {
+                e
+            }
         })?;
         if window.pos != end {
-            return Err(Error::CursorWindowError {
-                window_end: end,
-                pos: window.pos,
-            });
+            return kind::CURSOR_WINDOW.into();
         }
         self.pos = end;
         Ok(value)
@@ -77,7 +77,7 @@ impl<'s, 'a: 's> Cursor<'a> {
             self.pos += distance;
             Ok(())
         } else {
-            Err(Error::EndOfBuffer)
+            kind::END_OF_BUFFER.into()
         }
     }
 
@@ -123,7 +123,7 @@ impl<'s, 'a: 's> Cursor<'a> {
             self.pos += 1;
             Ok(v)
         } else {
-            Err(Error::EndOfBuffer)
+            kind::END_OF_BUFFER.into()
         }
     }
 
@@ -134,7 +134,7 @@ impl<'s, 'a: 's> Cursor<'a> {
             // SAFETY: the check above makes pos + size at most self.buf.len().
             Ok(unsafe { self.buf.get_unchecked(pos..pos + size) })
         } else {
-            Err(Error::EndOfBuffer)
+            kind::END_OF_BUFFER.into()
         }
     }
 }
@@ -168,7 +168,7 @@ mod tests {
         // a four-byte read in a window of three bytes
         assert!(matches!(
             c.window(3, |w| w.u32_be()),
-            Err(Error::EndOfWindow)
+            Err(e) if e.kind() == kind::END_OF_WINDOW
         ));
         assert_eq!(c.pos(), 0);
     }
@@ -180,7 +180,7 @@ mod tests {
         let mut c = Cursor::with_pos(&buf, 1);
 
         // a window of three bytes where two are left
-        assert!(matches!(c.window(3, |w| w.u8()), Err(Error::EndOfBuffer)));
+        assert!(matches!(c.window(3, |w| w.u8()), Err(e) if e.kind() == kind::END_OF_BUFFER));
         assert_eq!(c.pos(), 1);
     }
 
@@ -194,10 +194,7 @@ mod tests {
         // read one byte of a window of three
         assert!(matches!(
             c.window(3, |w| w.u8()),
-            Err(Error::CursorWindowError {
-                window_end: 4,
-                pos: 2
-            })
+            Err(e) if e.kind() == kind::CURSOR_WINDOW
         ));
         assert_eq!(c.pos(), 1);
     }
@@ -234,7 +231,7 @@ mod tests {
 
         // nothing is left to read at the end
         assert!(c.is_empty());
-        assert!(matches!(c.u8(), Err(Error::EndOfBuffer)));
+        assert!(matches!(c.u8(), Err(e) if e.kind() == kind::END_OF_BUFFER));
         assert_eq!(c.slice(0).unwrap(), b"");
     }
 }

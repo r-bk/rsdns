@@ -1,6 +1,7 @@
 use crate::{
     Error, Result,
     constants::{DOMAIN_NAME_LABEL_MAX_LENGTH, DOMAIN_NAME_MAX_LENGTH},
+    errors::kind,
 };
 use std::{
     cmp::Ordering,
@@ -379,7 +380,7 @@ impl NameBuf {
     pub(crate) fn parse(&mut self, s: &str) -> Result<()> {
         let bytes = s.as_bytes();
         if bytes.is_empty() {
-            return Err(Error::DomainNameLabelIsEmpty);
+            return kind::LABEL_IS_EMPTY.into();
         }
         if bytes == b"." {
             return Ok(());
@@ -404,10 +405,7 @@ impl NameBuf {
                 }
                 0x21..=0x7E => b,
                 _ => {
-                    return Err(Error::DomainNameLabelInvalidChar(
-                        "domain name label invalid character",
-                        b,
-                    ));
+                    return kind::LABEL_INVALID_CHAR.into();
                 }
             };
             if let Some(byte) = self.buf.get_mut(self.len + 1 + label_len) {
@@ -423,25 +421,21 @@ impl NameBuf {
     }
 
     fn unescape(bytes: &[u8]) -> Result<(u8, usize)> {
-        let bad_escape = |b| Error::DomainNameLabelInvalidChar("domain name label bad escape", b);
         match bytes.first() {
             Some(d) if d.is_ascii_digit() => {
                 let digits = bytes
                     .get(..3)
                     .filter(|ds| ds.iter().all(u8::is_ascii_digit))
-                    .ok_or(bad_escape(*d))?;
+                    .ok_or(kind::LABEL_BAD_ESCAPE)?;
                 let value = digits
                     .iter()
                     .fold(0u16, |v, d| v * 10 + u16::from(d - b'0'));
-                let value = u8::try_from(value).map_err(|_| bad_escape(*d))?;
+                let value = u8::try_from(value).map_err(|_| kind::LABEL_BAD_ESCAPE)?;
                 Ok((value, 3))
             }
             Some(&c) if (0x20..=0x7E).contains(&c) => Ok((c, 1)),
-            Some(&c) => Err(Error::DomainNameLabelInvalidChar(
-                "domain name label invalid character",
-                c,
-            )),
-            None => Err(bad_escape(b'\\')),
+            Some(_) => kind::LABEL_INVALID_CHAR.into(),
+            None => kind::LABEL_BAD_ESCAPE.into(),
         }
     }
 
@@ -454,14 +448,14 @@ impl NameBuf {
 
     fn check_label(&self, len: usize) -> Result<usize> {
         if len == 0 {
-            return Err(Error::DomainNameLabelIsEmpty);
+            return kind::LABEL_IS_EMPTY.into();
         }
         if len > DOMAIN_NAME_LABEL_MAX_LENGTH {
-            return Err(Error::DomainNameLabelTooLong(len));
+            return kind::LABEL_TOO_LONG.into();
         }
         let end = self.len + 1 + len;
         if end + 1 > DOMAIN_NAME_MAX_LENGTH {
-            return Err(Error::DomainNameTooLong(end + 1));
+            return kind::NAME_TOO_LONG.into();
         }
         Ok(end)
     }
@@ -658,7 +652,7 @@ mod tests {
 
         // a fourth label of 62 bytes would need 256 bytes with the root
         let res = NameBuf::new().parse(&[l_63.as_str(), &l_63, &l_63, &l_62].join("."));
-        assert!(matches!(res, Err(Error::DomainNameTooLong(256))));
+        assert!(matches!(res, Err(e) if e.kind() == kind::NAME_TOO_LONG));
 
         // a fourth label of 61 bytes fills exactly 255 bytes
         let mut nb = NameBuf::new();
@@ -911,7 +905,7 @@ mod tests {
         let label_64 = "\\000".repeat(64);
         assert!(matches!(
             Name::from_str(&label_64),
-            Err(Error::DomainNameLabelTooLong(64))
+            Err(e) if e.kind() == kind::LABEL_TOO_LONG
         ));
     }
 

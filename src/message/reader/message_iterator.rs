@@ -1,7 +1,8 @@
 use crate::{
-    Error, Result,
+    Result,
     bytes::{Cursor, Reader},
     constants::HEADER_LENGTH,
+    errors::kind,
     message::{
         Header, Question, RecordsSection,
         reader::{Questions, Records},
@@ -115,7 +116,7 @@ impl MessageIterator<'_> {
         if let Some(res) = questions.next() {
             return res;
         }
-        Err(Error::BadQuestionsCount(0))
+        kind::BAD_QUESTIONS_COUNT.into()
     }
 
     /// Returns an iterator over the questions section of the message.

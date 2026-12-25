@@ -1,5 +1,5 @@
 use super::{Cursor, Labels, Reader, read_domain_name, skip_domain_name};
-use crate::{Error, constants::DOMAIN_NAME_MAX_POINTERS, names::Name};
+use crate::{constants::DOMAIN_NAME_MAX_POINTERS, errors::kind, names::Name};
 
 // ; <<>> ch4 0.6.0 <<>> --read ibm.ns
 // ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 19921
@@ -73,7 +73,7 @@ fn test_invalid_pointer() {
 
     assert!(matches!(
         read_domain_name(&mut Cursor::with_pos(&packet[..], 5)),
-        Err(Error::DomainNameBadPointer { pointer: p, max_offset: o }) if p == 0x13 && o == 15
+        Err(e) if e.kind() == kind::BAD_POINTER
     ));
 }
 
@@ -83,7 +83,7 @@ fn test_pointer_loop() {
 
     assert!(matches!(
         read_domain_name(&mut Cursor::with_pos(&packet[..], 15)),
-        Err(Error::DomainNameTooMuchPointers)
+        Err(e) if e.kind() == kind::TOO_MANY_POINTERS
     ));
 }
 
@@ -93,7 +93,7 @@ fn test_invalid_label_type() {
 
     assert!(matches!(
         read_domain_name(&mut Cursor::with_pos(&packet[..], 15)),
-        Err(Error::DomainNameBadLabelType(l)) if l == 0xA0
+        Err(e) if e.kind() == kind::BAD_LABEL_TYPE
     ));
 }
 
@@ -121,7 +121,7 @@ fn test_too_much_pointers() {
 
         assert!(matches!(
             read_domain_name(&mut Cursor::with_pos(packet.as_ref(), packet.len() - 2)),
-            Err(Error::DomainNameTooMuchPointers)
+            Err(e) if e.kind() == kind::TOO_MANY_POINTERS
         ));
     }
 }
@@ -182,7 +182,7 @@ fn test_name_length_limit() {
     packet.push(0);
     assert!(matches!(
         read_domain_name(&mut Cursor::new(&packet)),
-        Err(Error::DomainNameTooLong(256))
+        Err(e) if e.kind() == kind::NAME_TOO_LONG
     ));
 }
 

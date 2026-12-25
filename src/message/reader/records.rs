@@ -1,6 +1,7 @@
 use crate::{
-    Error, Result,
+    Result,
     bytes::{Cursor, Reader},
+    errors::kind,
     message::{Header, RecordsSection, reader::SectionTracker},
     records::{Class, ResourceRecord, Type, data::RecordData},
 };
@@ -135,7 +136,7 @@ impl<'a> Records<'a> {
                     Type::SPF => rrr!(self, Type::SPF, Spf, domain_name_pos, rclass, ttl, rdlen),
                     /* Type::OPT => OPT record is supported in MessageReader only */
                     _ => {
-                        return Err(Error::UnexpectedType(rtype));
+                        return kind::UNEXPECTED_TYPE.into();
                     }
                 };
 

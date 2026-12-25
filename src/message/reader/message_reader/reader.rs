@@ -1,7 +1,8 @@
 use crate::{
-    Error, Result,
+    Result,
     bytes::{Cursor, Reader},
     constants::HEADER_LENGTH,
+    errors::kind,
     message::{
         Header, Question, RecordsSection,
         reader::{
@@ -79,8 +80,8 @@ use crate::{
 /// ```
 ///
 /// The functions [`the_question`] and [`the_question_ref`] are useful when exactly one
-/// question is expected in the message. They return [`Error::BadQuestionsCount`] if the number
-/// of questions is anything other than `1`.
+/// question is expected in the message. They return [`BAD_QUESTIONS_COUNT`] if the
+/// number of questions is anything other than `1`.
 ///
 /// ```rust
 /// # use rsdns::{message::reader::MessageReader, Result};
@@ -114,6 +115,7 @@ use crate::{
 /// [`question_ref`]: MessageReader::question_ref
 /// [`the_question`]: MessageReader::the_question
 /// [`the_question_ref`]: MessageReader::the_question_ref
+/// [`BAD_QUESTIONS_COUNT`]: crate::errors::kind::BAD_QUESTIONS_COUNT
 /// [`skip_questions`]: MessageReader::skip_questions
 ///
 ///
@@ -169,7 +171,7 @@ use crate::{
 /// # Reader Exhaustion and Error State
 ///
 /// When all records have been read and the reader is exhausted, an attempt to read another record
-/// fails with [`Error::ReaderDone`].
+/// fails with [`READER_DONE`].
 ///
 /// If an error occurs during parsing of any element, the reader enters an error state and behaves
 /// as if it is exhausted.
@@ -207,6 +209,7 @@ use crate::{
 /// record of the requested section.
 ///
 /// [`seek`]: MessageReader::seek
+/// [`READER_DONE`]: crate::errors::kind::READER_DONE
 ///
 ///
 /// # Examples
@@ -215,7 +218,8 @@ use crate::{
 /// use rsdns::{
 ///     message::{reader::MessageReader, RCode, RecordsSection},
 ///     records::{data::{A, Aaaa}, Type},
-///     Error, Result,
+///     errors::kind,
+///     Result,
 /// };
 ///
 /// fn print_answer_addresses(msg: &[u8]) -> Result<()> {
@@ -224,11 +228,11 @@ use crate::{
 ///
 ///     let rcode = header.flags.response_code();
 ///     if rcode != RCode::NOERROR {
-///         return Err(Error::BadResponseCode(rcode));
+///         return kind::BAD_RESPONSE_CODE.into();
 ///     }
 ///
 ///     if header.flags.truncated() {
-///         return Err(Error::MessageTruncated);
+///         return kind::MESSAGE_TRUNCATED.into();
 ///     }
 ///
 ///     mr.seek(RecordsSection::Answer)?;
@@ -286,11 +290,13 @@ impl<'s, 'a: 's> MessageReader<'a> {
     ///
     /// # Returns
     ///
-    /// - [`Error::MessageTooLong`] - if message size exceeds 65535 bytes.
+    /// - [`MESSAGE_TOO_LONG`] - if message size exceeds 65535 bytes.
+    ///
+    /// [`MESSAGE_TOO_LONG`]: crate::errors::kind::MESSAGE_TOO_LONG
     #[inline]
     pub fn new(msg: &'a [u8]) -> Result<MessageReader<'a>> {
         if msg.len() > u16::MAX as usize {
-            return Err(Error::MessageTooLong(msg.len()));
+            return kind::MESSAGE_TOO_LONG.into();
         }
         Ok(MessageReader {
             cursor: Cursor::new(msg),
@@ -337,7 +343,7 @@ impl<'s, 'a: 's> MessageReader<'a> {
     /// belong to a consecutive section, or no records may be left at all.
     pub fn seek(&mut self, section: RecordsSection) -> Result<()> {
         if self.done {
-            return Err(Error::ReaderDone);
+            return kind::READER_DONE.into();
         }
 
         if let Some(offset) = self.section_tracker.section_offset(section) {
@@ -347,7 +353,7 @@ impl<'s, 'a: 's> MessageReader<'a> {
         }
 
         if self.cursor.pos() != HEADER_LENGTH {
-            return Err(Error::RecordsSectionOffsetUnknown(section));
+            return kind::SECTION_OFFSET_UNKNOWN.into();
         }
 
         let res = self.seek_impl(section);
@@ -416,9 +422,10 @@ impl<'s, 'a: 's> MessageReader<'a> {
     /// Reads the first and only question.
     ///
     /// This method is equivalent to [`question`], except that it returns
-    /// [`Error::BadQuestionsCount`] if the number of questions is not `1`.
+    /// [`BAD_QUESTIONS_COUNT`] if the number of questions is not `1`.
     ///
     /// [`question`]: MessageReader::question
+    /// [`BAD_QUESTIONS_COUNT`]: crate::errors::kind::BAD_QUESTIONS_COUNT
     #[inline]
     pub fn the_question(&mut self) -> Result<Question> {
         question!(self, question_check_single_question)
@@ -427,9 +434,10 @@ impl<'s, 'a: 's> MessageReader<'a> {
     /// Reads the first and only question as [`QuestionRef`].
     ///
     /// This method is equivalent to [`question_ref`], except that it returns
-    /// [`Error::BadQuestionsCount`] if the number of questions is not `1`.
+    /// [`BAD_QUESTIONS_COUNT`] if the number of questions is not `1`.
     ///
     /// [`question_ref`]: MessageReader::question_ref
+    /// [`BAD_QUESTIONS_COUNT`]: crate::errors::kind::BAD_QUESTIONS_COUNT
     #[inline]
     pub fn the_question_ref(&'s mut self) -> Result<QuestionRef<'a>> {
         question!(self, question_check_single_question)
@@ -442,7 +450,7 @@ impl<'s, 'a: 's> MessageReader<'a> {
     /// Note that this method may be called only immediately after the header is read.
     pub fn skip_questions(&mut self) -> Result<()> {
         if self.done {
-            return Err(Error::ReaderDone);
+            return kind::READER_DONE.into();
         }
         let res = self.skip_questions_impl();
         if res.is_err() {
@@ -508,7 +516,7 @@ impl<'s, 'a: 's> MessageReader<'a> {
     #[inline]
     pub fn record_marker(&mut self) -> Result<RecordMarker> {
         if self.done {
-            return Err(Error::ReaderDone);
+            return kind::READER_DONE.into();
         }
         let res = self.marker_impl();
         if res.is_err() {
@@ -551,7 +559,7 @@ impl<'s, 'a: 's> MessageReader<'a> {
     #[inline]
     pub fn record_header_ref(&'s mut self) -> Result<RecordHeaderRef<'a>> {
         if self.done {
-            return Err(Error::ReaderDone);
+            return kind::READER_DONE.into();
         }
         let res = self.record_header_ref_impl();
         if res.is_err() {
@@ -574,7 +582,7 @@ impl<'s, 'a: 's> MessageReader<'a> {
     #[inline]
     pub fn record_header(&mut self) -> Result<RecordHeader> {
         if self.done {
-            return Err(Error::ReaderDone);
+            return kind::READER_DONE.into();
         }
         let res = self.record_header_impl();
         if res.is_err() {
@@ -602,7 +610,7 @@ impl<'s, 'a: 's> MessageReader<'a> {
     pub fn skip_record_data(&mut self, marker: &RecordMarker) -> Result<()> {
         debug_assert!(self.cursor.pos() == marker.rdata_pos());
         if self.done {
-            return Err(Error::ReaderDone);
+            return kind::READER_DONE.into();
         }
         self.skip_record_data_impl(marker)
     }
@@ -633,7 +641,7 @@ impl<'s, 'a: 's> MessageReader<'a> {
     pub fn record_data_bytes(&'s mut self, marker: &RecordMarker) -> Result<&'a [u8]> {
         debug_assert!(self.cursor.pos() == marker.rdata_pos());
         if self.done {
-            return Err(Error::ReaderDone);
+            return kind::READER_DONE.into();
         }
         let res = self.cursor.slice(marker.rdlen as usize);
         if res.is_ok() {
@@ -659,7 +667,7 @@ impl<'s, 'a: 's> MessageReader<'a> {
     pub fn record_data<D: RData>(&mut self, marker: &RecordMarker) -> Result<D> {
         debug_assert!(self.cursor.pos() == marker.rdata_pos());
         if self.done {
-            return Err(Error::ReaderDone);
+            return kind::READER_DONE.into();
         }
         let res = D::from_cursor(&mut self.cursor, marker.rdlen as usize);
         if res.is_ok() {
@@ -682,7 +690,7 @@ impl<'s, 'a: 's> MessageReader<'a> {
     #[inline]
     pub fn opt_record(&mut self, marker: &RecordMarker) -> Result<Opt> {
         if self.done {
-            return Err(Error::ReaderDone);
+            return kind::READER_DONE.into();
         }
         debug_assert!(self.cursor.pos() == marker.rdata_pos());
         debug_assert!(marker.rtype == Type::OPT);
@@ -747,6 +755,6 @@ impl<'s, 'a: 's> MessageReader<'a> {
     fn calc_section(&mut self) -> Result<RecordsSection> {
         self.section_tracker
             .next_section(self.cursor.pos())
-            .ok_or(Error::ReaderDone)
+            .ok_or(kind::READER_DONE.into())
     }
 }

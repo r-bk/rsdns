@@ -20,18 +20,15 @@ macro_rules! labels_loop {
                     $max_pos = $cursor.pos();
                 }
                 if offset as usize >= $max_pos - 2 {
-                    return Err(Error::DomainNameBadPointer {
-                        pointer: offset as usize,
-                        max_offset: $max_pos,
-                    });
+                    return crate::errors::kind::BAD_POINTER.into();
                 }
                 $n_pointers += 1;
                 if $n_pointers > DOMAIN_NAME_MAX_POINTERS {
-                    return Err(Error::DomainNameTooMuchPointers);
+                    return crate::errors::kind::TOO_MANY_POINTERS.into();
                 }
                 $cursor.set_pos(offset as usize);
             } else {
-                return Err(Error::DomainNameBadLabelType(label));
+                return crate::errors::kind::BAD_LABEL_TYPE.into();
             }
         }
     };
