@@ -17,6 +17,7 @@ env:
 jobs:
   ci:
     runs-on: ${{ matrix.runs_on }}
+    timeout-minutes: 30
     strategy:
       matrix:
         rust:
@@ -91,6 +92,7 @@ jobs:
 
   common-ci:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       RUSTFLAGS: --deny warnings
     steps:
@@ -112,6 +114,7 @@ jobs:
 
   fuzz:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: install llvm-18
         run: sudo apt install -y llvm-18
