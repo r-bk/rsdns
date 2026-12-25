@@ -112,7 +112,7 @@ jobs:
         uses: EmbarkStudios/cargo-deny-action@v2
       - name: doc rsdns
         env:
-          RUSTDOCFLAGS: "--cfg docsrs"
+          RUSTDOCFLAGS: "--cfg docsrs --deny warnings"
         run: cargo doc --all-features --no-deps
 
   fuzz:
