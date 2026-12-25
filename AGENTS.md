@@ -10,16 +10,16 @@ worktrees still apply.
 rsdns is a DNS client library: it writes queries, reads responses and sends
 them over UDP and TCP.
 
-| Path                       | What                                          |
-| -------------------------- | --------------------------------------------- |
-| `src/`                     | the library                                   |
-| `templates/`, `build.rs`   | the code of the clients, generated at build   |
-| `tighterror.kdl`           | the errors, generated at build                |
-| `bench/`                   | the benchmarks, run with criterion            |
-| `fuzz/`                    | the fuzz target, a workspace of its own       |
-| `.github/workflows/ci.yml` | the CI, on every pull request and on `master` |
-| `deny.toml`                | dependency policy, checked by cargo-deny      |
-| `CHANGELOG.md`             | what each release changes, for users          |
+| Path                       | What                                        |
+| -------------------------- | ------------------------------------------- |
+| `src/`                     | the library                                 |
+| `templates/`, `build.rs`   | the code of the clients, generated at build |
+| `tighterror.kdl`           | the errors, generated at build              |
+| `bench/`                   | the benchmarks, run with criterion          |
+| `fuzz/`                    | the fuzz target, a workspace of its own     |
+| `.github/workflows/ci.yml` | the CI, on every pull request and on `main` |
+| `deny.toml`                | dependency policy, checked by cargo-deny    |
+| `CHANGELOG.md`             | what each release changes, for users        |
 
 ## Checks
 
