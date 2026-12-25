@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - (breaking) `from_name` and `from_str` of `Class`, `Type`, `OpCode` and
   `RCode` return `Error`, e.g. with `kind::UNKNOWN_TYPE_NAME`.
 - remove the `thiserror` dependency.
+- add the `tighterror` dependency and the `tighterror-build` build
+  dependency. A build compiles more crates than before, e.g. `kdl`, `regex`
+  and `tempfile`.
 
 ### Removed
 
