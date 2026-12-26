@@ -12,6 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - upgrade to `tighterror v0.1.3`.
+- (breaking) `MessageReader::name_ref_at` returns a `Result`, which fails
+  when the name does not fill the data of the record exactly.
+
+### Fixed
+
+- `RecordSet::from_msg`, and so `query_rrset` of the clients, fails on a
+  CNAME record whose data is shorter or longer than its name. Until now short
+  data had the name read from the bytes after it, e.g. from the next record,
+  and the extra bytes of long data were ignored.
 
 ## [0.27.0] - 2026-12-25
 
