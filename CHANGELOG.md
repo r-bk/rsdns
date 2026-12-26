@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   queries over UDP. Until now a timeout that ended before the query was sent,
   such as zero, failed every UDP query of the std client with an I/O error,
   and made the smol client resend the query without end.
+- (breaking) `RecordData` is `#[non_exhaustive]`: a `match` on it needs a
+  `_` arm, and the record types added later do not break it.
 
 ### Fixed
 
