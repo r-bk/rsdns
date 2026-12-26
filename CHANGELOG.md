@@ -15,8 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CD flags of the message header [RFC 4035]. The queries that rsdns writes set
   neither the DO nor the AD flag, so a resolver leaves the AD flag clear in its
   reply.
+- `Caa::issuer_critical()` returns the Issuer Critical flag, and
+  `Caa::has_tag()` compares the tag ignoring ASCII case [RFC 8659]. The
+  `Caa::TAG_ISSUE`, `Caa::TAG_ISSUEWILD`, `Caa::TAG_IODEF` and
+  `Caa::TAG_ISSUEMAIL` constants hold the tags that an RFC defines, as in
+  `caa.has_tag(Caa::TAG_ISSUE)`.
 
 [RFC 4035]: https://www.rfc-editor.org/rfc/rfc4035.html#section-3.2
+[RFC 8659]: https://www.rfc-editor.org/rfc/rfc8659.html#section-4.1
 
 ## [0.28.0] - 2026-12-26
 
