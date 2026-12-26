@@ -119,7 +119,7 @@ jobs:
       - name: install cargo-fuzz
         run: cargo install cargo-fuzz
 
-      - name: restore the corpus
+      - name: restore the rrset_from_msg corpus
         uses: actions/cache/restore@v6
         with:
           path: fuzz/corpus/rrset_from_msg
@@ -128,6 +128,16 @@ jobs:
 
       - name: fuzz rrset_from_msg
         run: cargo fuzz run rrset_from_msg -- -max_total_time=5 -verbosity=0
+
+      - name: restore the message_records corpus
+        uses: actions/cache/restore@v6
+        with:
+          path: fuzz/corpus/message_records
+          key: fuzz-corpus-message_records-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-message_records-
+
+      - name: fuzz message_records
+        run: cargo fuzz run message_records -- -max_total_time=5 -verbosity=0
 
       - name: upload the crash
         if: ${{ failure() }}

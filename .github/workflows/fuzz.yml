@@ -17,6 +17,12 @@ env:
 jobs:
   fuzz:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - rrset_from_msg
+          - message_records
     steps:
       - uses: actions/checkout@v7
 
@@ -31,26 +37,26 @@ jobs:
         id: restore
         uses: actions/cache/restore@v6
         with:
-          path: fuzz/corpus/rrset_from_msg
-          key: fuzz-corpus-rrset_from_msg-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: fuzz-corpus-rrset_from_msg-
+          path: fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
 
-      - name: fuzz rrset_from_msg
-        run: cargo fuzz run rrset_from_msg -- -max_total_time=7200 -jobs=2 -workers=2 -verbosity=0
+      - name: fuzz ${{ matrix.target }}
+        run: cargo fuzz run ${{ matrix.target }} -- -max_total_time=7200 -jobs=2 -workers=2 -verbosity=0
 
       - name: minimize the corpus
-        run: cargo fuzz cmin rrset_from_msg
+        run: cargo fuzz cmin ${{ matrix.target }}
 
       - name: save the corpus
         if: ${{ !cancelled() }}
         uses: actions/cache/save@v6
         with:
-          path: fuzz/corpus/rrset_from_msg
+          path: fuzz/corpus/${{ matrix.target }}
           key: ${{ steps.restore.outputs.cache-primary-key }}
 
       - name: upload the crash
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
-          name: fuzz-crash
+          name: fuzz-crash-${{ matrix.target }}
           path: fuzz/artifacts
