@@ -50,6 +50,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 4035] - the AD and CD header flags
 * [RFC 4255] - `SSHFP`
 * [RFC 4343] - case-insensitive domain names
+* [RFC 6698] - `TLSA`
 * [RFC 6891] - EDNS0: the OPT record and its options
 * [RFC 7208] - `SPF`, the record type 99 that this RFC discontinued
 * [RFC 7766] - DNS Transport over TCP: the message length field, matching a reply to its query,
@@ -66,6 +67,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 4035]: https://www.rfc-editor.org/rfc/rfc4035.html
 [RFC 4255]: https://www.rfc-editor.org/rfc/rfc4255.html
 [RFC 4343]: https://www.rfc-editor.org/rfc/rfc4343.html
+[RFC 6698]: https://www.rfc-editor.org/rfc/rfc6698.html
 [RFC 6891]: https://www.rfc-editor.org/rfc/rfc6891.html
 [RFC 7208]: https://www.rfc-editor.org/rfc/rfc7208.html
 [RFC 7766]: https://www.rfc-editor.org/rfc/rfc7766.html
