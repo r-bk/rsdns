@@ -130,9 +130,9 @@ pub fn render(crate_name: &str) -> TokenStream {
 
     quote! {
         use crate::{
-            clients::config::{ProtocolStrategy, Recursion, ClientConfig, EDns},
+            clients::{config::{ProtocolStrategy, Recursion, ClientConfig, EDns}, reply::answer_flags},
             constants::DNS_MESSAGE_BUFFER_MIN_LENGTH,
-            message::{reader::MessageReader, Flags, QueryWriter},
+            message::{Flags, QueryWriter},
             names::Name,
             records::{data::RData, Class, RecordSet, Opt, Type},
             Result, errors::kind,
@@ -275,26 +275,14 @@ pub fn render(crate_name: &str) -> TokenStream {
                 loop {
                     let size = self.sock.recv(self.buf).await?;
 
-                    let response = &self.buf[..size];
-                    let mut mr = match MessageReader::new(response) {
-                        Ok(mr) => mr,
-                        Err(_) => continue,
-                    };
-                    let header = match mr.header() {
-                        Ok(h) => h,
-                        Err(_) => continue,
-                    };
-
-                    if header.id != self.msg_id {
-                        continue;
-                    }
-
-                    if let Ok(question) = mr.the_question()
-                        && question.qtype == self.qtype
-                        && question.qclass == self.qclass
-                        && question.qname == self.name
-                    {
-                        return Ok((size, header.flags));
+                    if let Some(flags) = answer_flags(
+                        &self.buf[..size],
+                        self.msg_id,
+                        &self.name,
+                        self.qtype,
+                        self.qclass,
+                    ) {
+                        return Ok((size, flags));
                     }
                 }
             }
