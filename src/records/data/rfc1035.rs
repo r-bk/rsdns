@@ -44,8 +44,10 @@ rr_dn_data!(
 
 /// Host information.
 ///
-/// Standard values for CPU and OS can be found in
-/// [RFC 1010](https://www.rfc-editor.org/rfc/rfc1010.html).
+/// Standard values for CPU and OS can be found in the IANA
+/// [Machine Names](https://www.iana.org/assignments/machine-names) and
+/// [Operating System Names](https://www.iana.org/assignments/operating-system-names)
+/// registries.
 ///
 /// [RFC 1035 section 3.3.2](https://www.rfc-editor.org/rfc/rfc1035.html#section-3.3.2)
 #[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
@@ -87,8 +89,9 @@ pub struct Wks {
     /// the second to port 1, etc. If the bit map does not include a bit for a
     /// protocol of interest, that bit is assumed zero.
     ///
-    /// The appropriate values and mnemonics for ports and protocols are specified in
-    /// [RFC 1010](https://www.rfc-editor.org/rfc/rfc1010.html).
+    /// The appropriate values and mnemonics for ports and protocols are listed in the IANA
+    /// [Protocol Numbers](https://www.iana.org/assignments/protocol-numbers) and
+    /// [Port Numbers](https://www.iana.org/assignments/service-names-port-numbers) registries.
     pub bitmap: Vec<u8>,
 }
 

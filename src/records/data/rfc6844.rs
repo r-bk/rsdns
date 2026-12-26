@@ -6,9 +6,8 @@ use crate::{
 
 /// Certification Authority Authorization.
 ///
-/// [RFC 6844](https://www.rfc-editor.org/rfc/rfc6844.html)
-/// (obsoleted by [RFC 8659](https://www.rfc-editor.org/rfc/rfc8659.html);
-/// the wire format is unchanged).
+/// [RFC 8659](https://www.rfc-editor.org/rfc/rfc8659.html), which obsoletes
+/// [RFC 6844](https://www.rfc-editor.org/rfc/rfc6844.html) and keeps its wire format.
 #[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
 pub struct Caa {
     /// Flags octet. Bit 0 (mask `0x80`) is the Issuer Critical flag;
@@ -16,8 +15,8 @@ pub struct Caa {
     pub flags: u8,
 
     /// The property tag, e.g. `issue`, `issuewild`, `iodef`.
-    /// ASCII alphanumeric. RFC 6844 requires at least 1 octet and recommends
-    /// at most 15; neither limit is checked.
+    /// RFC 8659 requires at least one octet, all ASCII letters and digits;
+    /// this is not checked.
     pub tag: Vec<u8>,
 
     /// The property value. Format depends on `tag`.

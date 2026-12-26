@@ -3,7 +3,6 @@ use crate::{Result, records::Type};
 
 /// OPT pseudo-record.
 ///
-/// - [RFC 2671](https://www.rfc-editor.org/rfc/rfc2671.html)
 /// - [RFC 6891](https://www.rfc-editor.org/rfc/rfc6891.html)
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Default)]
 pub struct Opt {

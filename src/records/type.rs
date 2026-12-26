@@ -186,7 +186,7 @@ impl Type {
     pub const ANY: Type = Type::new(255);
 
     /// Certification Authority Authorization
-    /// [RFC 6844](https://www.rfc-editor.org/rfc/rfc6844.html)
+    /// [RFC 8659](https://www.rfc-editor.org/rfc/rfc8659.html)
     pub const CAA: Type = Type::new(257);
 
     #[cfg(test)]
