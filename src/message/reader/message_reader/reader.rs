@@ -11,7 +11,7 @@ use crate::{
         },
     },
     names::Name,
-    records::{Class, Opt, Type, data::RData},
+    records::{Class, EdnsOptions, Opt, Type, data::RData},
 };
 
 #[derive(Debug)]
@@ -165,7 +165,8 @@ use crate::{
 ///
 /// The EDNS `OPT` pseudo-record is handled slightly differently than other record types.
 /// It has a dedicated method [`opt_record`] which completes reading the record data, and returns
-/// the [`Opt`] struct which holds `OPT` values from both record header and record data parts.
+/// the [`Opt`] struct which holds the `OPT` values of the record header.
+/// The EDNS options in the record data are read with [`edns_options_at`].
 ///
 ///
 /// # Reader Exhaustion and Error State
@@ -184,6 +185,7 @@ use crate::{
 /// 1. [`record_data_at`]
 /// 2. [`record_data_bytes_at`]
 /// 3. [`name_ref_at`]
+/// 4. [`edns_options_at`]
 ///
 /// These methods allow random access to record data, assuming the record markers are first
 /// traversed and stored for later processing.
@@ -194,6 +196,7 @@ use crate::{
 /// [`record_data_at`]: MessageReader::record_data_at
 /// [`record_data_bytes_at`]: MessageReader::record_data_bytes_at
 /// [`name_ref_at`]: MessageReader::name_ref_at
+/// [`edns_options_at`]: MessageReader::edns_options_at
 ///
 ///
 /// # Seeking
@@ -708,6 +711,21 @@ impl<'s, 'a: 's> MessageReader<'a> {
     fn opt_record_impl(&mut self, marker: &RecordMarker) -> Result<Opt> {
         self.cursor.skip(marker.rdlen as usize)?;
         Ok(Opt::from_msg(marker.rclass.value(), marker.ttl))
+    }
+
+    /// Returns an iterator over the EDNS options of the `OPT` pseudo-record at specified marker.
+    ///
+    /// Note that this method is immutable and doesn't change the reader's buffer pointer.
+    /// Nor it is affected by an error state of the reader.
+    ///
+    /// # Panics
+    ///
+    /// This method uses a debug assertion to verify that the record type of the marker is
+    /// [`OPT`](Type::OPT).
+    #[inline]
+    pub fn edns_options_at(&'s self, marker: &RecordMarker) -> Result<EdnsOptions<'a>> {
+        debug_assert!(marker.rtype == Type::OPT);
+        Ok(EdnsOptions::new(self.record_data_bytes_at(marker)?))
     }
 
     /// Reads the data of a record at specified marker and returns it as a byte slice.

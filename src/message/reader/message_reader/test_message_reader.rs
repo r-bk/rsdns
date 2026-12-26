@@ -2,7 +2,7 @@ use crate::{
     errors::kind,
     message::{RecordsSection, reader::*},
     names::Name,
-    records::{Class, RecordSet, Type, data::*},
+    records::{Class, EdnsOption, EdnsOptionCode, RecordSet, Type, data::*},
 };
 use std::{
     net::{Ipv4Addr, Ipv6Addr},
@@ -930,4 +930,68 @@ fn test_marker_of_another_message() {
         short.name_ref_at(&marker),
         Err(e) if e.kind() == kind::END_OF_WINDOW
     ));
+}
+
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1
+//
+// ;; OPT PSEUDOSECTION:
+// ; EDNS: version: 0, flags: do; udp: 1232
+// ; COOKIE: 0102030405060708
+// ; NSID: 6e 73 2d 31 ("ns-1")
+#[rustfmt::skip]
+const M_OPT: [u8; 60] = [
+    // Header (id=0x1234, qdcount=1, arcount=1)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, // |.4..........| 0
+    // Question: example.com. A IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x01, 0x00, 0x01,                                           // |.....|        24
+    // OPT header: root, type=41, udp payload size=1232, ttl=0x00008000 (DO), rdlen=20
+    0x00, 0x00, 0x29, 0x04, 0xd0, 0x00, 0x00, 0x80, 0x00, 0x00, 0x14,       // |..)........|  29
+    // OPT RDATA: COOKIE with an 8-octet client cookie, NSID "ns-1"
+    0x00, 0x0a, 0x00, 0x08, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, // |............| 40
+    0x00, 0x03, 0x00, 0x04, 0x6e, 0x73, 0x2d, 0x31,                         // |....ns-1|     52
+];
+
+// Reads the EDNS options of the OPT record of M_OPT by its marker, then the
+// OPT record itself, which the options leave in place.
+#[test]
+fn test_edns_options_at() {
+    // move to the OPT record, the only additional record
+    let mut mr = MessageReader::new(&M_OPT[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Additional)
+        .expect("seek(Additional) failed");
+    let marker = mr
+        .record_marker()
+        .expect("failed to read the record marker");
+    assert_eq!(marker.rtype, Type::OPT);
+
+    // its options, in record order
+    let options: Vec<_> = mr
+        .edns_options_at(&marker)
+        .expect("failed to read the record data")
+        .map(|o| o.expect("failed to read EDNS option"))
+        .collect();
+    assert_eq!(
+        options,
+        vec![
+            EdnsOption {
+                code: EdnsOptionCode::COOKIE,
+                data: b"\x01\x02\x03\x04\x05\x06\x07\x08",
+            },
+            EdnsOption {
+                code: EdnsOptionCode::NSID,
+                data: b"ns-1",
+            },
+        ]
+    );
+
+    // the OPT record reads as before
+    let opt = mr
+        .opt_record(&marker)
+        .expect("failed to read the OPT record");
+    assert_eq!(opt.udp_payload_size(), 1232);
+    assert!(opt.dnssec_ok());
+    assert!(!mr.has_records());
 }
