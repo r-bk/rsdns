@@ -15,6 +15,9 @@ pub use rfc3596::*;
 mod rfc4034;
 pub use rfc4034::*;
 
+mod rfc4255;
+pub use rfc4255::*;
+
 mod rfc6844;
 pub use rfc6844::*;
 
@@ -70,4 +73,6 @@ pub enum RecordData {
     Spf(rfc7208::Spf),
     /// Delegation signer.
     Ds(rfc4034::Ds),
+    /// SSH key fingerprint.
+    Sshfp(rfc4255::Sshfp),
 }

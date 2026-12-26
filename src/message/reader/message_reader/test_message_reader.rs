@@ -269,6 +269,36 @@ const M6: [u8; 113] = [
     0x41, 0x9e, 0x4c, 0x54, 0xb8, 0xb7, 0xf4, 0xdb, 0xad, 0xb3, 0xc7, 0xbe, // |A.LT........| 101
 ];
 
+// ; <<>> SSHFP query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     SSHFP
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     SSHFP  4 2 FC3B91454CBBD5A3BBA2FFF228064AD63EA25AA90A73CF34BA99C9E9 E6A2CEF7
+// example.com.            300    IN     SSHFP  1 1 774AFB0019D7697E06B6F4361BECC908786D8033
+#[rustfmt::skip]
+const M7: [u8; 109] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. SSHFP IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x2c, 0x00, 0x01,                                           // |..,..|        24
+    // Answer 1 header: ptr->12, type=44, class=1, ttl=300, rdlen=34
+    0xc0, 0x0c, 0x00, 0x2c, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x22, // |...,.....,."| 29
+    // Answer 1 RDATA: algorithm=4, fingerprint_type=2, SHA-256 fingerprint
+    0x04, 0x02, 0xfc, 0x3b, 0x91, 0x45, 0x4c, 0xbb, 0xd5, 0xa3, 0xbb, 0xa2, // |...;.EL.....| 41
+    0xff, 0xf2, 0x28, 0x06, 0x4a, 0xd6, 0x3e, 0xa2, 0x5a, 0xa9, 0x0a, 0x73, // |..(.J.>.Z..s| 53
+    0xcf, 0x34, 0xba, 0x99, 0xc9, 0xe9, 0xe6, 0xa2, 0xce, 0xf7,             // |.4........|   65
+    // Answer 2 header: ptr->12, type=44, class=1, ttl=300, rdlen=22
+    0xc0, 0x0c, 0x00, 0x2c, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x16, // |...,.....,..| 75
+    // Answer 2 RDATA: algorithm=1, fingerprint_type=1, SHA-1 fingerprint
+    0x01, 0x01, 0x77, 0x4a, 0xfb, 0x00, 0x19, 0xd7, 0x69, 0x7e, 0x06, 0xb6, // |..wJ....i~..| 87
+    0xf4, 0x36, 0x1b, 0xec, 0xc9, 0x08, 0x78, 0x6d, 0x80, 0x33,             // |.6....xm.3|   99
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -917,6 +947,123 @@ fn test_ds_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M6;
     msg[39..41].copy_from_slice(&[0x00, 0x04]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two SSHFP answers of M7, in message order.
+fn m7_sshfp() -> Vec<Sshfp> {
+    vec![
+        Sshfp {
+            algorithm: SshfpAlgorithm::ED25519,
+            fingerprint_type: SshfpFingerprintType::SHA256,
+            fingerprint: vec![
+                0xfc, 0x3b, 0x91, 0x45, 0x4c, 0xbb, 0xd5, 0xa3, 0xbb, 0xa2, 0xff, 0xf2, 0x28, 0x06,
+                0x4a, 0xd6, 0x3e, 0xa2, 0x5a, 0xa9, 0x0a, 0x73, 0xcf, 0x34, 0xba, 0x99, 0xc9, 0xe9,
+                0xe6, 0xa2, 0xce, 0xf7,
+            ],
+        },
+        Sshfp {
+            algorithm: SshfpAlgorithm::RSA,
+            fingerprint_type: SshfpFingerprintType::SHA1,
+            fingerprint: vec![
+                0x77, 0x4a, 0xfb, 0x00, 0x19, 0xd7, 0x69, 0x7e, 0x06, 0xb6, 0xf4, 0x36, 0x1b, 0xec,
+                0xc9, 0x08, 0x78, 0x6d, 0x80, 0x33,
+            ],
+        },
+    ]
+}
+
+// Reads the two SSHFP answers of M7 with MessageReader, record header first and
+// record data second, and checks the fields of each.
+#[test]
+fn test_sshfp_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M7[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::SSHFP);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Sshfp>(header.marker())
+                .expect("failed to read SSHFP record data"),
+        );
+    }
+
+    // the answers differ in the algorithms and the fingerprint
+    assert_eq!(records, m7_sshfp());
+}
+
+// Reads M7 through the records iterator of MessageIterator and checks that it
+// returns both SSHFP answers as RecordData::Sshfp.
+#[test]
+fn test_sshfp_records_iterator() {
+    let mi = MessageIterator::new(&M7[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the SSHFP answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::SSHFP);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m7_sshfp().into_iter().map(RecordData::Sshfp).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M7 as a RecordSet, which selects the answers by the type that Sshfp
+// declares, and checks that it holds every SSHFP answer.
+#[test]
+fn test_sshfp_record_set() {
+    // read the SSHFP answers of M7 into a RecordSet
+    let rrset = RecordSet::<Sshfp>::from_msg(&M7[..]).expect("failed to read SSHFP records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m7_sshfp());
+}
+
+// Simulates a malformed first SSHFP answer by shrinking its rdata length to 1,
+// which leaves no room for the fingerprint type, and checks that the records
+// iterator returns the error once and then stops.
+#[test]
+fn test_sshfp_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M7;
+    msg[39..41].copy_from_slice(&[0x00, 0x01]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();

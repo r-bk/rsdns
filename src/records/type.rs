@@ -16,7 +16,7 @@ const RFC3597_PFX: &str = "TYPE";
 static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
     /*  1 */ "TXT", "", "", "", "", "", "", "", "", "", "", "", "AAAA", "", "", "",
-    /*  2 */ "", "SRV", "", "", "", "", "", "", "", "OPT", "", "DS", "", "", "", "",
+    /*  2 */ "", "SRV", "", "", "", "", "", "", "", "OPT", "", "DS", "SSHFP", "", "", "",
     /*  3 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  4 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -37,7 +37,7 @@ static NAMES: [&str; 272] = [
 static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
-    0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0,
+    0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -173,6 +173,10 @@ impl Type {
     /// [RFC 4034 section 5](https://www.rfc-editor.org/rfc/rfc4034.html#section-5)
     pub const DS: Type = Type::new(43);
 
+    /// SSH key fingerprint
+    /// [RFC 4255 section 3.1](https://www.rfc-editor.org/rfc/rfc4255.html#section-3.1)
+    pub const SSHFP: Type = Type::new(44);
+
     /// sender policy framework, discontinued in favor of [`Type::TXT`]
     /// [RFC 7208](https://www.rfc-editor.org/rfc/rfc7208.html#section-14.1)
     pub const SPF: Type = Type::new(99);
@@ -195,7 +199,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 26] = [
+    pub const VALUES: [Type; 27] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -216,6 +220,7 @@ impl Type {
         Self::SRV,
         Self::OPT,
         Self::DS,
+        Self::SSHFP,
         Self::SPF,
         Self::AXFR,
         Self::MAILB,
@@ -364,6 +369,7 @@ impl Type {
                 "MINFO" => Ok(Type::MINFO),
                 "MAILB" => Ok(Type::MAILB),
                 "MAILA" => Ok(Type::MAILA),
+                "SSHFP" => Ok(Type::SSHFP),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             _ => kind::UNKNOWN_TYPE_NAME.into(),
@@ -516,6 +522,7 @@ mod tests {
         assert_eq!(Type::CAA.name(), "CAA");
         assert_eq!(Type::SPF.name(), "SPF");
         assert_eq!(Type::DS.name(), "DS");
+        assert_eq!(Type::SSHFP.name(), "SSHFP");
 
         for (i, name) in NAMES.iter().enumerate() {
             let type_ = Type::from(i as u16);
@@ -546,6 +553,7 @@ mod tests {
                 Type::CAA => assert_eq!(Type::CAA.name(), *name),
                 Type::SPF => assert_eq!(Type::SPF.name(), *name),
                 Type::DS => assert_eq!(Type::DS.name(), *name),
+                Type::SSHFP => assert_eq!(Type::SSHFP.name(), *name),
                 _ => assert_eq!("", *name),
             }
         }
@@ -582,6 +590,8 @@ mod tests {
         assert!(Type::from_name("spf").is_err());
         assert_eq!(Type::from_name("DS").unwrap(), Type::DS);
         assert!(Type::from_name("ds").is_err());
+        assert_eq!(Type::from_name("SSHFP").unwrap(), Type::SSHFP);
+        assert!(Type::from_name("sshfp").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -623,6 +633,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE99").unwrap(), Type::SPF);
         assert_eq!(Type::from_str("DS").unwrap(), Type::DS);
         assert_eq!(Type::from_str("TYPE43").unwrap(), Type::DS);
+        assert_eq!(Type::from_str("SSHFP").unwrap(), Type::SSHFP);
+        assert_eq!(Type::from_str("TYPE44").unwrap(), Type::SSHFP);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -672,6 +684,8 @@ mod tests {
         assert!(!Type::from(100).is_defined());
         assert!(Type::DS.is_defined());
         assert!(!Type::from(42).is_defined());
+        assert!(Type::SSHFP.is_defined());
+        assert!(!Type::from(45).is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());
