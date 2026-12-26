@@ -13,8 +13,7 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 
 [dependencies.rsdns]
-version = "0.28.0"
-# path = ".."
+path = ".."
 
 # Prevent this from interfering with workspaces
 [workspace]
