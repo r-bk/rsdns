@@ -122,18 +122,55 @@ impl Flags {
         self
     }
 
-    /// Returns the Z field.
-    ///
-    /// Z - reserved for future use
+    /// Returns the Z flag, reserved for future use.
     #[cfg(test)]
-    pub(crate) fn z(self) -> u8 {
-        (self.bits >> 4) as u8
+    pub(crate) fn z(self) -> bool {
+        get_bit!(self.bits, 6)
     }
 
-    /// Sets the Z field.
+    /// Sets the Z flag.
     #[cfg(test)]
-    pub(crate) fn set_z(&mut self, value: u8) -> &mut Self {
-        self.bits |= ((value & 0b0000_0111) << 4) as u16;
+    pub(crate) fn set_z(&mut self, value: bool) -> &mut Self {
+        set_bit!(self.bits, 6, value);
+        self
+    }
+
+    /// Returns the authentic data flag.
+    ///
+    /// A validating resolver sets this flag in a response when it considers all record sets in
+    /// the answer and authority sections authentic, and only when the query set the DO or the AD
+    /// flag. The queries that rsdns writes set neither. Rely on the flag only for a response from
+    /// a trusted resolver over a secure channel.
+    ///
+    /// [RFC 4035 section 3.2.3](https://www.rfc-editor.org/rfc/rfc4035.html#section-3.2.3),
+    /// [RFC 4035 section 4.9.3](https://www.rfc-editor.org/rfc/rfc4035.html#section-4.9.3),
+    /// [RFC 6840 section 5.8](https://www.rfc-editor.org/rfc/rfc6840.html#section-5.8)
+    pub fn authentic_data(self) -> bool {
+        get_bit!(self.bits, 5)
+    }
+
+    /// Sets the authentic data flag.
+    #[cfg(test)]
+    pub(crate) fn set_authentic_data(&mut self, value: bool) -> &mut Self {
+        set_bit!(self.bits, 5, value);
+        self
+    }
+
+    /// Returns the checking disabled flag.
+    ///
+    /// This flag may be set in a query and is copied into the response. When set, it disables
+    /// signature validation in a security-aware name server. The queries that rsdns writes do
+    /// not set it.
+    ///
+    /// [RFC 4035 section 3.2.2](https://www.rfc-editor.org/rfc/rfc4035.html#section-3.2.2)
+    pub fn checking_disabled(self) -> bool {
+        get_bit!(self.bits, 4)
+    }
+
+    /// Sets the checking disabled flag.
+    #[cfg(test)]
+    pub(crate) fn set_checking_disabled(&mut self, value: bool) -> &mut Self {
+        set_bit!(self.bits, 4, value);
         self
     }
 
@@ -179,6 +216,7 @@ mod tests {
     type FlagSet = fn(&mut Flags, bool) -> &mut Flags;
 
     fn test_bool_flag(get: FlagGet, set: FlagSet, mask: u16) {
+        // from no bit set, the flag sets and clears its own bit only
         let mut f = Flags::default();
         assert_eq!(u16::from(f), 0);
         assert!(!get(f));
@@ -190,8 +228,22 @@ mod tests {
         set(&mut f, false);
         assert!(!get(f));
         assert_eq!(u16::from(f), 0);
+
+        // from every other bit set, the flag reads its own bit only, and
+        // leaves the other bits as they are
+        let mut f = Flags::from(!mask);
+        assert!(!get(f));
+
+        set(&mut f, true);
+        assert!(get(f));
+        assert_eq!(u16::from(f), 0xffff);
+
+        set(&mut f, false);
+        assert!(!get(f));
+        assert_eq!(u16::from(f), !mask);
     }
 
+    // Every one-bit flag reads back what was set, and reads and changes its own bit only.
     #[test]
     fn test_bool_flags() {
         test_bool_flag(
@@ -213,6 +265,17 @@ mod tests {
             Flags::recursion_available,
             Flags::set_recursion_available,
             0b0000_0000_1000_0000,
+        );
+        test_bool_flag(Flags::z, Flags::set_z, 0b0000_0000_0100_0000);
+        test_bool_flag(
+            Flags::authentic_data,
+            Flags::set_authentic_data,
+            0b0000_0000_0010_0000,
+        );
+        test_bool_flag(
+            Flags::checking_disabled,
+            Flags::set_checking_disabled,
+            0b0000_0000_0001_0000,
         );
     }
 
@@ -280,29 +343,6 @@ mod tests {
                 let f = Flags { bits: i };
                 assert!(!f.response_code().is_defined());
             }
-        }
-    }
-
-    #[test]
-    fn test_z() {
-        for i in 0..8 {
-            let f = Flags { bits: i << 4 };
-            assert_eq!(f.z(), i as u8);
-
-            let mut f = Flags::default();
-            assert_eq!(f.z(), 0);
-
-            f.set_z(i as u8);
-            assert_eq!(f.z(), i as u8);
-        }
-
-        for i in 8..256 {
-            let mut f = Flags::default();
-            assert_eq!(f.z(), 0);
-
-            f.set_z(i as u8);
-            assert_eq!(f.z(), (i % 8) as u8);
-            assert_eq!(u16::from(f), ((i % 8) << 4) as u16);
         }
     }
 }
