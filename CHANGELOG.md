@@ -29,6 +29,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - the std client resends a UDP query whose timeout ends while a datagram for
   another query arrives, e.g. a late answer to an earlier query, rather than
   failing it with an I/O error.
+- a client fails with `kind::UNEXPECTED_RESPONSE` when a TCP response does
+  not answer the query: its ID or its question differs, it is a query, it
+  has more than one question, or it cannot be read that far. A response
+  without a question is still returned. Until now `query_raw` returned such
+  a response, and `query_rrset` failed with another kind or returned the
+  records of the name in its question.
+- a client skips a UDP datagram that has the ID and the question of its
+  query but is a query itself, e.g. the query sent back, and waits for the
+  answer.
 
 ## [0.27.0] - 2026-12-25
 
