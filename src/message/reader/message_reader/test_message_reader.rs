@@ -333,6 +333,39 @@ const M8: [u8; 155] = [
     0x57, 0x2e, 0xee, 0x7e, 0xef, 0x8b, 0x64,                               // |W..~..d|      148
 ];
 
+// ; <<>> NAPTR query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     NAPTR
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     NAPTR  100 10 "u" "E2U+sip" "!^.*$!sip:info@example.com!" .
+// example.com.            300    IN     NAPTR  100 20 "s" "SIP+D2U" "" _sip._udp.example.com.
+#[rustfmt::skip]
+const M9: [u8; 134] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. NAPTR IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x23, 0x00, 0x01,                                           // |..#..|        24
+    // Answer 1 header: ptr->12, type=35, class=1, ttl=300, rdlen=43
+    0xc0, 0x0c, 0x00, 0x23, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x2b, // |...#.....,.+| 29
+    // Answer 1 RDATA: order=100, preference=10, flags, services, regexp, replacement=.
+    0x00, 0x64, 0x00, 0x0a, 0x01, 0x75, 0x07, 0x45, 0x32, 0x55, 0x2b, 0x73, // |.d...u.E2U+s| 41
+    0x69, 0x70, 0x1b, 0x21, 0x5e, 0x2e, 0x2a, 0x24, 0x21, 0x73, 0x69, 0x70, // |ip.!^.*$!sip| 53
+    0x3a, 0x69, 0x6e, 0x66, 0x6f, 0x40, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, // |:info@exampl| 65
+    0x65, 0x2e, 0x63, 0x6f, 0x6d, 0x21, 0x00,                               // |e.com!.|      77
+    // Answer 2 header: ptr->12, type=35, class=1, ttl=300, rdlen=38
+    0xc0, 0x0c, 0x00, 0x23, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x26, // |...#.....,.&| 84
+    // Answer 2 RDATA: order=100, preference=20, flags, services, empty regexp, replacement (uncompressed)
+    0x00, 0x64, 0x00, 0x14, 0x01, 0x73, 0x07, 0x53, 0x49, 0x50, 0x2b, 0x44, // |.d...s.SIP+D| 96
+    0x32, 0x55, 0x00, 0x04, 0x5f, 0x73, 0x69, 0x70, 0x04, 0x5f, 0x75, 0x64, // |2U.._sip._ud| 108
+    0x70, 0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, // |p.example.co| 120
+    0x6d, 0x00,                                                             // |m.|           132
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -1220,6 +1253,125 @@ fn test_tlsa_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M8;
     msg[39..41].copy_from_slice(&[0x00, 0x03]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two NAPTR answers of M9, in message order.
+fn m9_naptr() -> Vec<Naptr> {
+    vec![
+        Naptr {
+            order: 100,
+            preference: 10,
+            flags: b"u".to_vec(),
+            services: b"E2U+sip".to_vec(),
+            regexp: b"!^.*$!sip:info@example.com!".to_vec(),
+            replacement: Name::root(),
+        },
+        Naptr {
+            order: 100,
+            preference: 20,
+            flags: b"s".to_vec(),
+            services: b"SIP+D2U".to_vec(),
+            regexp: Vec::new(),
+            replacement: Name::from_str("_sip._udp.example.com.").unwrap(),
+        },
+    ]
+}
+
+// Reads the two NAPTR answers of M9 with MessageReader, record header first and
+// record data second, and checks the fields of each.
+#[test]
+fn test_naptr_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M9[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::NAPTR);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Naptr>(header.marker())
+                .expect("failed to read NAPTR record data"),
+        );
+    }
+
+    // one answer uses the regexp and the other the replacement
+    assert_eq!(records, m9_naptr());
+}
+
+// Reads M9 through the records iterator of MessageIterator and checks that it
+// returns both NAPTR answers as RecordData::Naptr.
+#[test]
+fn test_naptr_records_iterator() {
+    let mi = MessageIterator::new(&M9[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the NAPTR answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::NAPTR);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m9_naptr()
+        .into_iter()
+        .map(|naptr| RecordData::Naptr(Box::new(naptr)))
+        .collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M9 as a RecordSet, which selects the answers by the type that Naptr
+// declares, and checks that it holds every NAPTR answer.
+#[test]
+fn test_naptr_record_set() {
+    // read the NAPTR answers of M9 into a RecordSet
+    let rrset = RecordSet::<Naptr>::from_msg(&M9[..]).expect("failed to read NAPTR records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m9_naptr());
+}
+
+// Simulates a malformed first NAPTR answer by shrinking its rdata length to 4,
+// which leaves no room for the flags, and checks that the records iterator
+// returns the error once and then stops.
+#[test]
+fn test_naptr_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M9;
+    msg[39..41].copy_from_slice(&[0x00, 0x04]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();

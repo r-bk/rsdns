@@ -16,7 +16,7 @@ const RFC3597_PFX: &str = "TYPE";
 static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
     /*  1 */ "TXT", "", "", "", "", "", "", "", "", "", "", "", "AAAA", "", "", "",
-    /*  2 */ "", "SRV", "", "", "", "", "", "", "", "OPT", "", "DS", "SSHFP", "", "", "",
+    /*  2 */ "", "SRV", "", "NAPTR", "", "", "", "", "", "OPT", "", "DS", "SSHFP", "", "", "",
     /*  3 */ "", "", "", "", "TLSA", "", "", "", "", "", "", "", "", "", "", "",
     /*  4 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -37,7 +37,7 @@ static NAMES: [&str; 272] = [
 static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
-    0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0,
+    0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0,
     0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -166,6 +166,10 @@ impl Type {
     /// [RFC 2782](https://www.rfc-editor.org/rfc/rfc2782.html)
     pub const SRV: Type = Type::new(33);
 
+    /// naming authority pointer
+    /// [RFC 3403 section 4.1](https://www.rfc-editor.org/rfc/rfc3403.html#section-4.1)
+    pub const NAPTR: Type = Type::new(35);
+
     /// EDNS(0) OPT pseudo-record [RFC 6891](https://www.rfc-editor.org/rfc/rfc6891.html#section-6)
     pub const OPT: Type = Type::new(41);
 
@@ -203,7 +207,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 28] = [
+    pub const VALUES: [Type; 29] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -222,6 +226,7 @@ impl Type {
         Self::TXT,
         Self::AAAA,
         Self::SRV,
+        Self::NAPTR,
         Self::OPT,
         Self::DS,
         Self::SSHFP,
@@ -376,6 +381,7 @@ impl Type {
                 "MAILB" => Ok(Type::MAILB),
                 "MAILA" => Ok(Type::MAILA),
                 "SSHFP" => Ok(Type::SSHFP),
+                "NAPTR" => Ok(Type::NAPTR),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             _ => kind::UNKNOWN_TYPE_NAME.into(),
@@ -530,6 +536,7 @@ mod tests {
         assert_eq!(Type::DS.name(), "DS");
         assert_eq!(Type::SSHFP.name(), "SSHFP");
         assert_eq!(Type::TLSA.name(), "TLSA");
+        assert_eq!(Type::NAPTR.name(), "NAPTR");
 
         for (i, name) in NAMES.iter().enumerate() {
             let type_ = Type::from(i as u16);
@@ -562,6 +569,7 @@ mod tests {
                 Type::DS => assert_eq!(Type::DS.name(), *name),
                 Type::SSHFP => assert_eq!(Type::SSHFP.name(), *name),
                 Type::TLSA => assert_eq!(Type::TLSA.name(), *name),
+                Type::NAPTR => assert_eq!(Type::NAPTR.name(), *name),
                 _ => assert_eq!("", *name),
             }
         }
@@ -602,6 +610,8 @@ mod tests {
         assert!(Type::from_name("sshfp").is_err());
         assert_eq!(Type::from_name("TLSA").unwrap(), Type::TLSA);
         assert!(Type::from_name("tlsa").is_err());
+        assert_eq!(Type::from_name("NAPTR").unwrap(), Type::NAPTR);
+        assert!(Type::from_name("naptr").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -647,6 +657,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE44").unwrap(), Type::SSHFP);
         assert_eq!(Type::from_str("TLSA").unwrap(), Type::TLSA);
         assert_eq!(Type::from_str("TYPE52").unwrap(), Type::TLSA);
+        assert_eq!(Type::from_str("NAPTR").unwrap(), Type::NAPTR);
+        assert_eq!(Type::from_str("TYPE35").unwrap(), Type::NAPTR);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -701,6 +713,9 @@ mod tests {
         assert!(Type::TLSA.is_defined());
         assert!(!Type::from(51).is_defined());
         assert!(!Type::from(53).is_defined());
+        assert!(Type::NAPTR.is_defined());
+        assert!(!Type::from(34).is_defined());
+        assert!(!Type::from(36).is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());
