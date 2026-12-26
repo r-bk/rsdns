@@ -1,0 +1,70 @@
+#![no_main]
+use libfuzzer_sys::fuzz_target;
+use rsdns::{
+    Result,
+    message::reader::{MessageIterator, MessageReader, RecordMarker},
+    records::{Type, data::*},
+};
+
+fuzz_target!(|data: &[u8]| {
+    if let Ok(mi) = MessageIterator::new(data) {
+        for question in mi.questions() {
+            question.ok();
+        }
+        for record in mi.records() {
+            record.ok();
+        }
+    }
+    message_reader(data).ok();
+});
+
+fn message_reader(data: &[u8]) -> Result<()> {
+    let mut mr = MessageReader::new(data)?;
+    mr.header()?;
+    while mr.has_questions() {
+        mr.question()?;
+    }
+    while mr.has_records() {
+        let header = mr.record_header()?;
+        read_record_data(&mut mr, header.marker())?;
+    }
+    Ok(())
+}
+
+fn read_record_data(mr: &mut MessageReader, marker: &RecordMarker) -> Result<()> {
+    match marker.rtype() {
+        Type::A => mr.record_data::<A>(marker).map(drop),
+        Type::NS => mr.record_data::<Ns>(marker).map(drop),
+        Type::MD => mr.record_data::<Md>(marker).map(drop),
+        Type::MF => mr.record_data::<Mf>(marker).map(drop),
+        Type::CNAME => mr.record_data::<Cname>(marker).map(drop),
+        Type::SOA => mr.record_data::<Soa>(marker).map(drop),
+        Type::MB => mr.record_data::<Mb>(marker).map(drop),
+        Type::MG => mr.record_data::<Mg>(marker).map(drop),
+        Type::MR => mr.record_data::<Mr>(marker).map(drop),
+        Type::NULL => mr.record_data::<Null>(marker).map(drop),
+        Type::WKS => mr.record_data::<Wks>(marker).map(drop),
+        Type::PTR => mr.record_data::<Ptr>(marker).map(drop),
+        Type::HINFO => mr.record_data::<Hinfo>(marker).map(drop),
+        Type::MINFO => mr.record_data::<Minfo>(marker).map(drop),
+        Type::MX => mr.record_data::<Mx>(marker).map(drop),
+        Type::TXT => mr.record_data::<Txt>(marker).map(drop),
+        Type::SRV => mr.record_data::<Srv>(marker).map(drop),
+        Type::AAAA => mr.record_data::<Aaaa>(marker).map(drop),
+        Type::CAA => mr.record_data::<Caa>(marker).map(drop),
+        Type::SPF => mr.record_data::<Spf>(marker).map(drop),
+        Type::DS => mr.record_data::<Ds>(marker).map(drop),
+        Type::SSHFP => mr.record_data::<Sshfp>(marker).map(drop),
+        Type::TLSA => mr.record_data::<Tlsa>(marker).map(drop),
+        Type::NAPTR => mr.record_data::<Naptr>(marker).map(drop),
+        Type::SVCB => mr.record_data::<Svcb>(marker).map(drop),
+        Type::HTTPS => mr.record_data::<Https>(marker).map(drop),
+        Type::OPT => {
+            for option in mr.edns_options_at(marker)? {
+                option.ok();
+            }
+            mr.opt_record(marker).map(drop)
+        }
+        _ => mr.skip_record_data(marker),
+    }
+}
