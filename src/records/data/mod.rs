@@ -23,6 +23,7 @@ pub use rdata::*;
 
 /// Enumerates supported resource records' data.
 #[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq, Hash)]
+#[non_exhaustive]
 pub enum RecordData {
     /// A host address (IPv4).
     A(rfc1035::A),
