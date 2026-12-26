@@ -144,11 +144,6 @@ jobs:
   miri:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy:
-      matrix:
-        feature:
-          - all
-          - ""
     steps:
       - uses: actions/checkout@v7
 
@@ -158,9 +153,8 @@ jobs:
           components: miri,rust-src
 
       - name: miri all
-        if: ${{ matrix.feature == 'all' }}
         run: cargo miri test --all-features
 
       - name: miri no-default-features
-        if: ${{ matrix.feature == '' }}
+        if: ${{ !cancelled() }}
         run: cargo miri test --no-default-features
