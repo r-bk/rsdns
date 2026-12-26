@@ -41,24 +41,30 @@ especially on platforms where *dig* is not originally supported.
 
 ## Supported RFCs
 
-* [RFC 1035] - the foundation of DNS protocol: `A`, `NS`, `TXT`, `CNAME`, `SOA`, `MX`, `PTR`, `ANY` etc.
-* [RFC 2181] - RRSet definition, TTL handling and any byte in domain name labels
-* [RFC 2671], [RFC 6891] - EDNS0
+* [RFC 1034] - following a chain of `CNAME` records in a response
+* [RFC 1035] - the foundation of DNS protocol: `A`, `NS`, `TXT`, `CNAME`, `SOA`, `MX`, `PTR` etc.
+* [RFC 2181] - RRSet definition, the lowest TTL of an RRSet and any byte in domain name labels
 * [RFC 2782] - `SRV`
 * [RFC 3596] - `AAAA`
-* [RFC 6844] - `CAA`
-* [RFC 7208] - `SPF`
-* [RFC 7766] - DNS Transport over TCP, TCP message length field handling
+* [RFC 3597] - unknown types and classes: `TYPEnnn`, `CLASSnnn` and raw record data
+* [RFC 4343] - case-insensitive domain names
+* [RFC 6891] - EDNS0: the OPT record
+* [RFC 7208] - `SPF`, the record type 99 that this RFC discontinued
+* [RFC 7766] - DNS Transport over TCP: the message length field, matching a reply to its query,
+  and TCP after a truncated UDP reply; one query per connection
+* [RFC 8659] - `CAA`
 
+[RFC 1034]: https://www.rfc-editor.org/rfc/rfc1034.html
 [RFC 1035]: https://www.rfc-editor.org/rfc/rfc1035.html
 [RFC 2181]: https://www.rfc-editor.org/rfc/rfc2181.html
-[RFC 2671]: https://www.rfc-editor.org/rfc/rfc2671.html
 [RFC 2782]: https://www.rfc-editor.org/rfc/rfc2782.html
 [RFC 3596]: https://www.rfc-editor.org/rfc/rfc3596.html
-[RFC 6844]: https://www.rfc-editor.org/rfc/rfc6844.html
+[RFC 3597]: https://www.rfc-editor.org/rfc/rfc3597.html
+[RFC 4343]: https://www.rfc-editor.org/rfc/rfc4343.html
 [RFC 6891]: https://www.rfc-editor.org/rfc/rfc6891.html
 [RFC 7208]: https://www.rfc-editor.org/rfc/rfc7208.html
 [RFC 7766]: https://www.rfc-editor.org/rfc/rfc7766.html
+[RFC 8659]: https://www.rfc-editor.org/rfc/rfc8659.html
 
 ## Changelog
 
