@@ -22,6 +22,7 @@ module errors {
         error EDNS_PAYLOAD_SIZE_TOO_LARGE num=7 display="bad parameter: EDNS udp_payload_size exceeds internal buffer size"
         error UNSUPPORTED_CLASS num=8 display="class is not supported"
         error BIND_DEVICE_FAILED num=9 display="failed to bind the socket to the interface"
+        error QUERY_TIMEOUT_TOO_SHORT num=10 display="bad parameter: query_timeout min value is 1 ms"
     }
     category Name num=2 {
         spec {
