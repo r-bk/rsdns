@@ -16,7 +16,7 @@ them over UDP and TCP.
 | `templates/`, `build.rs`   | the code of the clients, generated at build |
 | `tighterror.kdl`           | the errors, generated at build              |
 | `bench/`                   | the benchmarks, run with criterion          |
-| `fuzz/`                    | the fuzz target, a workspace of its own     |
+| `fuzz/`                    | the fuzz targets, a workspace of their own  |
 | `.github/workflows/ci.yml` | the CI, on every pull request and on `main` |
 | `deny.toml`                | dependency policy, checked by cargo-deny    |
 | `CHANGELOG.md`             | what each release changes, for users        |
@@ -60,8 +60,8 @@ miri.
 - ASCII only, in code, docs and commit messages. Write non-ASCII test data as
   `\u{..}` escapes or as byte strings.
 - Reading a message never panics, whatever bytes arrive: the bytes come from
-  the network, and a malformed message is an error. The fuzz target in
-  `fuzz/` exercises this.
+  the network, and a malformed message is an error. The fuzz targets in
+  `fuzz/` exercise this.
 - `build.rs` generates the clients from the files in `templates/`. Edit the
   templates, never the generated code.
 - `build.rs` generates the errors from `tighterror.kdl` with
