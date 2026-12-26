@@ -1,5 +1,5 @@
 use crate::{
-    message::{Flags, reader::MessageReader},
+    message::{Flags, MessageType, reader::MessageReader},
     names::Name,
     records::{Class, Type},
 };
@@ -13,7 +13,7 @@ pub(crate) fn answer_flags(
 ) -> Option<Flags> {
     let mut mr = MessageReader::new(reply).ok()?;
     let header = mr.header().ok()?;
-    if header.id != id {
+    if header.id != id || header.flags.message_type() != MessageType::Response {
         return None;
     }
     let question = mr.the_question().ok()?;
@@ -36,8 +36,9 @@ mod tests {
         msg
     }
 
-    // Checks that a reply is taken as the answer only when its ID and its
-    // question match the query, simulating replies meant for other queries.
+    // Checks that a reply is taken as the answer only when it is a response
+    // and its ID and its question match the query, simulating replies meant
+    // for other queries and the query sent back.
     #[test]
     fn test_answer_flags() {
         // the query: ID 0x1234, example.com. A IN
@@ -54,6 +55,11 @@ mod tests {
         // another ID
         let mut msg = reply(QUESTION);
         msg[1] = 0x35;
+        assert!(answer(&msg).is_none());
+
+        // the query itself: QR is not set
+        let mut msg = reply(QUESTION);
+        msg[2] = 0x01;
         assert!(answer(&msg).is_none());
 
         // another name, type or class
