@@ -363,10 +363,10 @@ impl ClientConfig {
 
     #[inline]
     pub(crate) fn query_flags(&self) -> Flags {
-        *Flags::new()
-            .set_recursion_desired(self.recursion_ == Recursion::On)
-            .set_authentic_data(self.authentic_data_)
-            .set_checking_disabled(self.checking_disabled_)
+        Flags::new()
+            .with_recursion_desired(self.recursion_ == Recursion::On)
+            .with_authentic_data(self.authentic_data_)
+            .with_checking_disabled(self.checking_disabled_)
     }
 
     #[allow(dead_code)] // clients module may be disabled

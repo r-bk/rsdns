@@ -41,7 +41,8 @@ impl Flags {
 
     /// Sets the message type.
     #[cfg(test)]
-    pub(crate) fn set_message_type(&mut self, message_type: MessageType) -> &mut Self {
+    #[must_use]
+    pub(crate) fn with_message_type(mut self, message_type: MessageType) -> Self {
         let value: bool = message_type.into();
         set_bit!(self.bits, 15, value);
         self
@@ -56,7 +57,8 @@ impl Flags {
 
     /// Sets the message opcode.
     #[cfg(test)]
-    pub(crate) fn set_opcode(&mut self, opcode: OpCode) -> &mut Self {
+    #[must_use]
+    pub(crate) fn with_opcode(mut self, opcode: OpCode) -> Self {
         let mask = 0b0111_1000_0000_0000;
         self.bits = (self.bits & !mask) | ((opcode.value() as u16) << 11);
         self
@@ -72,7 +74,8 @@ impl Flags {
 
     /// Sets the authoritative answer flag.
     #[cfg(test)]
-    pub(crate) fn set_authoritative_answer(&mut self, value: bool) -> &mut Self {
+    #[must_use]
+    pub(crate) fn with_authoritative_answer(mut self, value: bool) -> Self {
         set_bit!(self.bits, 10, value);
         self
     }
@@ -87,7 +90,8 @@ impl Flags {
 
     /// Sets the truncated flag.
     #[cfg(test)]
-    pub(crate) fn set_truncated(&mut self, value: bool) -> &mut Self {
+    #[must_use]
+    pub(crate) fn with_truncated(mut self, value: bool) -> Self {
         set_bit!(self.bits, 9, value);
         self
     }
@@ -102,7 +106,8 @@ impl Flags {
 
     /// Sets the recursion desired flag.
     #[cfg(any(client, test))]
-    pub(crate) fn set_recursion_desired(&mut self, value: bool) -> &mut Self {
+    #[must_use]
+    pub(crate) fn with_recursion_desired(mut self, value: bool) -> Self {
         set_bit!(self.bits, 8, value);
         self
     }
@@ -117,7 +122,8 @@ impl Flags {
 
     /// Sets the recursion available flag.
     #[cfg(test)]
-    pub(crate) fn set_recursion_available(&mut self, value: bool) -> &mut Self {
+    #[must_use]
+    pub(crate) fn with_recursion_available(mut self, value: bool) -> Self {
         set_bit!(self.bits, 7, value);
         self
     }
@@ -130,7 +136,8 @@ impl Flags {
 
     /// Sets the Z flag.
     #[cfg(test)]
-    pub(crate) fn set_z(&mut self, value: bool) -> &mut Self {
+    #[must_use]
+    pub(crate) fn with_z(mut self, value: bool) -> Self {
         set_bit!(self.bits, 6, value);
         self
     }
@@ -152,7 +159,8 @@ impl Flags {
 
     /// Sets the authentic data flag.
     #[cfg(any(client, test))]
-    pub(crate) fn set_authentic_data(&mut self, value: bool) -> &mut Self {
+    #[must_use]
+    pub(crate) fn with_authentic_data(mut self, value: bool) -> Self {
         set_bit!(self.bits, 5, value);
         self
     }
@@ -170,7 +178,8 @@ impl Flags {
 
     /// Sets the checking disabled flag.
     #[cfg(any(client, test))]
-    pub(crate) fn set_checking_disabled(&mut self, value: bool) -> &mut Self {
+    #[must_use]
+    pub(crate) fn with_checking_disabled(mut self, value: bool) -> Self {
         set_bit!(self.bits, 4, value);
         self
     }
@@ -183,7 +192,8 @@ impl Flags {
 
     /// Sets the response code.
     #[cfg(test)]
-    pub(crate) fn set_response_code(&mut self, rcode: RCode) -> &mut Self {
+    #[must_use]
+    pub(crate) fn with_response_code(mut self, rcode: RCode) -> Self {
         self.bits |= rcode.value();
         self
     }
@@ -214,32 +224,32 @@ mod tests {
     use super::*;
 
     type FlagGet = fn(Flags) -> bool;
-    type FlagSet = fn(&mut Flags, bool) -> &mut Flags;
+    type FlagWith = fn(Flags, bool) -> Flags;
 
-    fn test_bool_flag(get: FlagGet, set: FlagSet, mask: u16) {
+    fn test_bool_flag(get: FlagGet, with: FlagWith, mask: u16) {
         // from no bit set, the flag sets and clears its own bit only
-        let mut f = Flags::default();
+        let f = Flags::default();
         assert_eq!(u16::from(f), 0);
         assert!(!get(f));
 
-        set(&mut f, true);
+        let f = with(f, true);
         assert!(get(f));
         assert_eq!(u16::from(f), mask);
 
-        set(&mut f, false);
+        let f = with(f, false);
         assert!(!get(f));
         assert_eq!(u16::from(f), 0);
 
         // from every other bit set, the flag reads its own bit only, and
         // leaves the other bits as they are
-        let mut f = Flags::from(!mask);
+        let f = Flags::from(!mask);
         assert!(!get(f));
 
-        set(&mut f, true);
+        let f = with(f, true);
         assert!(get(f));
         assert_eq!(u16::from(f), 0xffff);
 
-        set(&mut f, false);
+        let f = with(f, false);
         assert!(!get(f));
         assert_eq!(u16::from(f), !mask);
     }
@@ -249,46 +259,46 @@ mod tests {
     fn test_bool_flags() {
         test_bool_flag(
             Flags::authoritative_answer,
-            Flags::set_authoritative_answer,
+            Flags::with_authoritative_answer,
             0b0000_0100_0000_0000,
         );
         test_bool_flag(
             Flags::truncated,
-            Flags::set_truncated,
+            Flags::with_truncated,
             0b0000_0010_0000_0000,
         );
         test_bool_flag(
             Flags::recursion_desired,
-            Flags::set_recursion_desired,
+            Flags::with_recursion_desired,
             0b0000_0001_0000_0000,
         );
         test_bool_flag(
             Flags::recursion_available,
-            Flags::set_recursion_available,
+            Flags::with_recursion_available,
             0b0000_0000_1000_0000,
         );
-        test_bool_flag(Flags::z, Flags::set_z, 0b0000_0000_0100_0000);
+        test_bool_flag(Flags::z, Flags::with_z, 0b0000_0000_0100_0000);
         test_bool_flag(
             Flags::authentic_data,
-            Flags::set_authentic_data,
+            Flags::with_authentic_data,
             0b0000_0000_0010_0000,
         );
         test_bool_flag(
             Flags::checking_disabled,
-            Flags::set_checking_disabled,
+            Flags::with_checking_disabled,
             0b0000_0000_0001_0000,
         );
     }
 
     #[test]
     fn test_message_flags() {
-        let mut f = Flags::default();
+        let f = Flags::default();
         assert_eq!(f.message_type(), MessageType::Query);
 
-        f.set_message_type(MessageType::Response);
+        let f = f.with_message_type(MessageType::Response);
         assert_eq!(f.message_type(), MessageType::Response);
 
-        f.set_message_type(MessageType::Query);
+        let f = f.with_message_type(MessageType::Query);
         assert_eq!(f.message_type(), MessageType::Query);
     }
 
@@ -300,10 +310,10 @@ mod tests {
             };
             assert_eq!(f.opcode(), opcode);
 
-            let mut f = Flags::default();
+            let f = Flags::default();
             assert_eq!(u16::from(f), 0);
 
-            f.set_opcode(opcode);
+            let f = f.with_opcode(opcode);
             assert_eq!(f.opcode(), opcode);
             assert_eq!(
                 (u16::from(f) & 0b0111_1000_0000_0000) >> 11,
@@ -331,10 +341,10 @@ mod tests {
             };
             assert_eq!(f.response_code(), rcode);
 
-            let mut f = Flags::default();
+            let f = Flags::default();
             assert_eq!(u16::from(f), 0);
 
-            f.set_response_code(rcode);
+            let f = f.with_response_code(rcode);
             assert_eq!(f.response_code(), rcode);
             assert_eq!(u16::from(f) & 0b0000_0000_0000_1111, rcode.value());
         }

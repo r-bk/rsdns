@@ -74,7 +74,7 @@ mod tests {
                 "host.example.com",
                 Type::CNAME,
                 Class::IN,
-                *Flags::new().set_recursion_desired(true),
+                Flags::new().with_recursion_desired(true),
                 None,
             )
             .unwrap();
