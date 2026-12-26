@@ -31,10 +31,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one, such as a `DS` record without a digest.
 - implement `SSHFP` record support [RFC 4255]. The records iterator returns
   `SSHFP` records, which it skipped until now, and fails on a malformed one.
+- implement `TLSA` record support [RFC 6698]. The records iterator returns
+  `TLSA` records, which it skipped until now, and fails on a malformed one, such
+  as a `TLSA` record without certificate association data.
 
 [RFC 4034 section 5]: https://www.rfc-editor.org/rfc/rfc4034.html#section-5
 [RFC 4035]: https://www.rfc-editor.org/rfc/rfc4035.html#section-3.2
 [RFC 4255]: https://www.rfc-editor.org/rfc/rfc4255.html
+[RFC 6698]: https://www.rfc-editor.org/rfc/rfc6698.html
 [RFC 6840]: https://www.rfc-editor.org/rfc/rfc6840.html#section-5.8
 [RFC 6891 section 6.1.2]: https://www.rfc-editor.org/rfc/rfc6891.html#section-6.1.2
 [RFC 8659]: https://www.rfc-editor.org/rfc/rfc8659.html#section-4.1
