@@ -9,7 +9,6 @@ use core::{
     str::FromStr,
 };
 
-const UNKNOWN_TYPE: &str = "__UNKNOWN_TYPE__";
 const RFC3597_PFX: &str = "TYPE";
 
 #[rustfmt::skip]
@@ -86,8 +85,8 @@ static KNOWN: [u8; 272] = [
 /// assert_eq!(Type::AAAA.value(), 28);
 ///
 /// // Type name is accessible in constant time
-/// assert_eq!(Type::AAAA.name(), "AAAA");
-/// assert_eq!(Type::from(1000).name(), "__UNKNOWN_TYPE__");
+/// assert_eq!(Type::AAAA.name(), Some("AAAA"));
+/// assert_eq!(Type::from(1000).name(), None);
 ///
 /// // Display implementation follows RFC3597
 /// assert_eq!(format!("{}", Type::TXT), "TXT");
@@ -256,8 +255,7 @@ impl Type {
 
     /// Returns the name of a Type in constant time.
     ///
-    /// If the Type value doesn't have a defined named constant, the string
-    /// `"__UNKNOWN_TYPE__"` is returned.
+    /// Returns `None` if the Type value doesn't have a defined named constant.
     ///
     /// To convert a Type to string following [RFC3597 section 5] see
     /// [`Type::fmt`].
@@ -265,19 +263,17 @@ impl Type {
     /// # Examples
     /// ```rust
     /// # use rsdns::records::Type;
-    /// assert_eq!(Type::CNAME.name(), "CNAME");
-    /// assert_eq!(Type::from(u16::MAX).name(), "__UNKNOWN_TYPE__");
+    /// assert_eq!(Type::CNAME.name(), Some("CNAME"));
+    /// assert_eq!(Type::from(u16::MAX).name(), None);
     /// ```
     ///
     /// [RFC3597 section 5]: https://www.rfc-editor.org/rfc/rfc3597.html#section-5
     #[inline]
-    pub fn name(self) -> &'static str {
-        let val = self.value() as usize;
-        let name_ = if val < NAMES.len() { NAMES[val] } else { "" };
-        match name_ {
-            "" => UNKNOWN_TYPE,
-            _ => name_,
-        }
+    pub fn name(self) -> Option<&'static str> {
+        NAMES
+            .get(self.value() as usize)
+            .copied()
+            .filter(|name| !name.is_empty())
     }
 
     /// Returns the Type numerical value as `u16`.
@@ -441,14 +437,13 @@ impl Display for Type {
     ///
     /// [RFC3597 section 5]: https://www.rfc-editor.org/rfc/rfc3597.html#section-5
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let name = self.name();
-        match name {
-            UNKNOWN_TYPE => {
+        match self.name() {
+            Some(name) => f.pad(name),
+            None => {
                 let mut buf = arrayvec::ArrayString::<32>::new();
                 write!(&mut buf, "{}{}", RFC3597_PFX, self.0)?;
                 f.pad(buf.as_str())
             }
-            _ => f.pad(name),
         }
     }
 }
@@ -518,77 +513,87 @@ impl FromStr for Type {
 mod tests {
     use super::*;
 
+    // Every constant has its name, and a value without a constant has none.
     #[test]
     fn test_name() {
-        assert_eq!(Type::A.name(), "A");
-        assert_eq!(Type::NS.name(), "NS");
-        assert_eq!(Type::MD.name(), "MD");
-        assert_eq!(Type::MF.name(), "MF");
-        assert_eq!(Type::CNAME.name(), "CNAME");
-        assert_eq!(Type::SOA.name(), "SOA");
-        assert_eq!(Type::MB.name(), "MB");
-        assert_eq!(Type::MG.name(), "MG");
-        assert_eq!(Type::MR.name(), "MR");
-        assert_eq!(Type::NULL.name(), "NULL");
-        assert_eq!(Type::WKS.name(), "WKS");
-        assert_eq!(Type::PTR.name(), "PTR");
-        assert_eq!(Type::HINFO.name(), "HINFO");
-        assert_eq!(Type::MINFO.name(), "MINFO");
-        assert_eq!(Type::MX.name(), "MX");
-        assert_eq!(Type::TXT.name(), "TXT");
-        assert_eq!(Type::AAAA.name(), "AAAA");
-        assert_eq!(Type::SRV.name(), "SRV");
-        assert_eq!(Type::OPT.name(), "OPT");
-        assert_eq!(Type::AXFR.name(), "AXFR");
-        assert_eq!(Type::MAILB.name(), "MAILB");
-        assert_eq!(Type::MAILA.name(), "MAILA");
-        assert_eq!(Type::ANY.name(), "ANY");
-        assert_eq!(Type::CAA.name(), "CAA");
-        assert_eq!(Type::SPF.name(), "SPF");
-        assert_eq!(Type::DS.name(), "DS");
-        assert_eq!(Type::SSHFP.name(), "SSHFP");
-        assert_eq!(Type::TLSA.name(), "TLSA");
-        assert_eq!(Type::NAPTR.name(), "NAPTR");
-        assert_eq!(Type::SVCB.name(), "SVCB");
-        assert_eq!(Type::HTTPS.name(), "HTTPS");
+        // the name of every constant
+        assert_eq!(Type::A.name(), Some("A"));
+        assert_eq!(Type::NS.name(), Some("NS"));
+        assert_eq!(Type::MD.name(), Some("MD"));
+        assert_eq!(Type::MF.name(), Some("MF"));
+        assert_eq!(Type::CNAME.name(), Some("CNAME"));
+        assert_eq!(Type::SOA.name(), Some("SOA"));
+        assert_eq!(Type::MB.name(), Some("MB"));
+        assert_eq!(Type::MG.name(), Some("MG"));
+        assert_eq!(Type::MR.name(), Some("MR"));
+        assert_eq!(Type::NULL.name(), Some("NULL"));
+        assert_eq!(Type::WKS.name(), Some("WKS"));
+        assert_eq!(Type::PTR.name(), Some("PTR"));
+        assert_eq!(Type::HINFO.name(), Some("HINFO"));
+        assert_eq!(Type::MINFO.name(), Some("MINFO"));
+        assert_eq!(Type::MX.name(), Some("MX"));
+        assert_eq!(Type::TXT.name(), Some("TXT"));
+        assert_eq!(Type::AAAA.name(), Some("AAAA"));
+        assert_eq!(Type::SRV.name(), Some("SRV"));
+        assert_eq!(Type::OPT.name(), Some("OPT"));
+        assert_eq!(Type::AXFR.name(), Some("AXFR"));
+        assert_eq!(Type::MAILB.name(), Some("MAILB"));
+        assert_eq!(Type::MAILA.name(), Some("MAILA"));
+        assert_eq!(Type::ANY.name(), Some("ANY"));
+        assert_eq!(Type::CAA.name(), Some("CAA"));
+        assert_eq!(Type::SPF.name(), Some("SPF"));
+        assert_eq!(Type::DS.name(), Some("DS"));
+        assert_eq!(Type::SSHFP.name(), Some("SSHFP"));
+        assert_eq!(Type::TLSA.name(), Some("TLSA"));
+        assert_eq!(Type::NAPTR.name(), Some("NAPTR"));
+        assert_eq!(Type::SVCB.name(), Some("SVCB"));
+        assert_eq!(Type::HTTPS.name(), Some("HTTPS"));
 
+        // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
             let type_ = Type::from(i as u16);
             match type_ {
-                Type::A => assert_eq!(Type::A.name(), *name),
-                Type::NS => assert_eq!(Type::NS.name(), *name),
-                Type::MD => assert_eq!(Type::MD.name(), *name),
-                Type::MF => assert_eq!(Type::MF.name(), *name),
-                Type::CNAME => assert_eq!(Type::CNAME.name(), *name),
-                Type::SOA => assert_eq!(Type::SOA.name(), *name),
-                Type::MB => assert_eq!(Type::MB.name(), *name),
-                Type::MG => assert_eq!(Type::MG.name(), *name),
-                Type::MR => assert_eq!(Type::MR.name(), *name),
-                Type::NULL => assert_eq!(Type::NULL.name(), *name),
-                Type::WKS => assert_eq!(Type::WKS.name(), *name),
-                Type::PTR => assert_eq!(Type::PTR.name(), *name),
-                Type::HINFO => assert_eq!(Type::HINFO.name(), *name),
-                Type::MINFO => assert_eq!(Type::MINFO.name(), *name),
-                Type::MX => assert_eq!(Type::MX.name(), *name),
-                Type::TXT => assert_eq!(Type::TXT.name(), *name),
-                Type::AAAA => assert_eq!(Type::AAAA.name(), *name),
-                Type::SRV => assert_eq!(Type::SRV.name(), *name),
-                Type::OPT => assert_eq!(Type::OPT.name(), *name),
-                Type::AXFR => assert_eq!(Type::AXFR.name(), *name),
-                Type::MAILB => assert_eq!(Type::MAILB.name(), *name),
-                Type::MAILA => assert_eq!(Type::MAILA.name(), *name),
-                Type::ANY => assert_eq!(Type::ANY.name(), *name),
-                Type::CAA => assert_eq!(Type::CAA.name(), *name),
-                Type::SPF => assert_eq!(Type::SPF.name(), *name),
-                Type::DS => assert_eq!(Type::DS.name(), *name),
-                Type::SSHFP => assert_eq!(Type::SSHFP.name(), *name),
-                Type::TLSA => assert_eq!(Type::TLSA.name(), *name),
-                Type::NAPTR => assert_eq!(Type::NAPTR.name(), *name),
-                Type::SVCB => assert_eq!(Type::SVCB.name(), *name),
-                Type::HTTPS => assert_eq!(Type::HTTPS.name(), *name),
-                _ => assert_eq!("", *name),
+                Type::A => assert_eq!(Type::A.name(), Some(*name)),
+                Type::NS => assert_eq!(Type::NS.name(), Some(*name)),
+                Type::MD => assert_eq!(Type::MD.name(), Some(*name)),
+                Type::MF => assert_eq!(Type::MF.name(), Some(*name)),
+                Type::CNAME => assert_eq!(Type::CNAME.name(), Some(*name)),
+                Type::SOA => assert_eq!(Type::SOA.name(), Some(*name)),
+                Type::MB => assert_eq!(Type::MB.name(), Some(*name)),
+                Type::MG => assert_eq!(Type::MG.name(), Some(*name)),
+                Type::MR => assert_eq!(Type::MR.name(), Some(*name)),
+                Type::NULL => assert_eq!(Type::NULL.name(), Some(*name)),
+                Type::WKS => assert_eq!(Type::WKS.name(), Some(*name)),
+                Type::PTR => assert_eq!(Type::PTR.name(), Some(*name)),
+                Type::HINFO => assert_eq!(Type::HINFO.name(), Some(*name)),
+                Type::MINFO => assert_eq!(Type::MINFO.name(), Some(*name)),
+                Type::MX => assert_eq!(Type::MX.name(), Some(*name)),
+                Type::TXT => assert_eq!(Type::TXT.name(), Some(*name)),
+                Type::AAAA => assert_eq!(Type::AAAA.name(), Some(*name)),
+                Type::SRV => assert_eq!(Type::SRV.name(), Some(*name)),
+                Type::OPT => assert_eq!(Type::OPT.name(), Some(*name)),
+                Type::AXFR => assert_eq!(Type::AXFR.name(), Some(*name)),
+                Type::MAILB => assert_eq!(Type::MAILB.name(), Some(*name)),
+                Type::MAILA => assert_eq!(Type::MAILA.name(), Some(*name)),
+                Type::ANY => assert_eq!(Type::ANY.name(), Some(*name)),
+                Type::CAA => assert_eq!(Type::CAA.name(), Some(*name)),
+                Type::SPF => assert_eq!(Type::SPF.name(), Some(*name)),
+                Type::DS => assert_eq!(Type::DS.name(), Some(*name)),
+                Type::SSHFP => assert_eq!(Type::SSHFP.name(), Some(*name)),
+                Type::TLSA => assert_eq!(Type::TLSA.name(), Some(*name)),
+                Type::NAPTR => assert_eq!(Type::NAPTR.name(), Some(*name)),
+                Type::SVCB => assert_eq!(Type::SVCB.name(), Some(*name)),
+                Type::HTTPS => assert_eq!(Type::HTTPS.name(), Some(*name)),
+                _ => {
+                    assert_eq!("", *name);
+                    assert_eq!(type_.name(), None);
+                }
             }
         }
+
+        // values past the table
+        assert_eq!(Type::from(NAMES.len() as u16).name(), None);
+        assert_eq!(Type::from(u16::MAX).name(), None);
     }
 
     #[test]

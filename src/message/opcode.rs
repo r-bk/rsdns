@@ -5,7 +5,6 @@ use core::{
     str::FromStr,
 };
 
-const UNKNOWN_OPCODE: &str = "__UNKNOWN_OPCODE__";
 const RFC3597_PFX: &str = "OPCODE";
 
 static NAMES: [&str; 7] = ["QUERY", "IQUERY", "STATUS", "", "", "", ""];
@@ -45,8 +44,8 @@ static KNOWN: [u8; 7] = [1, 1, 1, 0, 0, 0, 0];
 /// assert!(OpCode::QUERY < 1);
 ///
 /// // OpCode name is accessed in constant time
-/// assert_eq!(OpCode::QUERY.name(), "QUERY");
-/// assert_eq!(OpCode::from(20).name(), "__UNKNOWN_OPCODE__");
+/// assert_eq!(OpCode::QUERY.name(), Some("QUERY"));
+/// assert_eq!(OpCode::from(20).name(), None);
 ///
 /// // OpCode numerical value can be obtained as u8
 /// assert_eq!(OpCode::QUERY.value(), 0);
@@ -90,8 +89,7 @@ impl OpCode {
 
     /// Returns the OpCode name in constant time.
     ///
-    /// If the OpCode value doesn't have a defined named constant
-    /// the string `"__UNKNOWN_OPCODE__"` is returned.
+    /// Returns `None` if the OpCode value doesn't have a defined named constant.
     ///
     /// To convert an RCode to string following rules defined for CLASS and
     /// TYPE in [RFC3597 (section 5)] see [`OpCode::fmt`].
@@ -100,19 +98,17 @@ impl OpCode {
     ///
     /// ```rust
     /// # use rsdns::message::OpCode;
-    /// assert_eq!(OpCode::IQUERY.name(), "IQUERY");
-    /// assert_eq!(OpCode::from(15).name(), "__UNKNOWN_OPCODE__");
+    /// assert_eq!(OpCode::IQUERY.name(), Some("IQUERY"));
+    /// assert_eq!(OpCode::from(15).name(), None);
     /// ```
     ///
     /// [RFC3597 (section 5)]: https://www.rfc-editor.org/rfc/rfc3597.html#section-5
     #[inline]
-    pub fn name(self) -> &'static str {
-        let val = self.value() as usize;
-        let name_ = if val < NAMES.len() { NAMES[val] } else { "" };
-        match name_ {
-            "" => UNKNOWN_OPCODE,
-            _ => name_,
-        }
+    pub fn name(self) -> Option<&'static str> {
+        NAMES
+            .get(self.value() as usize)
+            .copied()
+            .filter(|name| !name.is_empty())
     }
 
     /// Returns the OpCode numerical value as `u8`.
@@ -197,14 +193,13 @@ impl From<u8> for OpCode {
 
 impl Display for OpCode {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let name = self.name();
-        match name {
-            UNKNOWN_OPCODE => {
+        match self.name() {
+            Some(name) => f.pad(name),
+            None => {
                 let mut buf = arrayvec::ArrayString::<32>::new();
                 write!(&mut buf, "{}{}", RFC3597_PFX, self.0)?;
                 f.pad(buf.as_str())
             }
-            _ => f.pad(name),
         }
     }
 }
@@ -269,19 +264,25 @@ impl FromStr for OpCode {
 mod tests {
     use super::*;
 
+    // Every constant has its name, and a value without a constant has none.
     #[test]
     fn test_name() {
-        assert_eq!(OpCode::QUERY.name(), "QUERY");
-        assert_eq!(OpCode::IQUERY.name(), "IQUERY");
-        assert_eq!(OpCode::STATUS.name(), "STATUS");
+        // the name of every constant
+        assert_eq!(OpCode::QUERY.name(), Some("QUERY"));
+        assert_eq!(OpCode::IQUERY.name(), Some("IQUERY"));
+        assert_eq!(OpCode::STATUS.name(), Some("STATUS"));
 
+        // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
-                assert_eq!(OpCode::from(i as u8).name(), *name);
+                assert_eq!(OpCode::from(i as u8).name(), Some(*name));
             } else {
-                assert_eq!(OpCode::from(i as u8).name(), "__UNKNOWN_OPCODE__");
+                assert_eq!(OpCode::from(i as u8).name(), None);
             }
         }
+
+        // a value past the table
+        assert_eq!(OpCode::from(u8::MAX).name(), None);
     }
 
     #[test]

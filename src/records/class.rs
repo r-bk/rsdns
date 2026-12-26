@@ -9,7 +9,6 @@ use core::{
     str::FromStr,
 };
 
-const UNKNOWN_CLASS: &str = "__UNKNOWN_CLASS__";
 const RFC3597_PFX: &str = "CLASS";
 
 #[rustfmt::skip]
@@ -84,9 +83,9 @@ static KNOWN: [u8; 256] = [
 /// assert!(Class::from(255) > 1);
 ///
 /// // Class name is queried in constant time
-/// assert_eq!(Class::IN.name(), "IN");
-/// assert_eq!(Class::ANY.name(), "ANY");
-/// assert_eq!(Class::from(0).name(), "__UNKNOWN_CLASS__");
+/// assert_eq!(Class::IN.name(), Some("IN"));
+/// assert_eq!(Class::ANY.name(), Some("ANY"));
+/// assert_eq!(Class::from(0).name(), None);
 ///
 /// // Class numerical value can be obtained as u16
 /// assert_eq!(Class::IN.value(), 1);
@@ -132,8 +131,7 @@ impl Class {
 
     /// Returns the name of the record class in constant time.
     ///
-    /// If the value doesn't have a defined named constant the string
-    /// `"__UNKNOWN_CLASS__"` is returned.
+    /// Returns `None` if the value doesn't have a defined named constant.
     ///
     /// To convert a Class to string following [RFC3597 section 5] see
     /// [`Class::fmt`].
@@ -141,16 +139,17 @@ impl Class {
     /// # Examples
     /// ```rust
     /// # use rsdns::records::Class;
-    /// assert_eq!(Class::IN.name(), "IN");
-    /// assert_eq!(Class::from(0).name(), "__UNKNOWN_CLASS__");
+    /// assert_eq!(Class::IN.name(), Some("IN"));
+    /// assert_eq!(Class::from(0).name(), None);
     /// ```
     ///
     /// [RFC3597 section 5]: https://www.rfc-editor.org/rfc/rfc3597.html#section-5
     #[inline]
-    pub fn name(self) -> &'static str {
-        let val = self.value() as usize;
-        let name = if val < NAMES.len() { NAMES[val] } else { "" };
-        if name.is_empty() { UNKNOWN_CLASS } else { name }
+    pub fn name(self) -> Option<&'static str> {
+        NAMES
+            .get(self.value() as usize)
+            .copied()
+            .filter(|name| !name.is_empty())
     }
 
     /// Returns the Class numerical value as `u16`.
@@ -279,15 +278,13 @@ impl Display for Class {
     ///
     /// [RFC3597 (section 5)]: https://www.rfc-editor.org/rfc/rfc3597.html#section-5
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let val = self.value() as usize;
-        let name = if val < NAMES.len() { NAMES[val] } else { "" };
-        match name {
-            "" => {
+        match self.name() {
+            Some(name) => f.pad(name),
+            None => {
                 let mut buf = arrayvec::ArrayString::<32>::new();
                 write!(&mut buf, "{}{}", RFC3597_PFX, self.0)?;
                 f.pad(buf.as_str())
             }
-            _ => f.pad(name),
         }
     }
 }
@@ -370,21 +367,24 @@ mod test {
         assert_eq!(Class::default(), Class::IN);
     }
 
+    // Every constant has its name, and a value without a constant has none.
     #[test]
     fn test_name() {
+        // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
             let class = Class::from(i as u16);
             match class {
-                Class::IN => assert_eq!(Class::IN.name(), *name),
-                Class::CH => assert_eq!(Class::CH.name(), *name),
-                Class::CS => assert_eq!(Class::CS.name(), *name),
-                Class::HS => assert_eq!(Class::HS.name(), *name),
-                Class::ANY => assert_eq!(Class::ANY.name(), *name),
-                _ => assert_eq!(class.name(), UNKNOWN_CLASS),
+                Class::IN => assert_eq!(Class::IN.name(), Some(*name)),
+                Class::CH => assert_eq!(Class::CH.name(), Some(*name)),
+                Class::CS => assert_eq!(Class::CS.name(), Some(*name)),
+                Class::HS => assert_eq!(Class::HS.name(), Some(*name)),
+                Class::ANY => assert_eq!(Class::ANY.name(), Some(*name)),
+                _ => assert_eq!(class.name(), None),
             }
         }
 
-        assert_eq!(Class::from(u16::MAX).name(), UNKNOWN_CLASS);
+        // a value past the table
+        assert_eq!(Class::from(u16::MAX).name(), None);
     }
 
     #[test]

@@ -5,7 +5,6 @@ use core::{
     str::FromStr,
 };
 
-const UNKNOWN_RCODE: &str = "__UNKNOWN_RCODE__";
 const RFC3597_PFX: &str = "RCODE";
 
 #[rustfmt::skip]
@@ -16,16 +15,16 @@ static NAMES: [&str; 17] = [
     "NXDOMAIN",         // 3
     "NOTIMP",           // 4
     "REFUSED",          // 5
-    UNKNOWN_RCODE,      // 6
-    UNKNOWN_RCODE,      // 7
-    UNKNOWN_RCODE,      // 8
-    UNKNOWN_RCODE,      // 9
-    UNKNOWN_RCODE,      // 10
-    UNKNOWN_RCODE,      // 11
-    UNKNOWN_RCODE,      // 12
-    UNKNOWN_RCODE,      // 13
-    UNKNOWN_RCODE,      // 14
-    UNKNOWN_RCODE,      // 15
+    "",                 // 6
+    "",                 // 7
+    "",                 // 8
+    "",                 // 9
+    "",                 // 10
+    "",                 // 11
+    "",                 // 12
+    "",                 // 13
+    "",                 // 14
+    "",                 // 15
     "BADVERS",          // 16
 ];
 
@@ -64,8 +63,8 @@ static KNOWN: [u8; 17] = [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
 /// assert_eq!(RCode::from(777).value(), 777);
 ///
 /// // RCode name is queried in constant time
-/// assert_eq!(RCode::NOTIMP.name(), "NOTIMP");
-/// assert_eq!(RCode::from(777).name(), "__UNKNOWN_RCODE__");
+/// assert_eq!(RCode::NOTIMP.name(), Some("NOTIMP"));
+/// assert_eq!(RCode::from(777).name(), None);
 ///
 /// // Display implementation follows RFC3597
 /// assert_eq!(format!("{}", RCode::SERVFAIL), "SERVFAIL");
@@ -124,8 +123,7 @@ impl RCode {
 
     /// Returns the name of an RCode in constant time.
     ///
-    /// If the RCode doesn't have a defined named constant the string
-    /// `"__UNKNOWN_RCODE__"` is returned.
+    /// Returns `None` if the RCode doesn't have a defined named constant.
     ///
     /// To convert an RCode to string following rules defined for CLASS and
     /// TYPE in [RFC3597 section 5] see [`RCode::fmt`].
@@ -134,20 +132,18 @@ impl RCode {
     ///
     /// ```rust
     /// # use rsdns::message::RCode;
-    /// assert_eq!(RCode::from(3).name(), "NXDOMAIN");
-    /// assert_eq!(RCode::REFUSED.name(), "REFUSED");
-    /// assert_eq!(RCode::from(u16::MAX).name(), "__UNKNOWN_RCODE__");
+    /// assert_eq!(RCode::from(3).name(), Some("NXDOMAIN"));
+    /// assert_eq!(RCode::REFUSED.name(), Some("REFUSED"));
+    /// assert_eq!(RCode::from(u16::MAX).name(), None);
     /// ```
     ///
     /// [RFC3597 section 5]: https://www.rfc-editor.org/rfc/rfc3597.html#section-5
     #[inline]
-    pub fn name(self) -> &'static str {
-        let val = self.0 as usize;
-        if val < NAMES.len() {
-            NAMES[val]
-        } else {
-            UNKNOWN_RCODE
-        }
+    pub fn name(self) -> Option<&'static str> {
+        NAMES
+            .get(self.0 as usize)
+            .copied()
+            .filter(|name| !name.is_empty())
     }
 
     /// Returns the RCode numerical value as `u16`.
@@ -268,14 +264,13 @@ impl Display for RCode {
     ///
     /// [RFC3597 section 5]: https://www.rfc-editor.org/rfc/rfc3597.html#section-5
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let name = self.name();
-        match name {
-            UNKNOWN_RCODE => {
+        match self.name() {
+            Some(name) => f.pad(name),
+            None => {
                 let mut buf = arrayvec::ArrayString::<32>::new();
                 write!(&mut buf, "{}{}", RFC3597_PFX, self.0)?;
                 f.pad(buf.as_str())
             }
-            _ => f.pad(name),
         }
     }
 }
@@ -338,19 +333,30 @@ impl FromStr for RCode {
 mod test {
     pub use super::*;
 
+    // Every constant has its name, and a value without a constant has none.
     #[test]
     fn test_name() {
-        assert_eq!(RCode::NOERROR.name(), "NOERROR");
-        assert_eq!(RCode::FORMERR.name(), "FORMERR");
-        assert_eq!(RCode::SERVFAIL.name(), "SERVFAIL");
-        assert_eq!(RCode::NXDOMAIN.name(), "NXDOMAIN");
-        assert_eq!(RCode::NOTIMP.name(), "NOTIMP");
-        assert_eq!(RCode::REFUSED.name(), "REFUSED");
-        assert_eq!(RCode::BADVERS.name(), "BADVERS");
+        // the name of every constant
+        assert_eq!(RCode::NOERROR.name(), Some("NOERROR"));
+        assert_eq!(RCode::FORMERR.name(), Some("FORMERR"));
+        assert_eq!(RCode::SERVFAIL.name(), Some("SERVFAIL"));
+        assert_eq!(RCode::NXDOMAIN.name(), Some("NXDOMAIN"));
+        assert_eq!(RCode::NOTIMP.name(), Some("NOTIMP"));
+        assert_eq!(RCode::REFUSED.name(), Some("REFUSED"));
+        assert_eq!(RCode::BADVERS.name(), Some("BADVERS"));
 
-        for (i, v) in NAMES.iter().enumerate() {
-            assert_eq!(RCode::from(i as u16).name(), *v);
+        // every value of the table: the name of its constant, or none
+        for (i, name) in NAMES.iter().enumerate() {
+            if !name.is_empty() {
+                assert_eq!(RCode::from(i as u16).name(), Some(*name));
+            } else {
+                assert_eq!(RCode::from(i as u16).name(), None);
+            }
         }
+
+        // values past the table
+        assert_eq!(RCode::from(NAMES.len() as u16).name(), None);
+        assert_eq!(RCode::from(u16::MAX).name(), None);
     }
 
     #[test]
@@ -364,7 +370,7 @@ mod test {
         assert_eq!(RCode::from_name("BADVERS").unwrap(), RCode::BADVERS);
 
         for (i, name) in NAMES.iter().enumerate() {
-            if *name != UNKNOWN_RCODE {
+            if !name.is_empty() {
                 assert_eq!(RCode::from(i as u16), RCode::from_name(name).unwrap());
                 assert!(RCode::from_name(&name.to_lowercase()).is_err());
             } else {
@@ -385,7 +391,7 @@ mod test {
         assert_eq!(RCode::from_str("BADVERS").unwrap(), RCode::BADVERS);
 
         for (i, name) in NAMES.iter().enumerate() {
-            if *name != UNKNOWN_RCODE {
+            if !name.is_empty() {
                 assert_eq!(RCode::from(i as u16), RCode::from_str(name).unwrap());
                 assert!(RCode::from_str(&name.to_lowercase()).is_err());
             }
@@ -415,7 +421,7 @@ mod test {
         }
 
         for (i, name) in NAMES.iter().enumerate() {
-            assert_eq!(RCode::from(i as u16).is_defined(), *name != UNKNOWN_RCODE);
+            assert_eq!(RCode::from(i as u16).is_defined(), !name.is_empty());
         }
 
         for i in 0..=u8::MAX {
