@@ -36,6 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as a `TLSA` record without certificate association data.
 - implement `NAPTR` record support [RFC 3403]. The records iterator returns
   `NAPTR` records, which it skipped until now, and fails on a malformed one.
+- implement `SVCB` and `HTTPS` record support [RFC 9460]. The records iterator
+  returns `SVCB` and `HTTPS` records, which it skipped until now, and fails on a
+  malformed one. A record whose parameters are out of order, contradict each
+  other, or hold a value that does not have the format of its key, fails with
+  the new `BAD_RECORD_DATA` error kind. The URI Template of `dohpath` is not
+  checked.
 
 [RFC 3403]: https://www.rfc-editor.org/rfc/rfc3403.html
 [RFC 4034 section 5]: https://www.rfc-editor.org/rfc/rfc4034.html#section-5
@@ -45,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [RFC 6840]: https://www.rfc-editor.org/rfc/rfc6840.html#section-5.8
 [RFC 6891 section 6.1.2]: https://www.rfc-editor.org/rfc/rfc6891.html#section-6.1.2
 [RFC 8659]: https://www.rfc-editor.org/rfc/rfc8659.html#section-4.1
+[RFC 9460]: https://www.rfc-editor.org/rfc/rfc9460.html
 
 ## [0.28.0] - 2026-12-26
 
