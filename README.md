@@ -46,6 +46,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 2782] - `SRV`
 * [RFC 3596] - `AAAA`
 * [RFC 3597] - unknown types and classes: `TYPEnnn`, `CLASSnnn` and raw record data
+* [RFC 4034] - `DS`
 * [RFC 4035] - the AD and CD header flags
 * [RFC 4343] - case-insensitive domain names
 * [RFC 6891] - EDNS0: the OPT record and its options
@@ -60,6 +61,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 2782]: https://www.rfc-editor.org/rfc/rfc2782.html
 [RFC 3596]: https://www.rfc-editor.org/rfc/rfc3596.html
 [RFC 3597]: https://www.rfc-editor.org/rfc/rfc3597.html
+[RFC 4034]: https://www.rfc-editor.org/rfc/rfc4034.html
 [RFC 4035]: https://www.rfc-editor.org/rfc/rfc4035.html
 [RFC 4343]: https://www.rfc-editor.org/rfc/rfc4343.html
 [RFC 6891]: https://www.rfc-editor.org/rfc/rfc6891.html
