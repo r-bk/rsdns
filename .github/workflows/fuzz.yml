@@ -6,6 +6,10 @@ on:
       - '**-fuzz'
   schedule:
     - cron: '0 1,18 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: fuzz-${{ github.ref }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -23,5 +27,30 @@ jobs:
       - name: install cargo-fuzz
         run: cargo install cargo-fuzz
 
+      - name: restore the corpus
+        id: restore
+        uses: actions/cache/restore@v6
+        with:
+          path: fuzz/corpus/rrset_from_msg
+          key: fuzz-corpus-rrset_from_msg-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-rrset_from_msg-
+
       - name: fuzz rrset_from_msg
         run: cargo fuzz run rrset_from_msg -- -max_total_time=7200 -jobs=2 -workers=2 -verbosity=0
+
+      - name: minimize the corpus
+        run: cargo fuzz cmin rrset_from_msg
+
+      - name: save the corpus
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6
+        with:
+          path: fuzz/corpus/rrset_from_msg
+          key: ${{ steps.restore.outputs.cache-primary-key }}
+
+      - name: upload the crash
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-crash
+          path: fuzz/artifacts
