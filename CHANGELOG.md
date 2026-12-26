@@ -25,18 +25,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `RecordSet::from_msg`, and so `query_rrset` of the clients, fails on a
-  CNAME record whose data is shorter or longer than its name. Until now short
-  data had the name read from the bytes after it, e.g. from the next record,
-  and the extra bytes of long data were ignored.
+  CNAME record of the chain it follows whose data is shorter or longer than
+  its name. Until now short data had the name read from the bytes after it,
+  e.g. from the next record, and the extra bytes of long data were ignored.
 - the std client resends a UDP query whose timeout ends while a datagram for
   another query arrives, e.g. a late answer to an earlier query, rather than
   failing it with an I/O error.
 - a client fails with `kind::UNEXPECTED_RESPONSE` when a TCP response does
   not answer the query: its ID or its question differs, it is a query, it
-  has more than one question, or it cannot be read that far. A response
-  without a question is still returned. Until now `query_raw` returned such
-  a response, and `query_rrset` failed with another kind or returned the
-  records of the name in its question.
+  has more than one question, or it cannot be read that far. `query_raw`
+  still returns a response without a question. Until now `query_raw`
+  returned such a response, and `query_rrset` failed with another kind or
+  returned the records of the name in its question.
 - a client skips a UDP datagram that has the ID and the question of its
   query but is a query itself, e.g. the query sent back, and waits for the
   answer.
