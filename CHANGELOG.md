@@ -7,6 +7,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `Flags::authentic_data()` and `Flags::checking_disabled()` return the AD and
+  CD flags of the message header [RFC 4035]. The queries that rsdns writes set
+  neither the DO nor the AD flag, so a resolver leaves the AD flag clear in its
+  reply.
+
+[RFC 4035]: https://www.rfc-editor.org/rfc/rfc4035.html#section-3.2
+
 ## [0.28.0] - 2026-12-26
 
 ### Changed
