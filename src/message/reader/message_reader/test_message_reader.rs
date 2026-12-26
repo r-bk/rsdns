@@ -1871,6 +1871,43 @@ const M_OPT: [u8; 60] = [
     0x00, 0x03, 0x00, 0x04, 0x6e, 0x73, 0x2d, 0x31,                         // |....ns-1|     52
 ];
 
+// Walks the records of M_OPT, followed by an A record, with the UDP payload
+// size of the OPT record set to each value that is also a defined class, and
+// to 1232, which is not. The records iterator skips the OPT record in every
+// case, rather than fail on the class, and reads the A record after it.
+#[test]
+fn test_records_iterator_skips_opt() {
+    let sizes = Class::VALUES.iter().map(|c| c.value()).chain([1232]);
+    for size in sizes {
+        // set the UDP payload size, which takes the place of the class
+        let mut msg = M_OPT.to_vec();
+        msg[32..34].copy_from_slice(&size.to_be_bytes());
+
+        // append example.com. 60 IN A 192.0.2.1 and count it in ARCOUNT
+        msg[11] = 2;
+        msg.extend_from_slice(&[
+            0xc0, 0x0c, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3c, 0x00, 0x04, 192, 0, 2, 1,
+        ]);
+
+        // the iterator yields the A record alone
+        let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+        let records: Vec<_> = mi.records().collect();
+        assert_eq!(records.len(), 1, "size {size}: {records:?}");
+        let (section, rr) = records[0].as_ref().expect("failed to read the A record");
+        assert_eq!(*section, RecordsSection::Additional);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::A);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 60);
+        assert_eq!(
+            rr.rdata,
+            RecordData::A(A {
+                address: Ipv4Addr::new(192, 0, 2, 1)
+            })
+        );
+    }
+}
+
 // Reads the EDNS options of the OPT record of M_OPT by its marker, then the
 // OPT record itself, which the options leave in place.
 #[test]
