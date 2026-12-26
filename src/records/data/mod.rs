@@ -90,4 +90,6 @@ pub enum RecordData {
     Naptr(Box<rfc3403::Naptr>),
     /// Service binding.
     Svcb(rfc9460::Svcb),
+    /// HTTPS service binding.
+    Https(rfc9460::Https),
 }

@@ -167,6 +167,15 @@ impl<'a> Records<'a> {
                     ),
                     Type::TLSA => rrr!(self, Type::TLSA, Tlsa, domain_name_pos, rclass, ttl, rdlen),
                     Type::SVCB => rrr!(self, Type::SVCB, Svcb, domain_name_pos, rclass, ttl, rdlen),
+                    Type::HTTPS => rrr!(
+                        self,
+                        Type::HTTPS,
+                        Https,
+                        domain_name_pos,
+                        rclass,
+                        ttl,
+                        rdlen
+                    ),
                     Type::NAPTR => rrr!(
                         self,
                         Type::NAPTR,
