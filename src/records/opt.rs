@@ -1,5 +1,7 @@
 #[cfg(any(client, test))]
-use crate::{Result, records::Type};
+use crate::records::Type;
+use crate::{Result, bytes::Cursor, errors::kind};
+use core::fmt::{self, Display, Formatter};
 
 /// OPT pseudo-record.
 ///
@@ -82,5 +84,220 @@ impl crate::bytes::WCursor<'_> {
         self.u32_be(opt.ttl())?; // TTL
         self.u16_be(0)?; // RDLEN
         Ok(())
+    }
+}
+
+/// An EDNS option code.
+///
+/// It holds any value. The constants name the values that a published RFC assigns in the IANA
+/// [DNS EDNS0 Option Codes (OPT)](https://www.iana.org/assignments/dns-parameters/dns-parameters.xhtml#dns-parameters-11)
+/// registry. It displays as a number.
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
+pub struct EdnsOptionCode(u16);
+
+impl EdnsOptionCode {
+    /// LLQ, long-lived queries
+    pub const LLQ: Self = Self(1);
+    /// Update Lease
+    pub const UPDATE_LEASE: Self = Self(2);
+    /// NSID, name server identifier
+    pub const NSID: Self = Self(3);
+    /// DAU, DNSSEC algorithm understood
+    pub const DAU: Self = Self(5);
+    /// DHU, DS hash understood
+    pub const DHU: Self = Self(6);
+    /// N3U, NSEC3 hash understood
+    pub const N3U: Self = Self(7);
+    /// edns-client-subnet
+    pub const EDNS_CLIENT_SUBNET: Self = Self(8);
+    /// EDNS EXPIRE
+    pub const EDNS_EXPIRE: Self = Self(9);
+    /// COOKIE
+    pub const COOKIE: Self = Self(10);
+    /// edns-tcp-keepalive
+    pub const EDNS_TCP_KEEPALIVE: Self = Self(11);
+    /// Padding
+    pub const PADDING: Self = Self(12);
+    /// CHAIN
+    pub const CHAIN: Self = Self(13);
+    /// edns-key-tag
+    pub const EDNS_KEY_TAG: Self = Self(14);
+    /// Extended DNS Error
+    pub const EXTENDED_DNS_ERROR: Self = Self(15);
+    /// Report-Channel
+    pub const REPORT_CHANNEL: Self = Self(18);
+    /// ZONEVERSION
+    pub const ZONEVERSION: Self = Self(19);
+    /// MQTYPE-Query
+    pub const MQTYPE_QUERY: Self = Self(20);
+    /// MQTYPE-Response
+    pub const MQTYPE_RESPONSE: Self = Self(21);
+
+    /// Returns the numerical value.
+    #[inline]
+    pub const fn value(self) -> u16 {
+        self.0
+    }
+}
+
+impl From<u16> for EdnsOptionCode {
+    #[inline]
+    fn from(v: u16) -> Self {
+        Self(v)
+    }
+}
+
+impl From<EdnsOptionCode> for u16 {
+    #[inline]
+    fn from(v: EdnsOptionCode) -> Self {
+        v.0
+    }
+}
+
+impl Display for EdnsOptionCode {
+    #[inline]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        Display::fmt(&self.0, f)
+    }
+}
+
+/// An EDNS option of an `OPT` record, borrowed from the message.
+///
+/// [RFC 6891 section 6.1.2](https://www.rfc-editor.org/rfc/rfc6891.html#section-6.1.2)
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+pub struct EdnsOption<'a> {
+    /// The option code.
+    pub code: EdnsOptionCode,
+
+    /// The option data. Its format depends on `code`.
+    pub data: &'a [u8],
+}
+
+/// An iterator over the EDNS options of an `OPT` record.
+///
+/// [`MessageReader::edns_options_at`] returns it. An option that ends past the record data is an
+/// error, after which the iterator returns nothing.
+///
+/// [`MessageReader::edns_options_at`]: crate::message::reader::MessageReader::edns_options_at
+#[derive(Clone, Debug)]
+pub struct EdnsOptions<'a> {
+    cursor: Cursor<'a>,
+    done: bool,
+}
+
+impl<'a> EdnsOptions<'a> {
+    #[inline]
+    pub(crate) fn new(data: &'a [u8]) -> Self {
+        Self {
+            cursor: Cursor::new(data),
+            done: false,
+        }
+    }
+
+    #[inline]
+    fn read(&mut self) -> Result<EdnsOption<'a>> {
+        let code = self.cursor.u16_be()?.into();
+        let len = self.cursor.u16_be()? as usize;
+        let data = self.cursor.slice(len)?;
+        Ok(EdnsOption { code, data })
+    }
+}
+
+impl<'a> Iterator for EdnsOptions<'a> {
+    type Item = Result<EdnsOption<'a>>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.done || self.cursor.is_empty() {
+            return None;
+        }
+        let res = self.read().or_else(|_| kind::END_OF_WINDOW.into());
+        if res.is_err() {
+            self.done = true;
+        }
+        Some(res)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The data of an OPT record without options holds no option.
+    #[test]
+    fn test_no_options() {
+        assert!(EdnsOptions::new(&[]).next().is_none());
+    }
+
+    // Options are returned in record order with their codes and data, an
+    // option without data included.
+    #[test]
+    fn test_options() {
+        // a COOKIE option with an 8-octet client cookie, then a Padding option
+        // without data
+        let data = b"\x00\x0a\x00\x08\x01\x02\x03\x04\x05\x06\x07\x08\x00\x0c\x00\x00";
+        let options: Vec<_> = EdnsOptions::new(data)
+            .map(|o| o.expect("failed to read EDNS option"))
+            .collect();
+
+        // both options, in order
+        assert_eq!(
+            options,
+            vec![
+                EdnsOption {
+                    code: EdnsOptionCode::COOKIE,
+                    data: b"\x01\x02\x03\x04\x05\x06\x07\x08",
+                },
+                EdnsOption {
+                    code: EdnsOptionCode::PADDING,
+                    data: b"",
+                },
+            ]
+        );
+    }
+
+    // Simulates record data that ends inside the code and length of an option,
+    // after a valid one: the iterator returns the valid option, then the error
+    // once, then nothing.
+    #[test]
+    fn test_option_header_past_data() {
+        // an NSID option without data, then 3 octets of the next option
+        let mut options = EdnsOptions::new(b"\x00\x03\x00\x00\x00\x0a\x00");
+
+        // the valid option comes first
+        let nsid = options
+            .next()
+            .expect("no option")
+            .expect("failed to read NSID");
+        assert_eq!(nsid.code, EdnsOptionCode::NSID);
+
+        // the truncated one fails, and the iterator stops
+        assert!(matches!(options.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+        assert!(options.next().is_none());
+    }
+
+    // Simulates an option whose length points past the record data: the
+    // iterator returns the error once, then nothing.
+    #[test]
+    fn test_option_data_past_data() {
+        // a COOKIE option of length 8 with only 2 octets of data
+        let mut options = EdnsOptions::new(b"\x00\x0a\x00\x08\x01\x02");
+
+        // the option fails, and the iterator stops
+        assert!(matches!(options.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+        assert!(options.next().is_none());
+    }
+
+    // The option code converts from and to u16 and displays as a number,
+    // whether a constant names the value or not.
+    #[test]
+    fn test_option_code() {
+        // a value with a constant
+        assert_eq!(EdnsOptionCode::from(15), EdnsOptionCode::EXTENDED_DNS_ERROR);
+        assert_eq!(u16::from(EdnsOptionCode::COOKIE), 10);
+        assert_eq!(EdnsOptionCode::PADDING.to_string(), "12");
+
+        // a value without a constant
+        assert_eq!(EdnsOptionCode::from(65001).value(), 65001);
+        assert_eq!(EdnsOptionCode::from(16).to_string(), "16");
     }
 }
