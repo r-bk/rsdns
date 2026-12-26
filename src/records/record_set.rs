@@ -16,7 +16,7 @@ use crate::{
 ///
 /// Defined in:
 /// - [RFC 2181 section 5](https://www.rfc-editor.org/rfc/rfc2181#section-5)
-/// - [RFC 7719 section 4](https://www.rfc-editor.org/rfc/rfc7719.html#section-4)
+/// - [RFC 9499 section 5](https://www.rfc-editor.org/rfc/rfc9499.html#section-5)
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct RecordSet<D: RData> {
     /// The name all records in this set belong to.
