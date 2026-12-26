@@ -299,6 +299,40 @@ const M7: [u8; 109] = [
     0xf4, 0x36, 0x1b, 0xec, 0xc9, 0x08, 0x78, 0x6d, 0x80, 0x33,             // |.6....xm.3|   99
 ];
 
+// ; <<>> TLSA query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     TLSA
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     TLSA   3 1 1 5759305DD011072D9454B16312EC7E3444B52708E599D546C509C9C4 1A168BF2
+// example.com.            300    IN     TLSA   2 0 2 57738CAF6F89F0879B45EC9E63E9B21BFD11FCE934F55AF74C0C95E1 4FB87C31179B9BEDAEBADCF1BCA55F630C77EA108B275DC15D7F04E0 A9572EEE7EEF8B64
+#[rustfmt::skip]
+const M8: [u8; 155] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. TLSA IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x34, 0x00, 0x01,                                           // |..4..|        24
+    // Answer 1 header: ptr->12, type=52, class=1, ttl=300, rdlen=35
+    0xc0, 0x0c, 0x00, 0x34, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x23, // |...4.....,.#| 29
+    // Answer 1 RDATA: usage=3, selector=1, matching_type=1, SHA-256 of the public key
+    0x03, 0x01, 0x01, 0x57, 0x59, 0x30, 0x5d, 0xd0, 0x11, 0x07, 0x2d, 0x94, // |...WY0]...-.| 41
+    0x54, 0xb1, 0x63, 0x12, 0xec, 0x7e, 0x34, 0x44, 0xb5, 0x27, 0x08, 0xe5, // |T.c..~4D.'..| 53
+    0x99, 0xd5, 0x46, 0xc5, 0x09, 0xc9, 0xc4, 0x1a, 0x16, 0x8b, 0xf2,       // |..F........|  65
+    // Answer 2 header: ptr->12, type=52, class=1, ttl=300, rdlen=67
+    0xc0, 0x0c, 0x00, 0x34, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x43, // |...4.....,.C| 76
+    // Answer 2 RDATA: usage=2, selector=0, matching_type=2, SHA-512 of the certificate
+    0x02, 0x00, 0x02, 0x57, 0x73, 0x8c, 0xaf, 0x6f, 0x89, 0xf0, 0x87, 0x9b, // |...Ws..o....| 88
+    0x45, 0xec, 0x9e, 0x63, 0xe9, 0xb2, 0x1b, 0xfd, 0x11, 0xfc, 0xe9, 0x34, // |E..c.......4| 100
+    0xf5, 0x5a, 0xf7, 0x4c, 0x0c, 0x95, 0xe1, 0x4f, 0xb8, 0x7c, 0x31, 0x17, // |.Z.L...O.|1.| 112
+    0x9b, 0x9b, 0xed, 0xae, 0xba, 0xdc, 0xf1, 0xbc, 0xa5, 0x5f, 0x63, 0x0c, // |........._c.| 124
+    0x77, 0xea, 0x10, 0x8b, 0x27, 0x5d, 0xc1, 0x5d, 0x7f, 0x04, 0xe0, 0xa9, // |w...'].]....| 136
+    0x57, 0x2e, 0xee, 0x7e, 0xef, 0x8b, 0x64,                               // |W..~..d|      148
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -1064,6 +1098,128 @@ fn test_sshfp_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M7;
     msg[39..41].copy_from_slice(&[0x00, 0x01]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two TLSA answers of M8, in message order.
+fn m8_tlsa() -> Vec<Tlsa> {
+    vec![
+        Tlsa {
+            certificate_usage: TlsaCertificateUsage::DANE_EE,
+            selector: TlsaSelector::SPKI,
+            matching_type: TlsaMatchingType::SHA2_256,
+            association_data: vec![
+                0x57, 0x59, 0x30, 0x5d, 0xd0, 0x11, 0x07, 0x2d, 0x94, 0x54, 0xb1, 0x63, 0x12, 0xec,
+                0x7e, 0x34, 0x44, 0xb5, 0x27, 0x08, 0xe5, 0x99, 0xd5, 0x46, 0xc5, 0x09, 0xc9, 0xc4,
+                0x1a, 0x16, 0x8b, 0xf2,
+            ],
+        },
+        Tlsa {
+            certificate_usage: TlsaCertificateUsage::DANE_TA,
+            selector: TlsaSelector::CERT,
+            matching_type: TlsaMatchingType::SHA2_512,
+            association_data: vec![
+                0x57, 0x73, 0x8c, 0xaf, 0x6f, 0x89, 0xf0, 0x87, 0x9b, 0x45, 0xec, 0x9e, 0x63, 0xe9,
+                0xb2, 0x1b, 0xfd, 0x11, 0xfc, 0xe9, 0x34, 0xf5, 0x5a, 0xf7, 0x4c, 0x0c, 0x95, 0xe1,
+                0x4f, 0xb8, 0x7c, 0x31, 0x17, 0x9b, 0x9b, 0xed, 0xae, 0xba, 0xdc, 0xf1, 0xbc, 0xa5,
+                0x5f, 0x63, 0x0c, 0x77, 0xea, 0x10, 0x8b, 0x27, 0x5d, 0xc1, 0x5d, 0x7f, 0x04, 0xe0,
+                0xa9, 0x57, 0x2e, 0xee, 0x7e, 0xef, 0x8b, 0x64,
+            ],
+        },
+    ]
+}
+
+// Reads the two TLSA answers of M8 with MessageReader, record header first and
+// record data second, and checks the fields of each.
+#[test]
+fn test_tlsa_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M8[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::TLSA);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Tlsa>(header.marker())
+                .expect("failed to read TLSA record data"),
+        );
+    }
+
+    // the answers differ in every field
+    assert_eq!(records, m8_tlsa());
+}
+
+// Reads M8 through the records iterator of MessageIterator and checks that it
+// returns both TLSA answers as RecordData::Tlsa.
+#[test]
+fn test_tlsa_records_iterator() {
+    let mi = MessageIterator::new(&M8[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the TLSA answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::TLSA);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m8_tlsa().into_iter().map(RecordData::Tlsa).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M8 as a RecordSet, which selects the answers by the type that Tlsa
+// declares, and checks that it holds every TLSA answer.
+#[test]
+fn test_tlsa_record_set() {
+    // read the TLSA answers of M8 into a RecordSet
+    let rrset = RecordSet::<Tlsa>::from_msg(&M8[..]).expect("failed to read TLSA records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m8_tlsa());
+}
+
+// Simulates a malformed first TLSA answer by shrinking its rdata length to 3,
+// which leaves no room for the association data, and checks that the records iterator
+// returns the error once and then stops.
+#[test]
+fn test_tlsa_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M8;
+    msg[39..41].copy_from_slice(&[0x00, 0x03]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();

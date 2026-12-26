@@ -18,6 +18,9 @@ pub use rfc4034::*;
 mod rfc4255;
 pub use rfc4255::*;
 
+mod rfc6698;
+pub use rfc6698::*;
+
 mod rfc6844;
 pub use rfc6844::*;
 
@@ -75,4 +78,6 @@ pub enum RecordData {
     Ds(rfc4034::Ds),
     /// SSH key fingerprint.
     Sshfp(rfc4255::Sshfp),
+    /// TLS certificate association.
+    Tlsa(rfc6698::Tlsa),
 }
