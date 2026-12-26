@@ -150,7 +150,7 @@ impl ClientCtx<'_, '_, '_, '_> {
     fn udp_exchange(&mut self) -> Result<(usize, Flags)> {
         loop {
             self.query_start = Instant::now();
-            Self::set_timeout_udp(self.sock, self.query_left()?)?;
+            Self::set_timeout_udp(self.sock, self.lifetime_left()?)?;
 
             self.sock.send(&self.msg[2..])?;
 
@@ -263,13 +263,10 @@ impl ClientCtx<'_, '_, '_, '_> {
         };
 
         let elapsed = self.query_start.elapsed();
+        if elapsed >= timeout {
+            return kind::TIMED_OUT.into();
+        }
 
-        let time_left = if elapsed < timeout {
-            timeout - elapsed
-        } else {
-            Duration::from_millis(0)
-        };
-
-        Ok(time_left.min(lifetime_left))
+        Ok((timeout - elapsed).min(lifetime_left))
     }
 }
