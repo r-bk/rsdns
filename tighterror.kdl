@@ -76,6 +76,7 @@ module errors {
         error BAD_LABEL_TYPE num=10 display="domain name label type is invalid"
         error BAD_POINTER num=11 display="domain name label pointer exceeds buffer max offset"
         error UNEXPECTED_RESPONSE num=12 display="response does not answer the query"
+        error BAD_RECORD_DATA num=13 display="record data is malformed"
     }
     category Response num=5 {
         spec { doc "Response codes other than NOERROR that a server answered with." }

@@ -30,6 +30,9 @@ pub use rfc6844::*;
 mod rfc7208;
 pub use rfc7208::*;
 
+mod rfc9460;
+pub use rfc9460::*;
+
 mod rdata;
 pub use rdata::*;
 
@@ -85,4 +88,6 @@ pub enum RecordData {
     Tlsa(rfc6698::Tlsa),
     /// Naming authority pointer.
     Naptr(Box<rfc3403::Naptr>),
+    /// Service binding.
+    Svcb(rfc9460::Svcb),
 }
