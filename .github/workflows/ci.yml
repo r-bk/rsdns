@@ -38,48 +38,49 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@v1
+      - id: toolchain
+        uses: dtolnay/rust-toolchain@v1
         with:
           toolchain: ${{ matrix.rust }}
           components: clippy
 
       - name: no default features
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: |
           cargo build --no-default-features
           cargo test --no-default-features
           cargo clippy --no-default-features --all-targets
 
       - name: net-std
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: |
           cargo build --no-default-features --features net-std
           cargo test --no-default-features --features net-std
           cargo clippy --no-default-features --features net-std --all-targets
 
       - name: net-tokio
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: |
           cargo build --no-default-features --features net-tokio
           cargo test --no-default-features --features net-tokio
           cargo clippy --no-default-features --features net-tokio --all-targets
 
       - name: net-tokio,socket2
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' && runner.os == 'Linux' }}
         run: |
           cargo build --no-default-features --features net-tokio,socket2
           cargo test --no-default-features --features net-tokio,socket2
           cargo clippy --no-default-features --features net-tokio,socket2 --all-targets
 
       - name: net-smol
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: |
           cargo build --no-default-features --features net-smol
           cargo test --no-default-features --features net-smol
           cargo clippy --no-default-features --features net-smol --all-targets
 
       - name: all features
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: |
           cargo build --all-features
           cargo test --all-features
@@ -147,7 +148,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: dtolnay/rust-toolchain@v1
+      - id: toolchain
+        uses: dtolnay/rust-toolchain@v1
         with:
           toolchain: nightly
           components: miri,rust-src
@@ -156,5 +158,5 @@ jobs:
         run: cargo miri test --all-features
 
       - name: miri no-default-features
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: cargo miri test --no-default-features
