@@ -34,7 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - implement `TLSA` record support [RFC 6698]. The records iterator returns
   `TLSA` records, which it skipped until now, and fails on a malformed one, such
   as a `TLSA` record without certificate association data.
+- implement `NAPTR` record support [RFC 3403]. The records iterator returns
+  `NAPTR` records, which it skipped until now, and fails on a malformed one.
 
+[RFC 3403]: https://www.rfc-editor.org/rfc/rfc3403.html
 [RFC 4034 section 5]: https://www.rfc-editor.org/rfc/rfc4034.html#section-5
 [RFC 4035]: https://www.rfc-editor.org/rfc/rfc4035.html#section-3.2
 [RFC 4255]: https://www.rfc-editor.org/rfc/rfc4255.html
