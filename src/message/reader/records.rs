@@ -12,7 +12,8 @@ use crate::{
 /// [Authority](RecordsSection::Authority) and [Additional](RecordsSection::Additional)
 /// message sections sequentially in this order. On every iteration a single resource record
 /// is read and returned together with its corresponding section type.
-/// Unknown resource record types are silently skipped.
+/// Records of an unknown type or class, and the OPT pseudo-record, are silently
+/// skipped.
 ///
 /// # Returns
 ///
@@ -102,7 +103,7 @@ impl<'a> Records<'a> {
                 let ttl = self.cursor.u32_be()?;
                 let rdlen = self.cursor.u16_be()? as usize;
 
-                if !rclass.is_defined() || !rtype.is_defined() {
+                if rtype == Type::OPT || !rclass.is_defined() || !rtype.is_defined() {
                     /* unsupported RCLASS or RTYPE */
                     self.cursor.skip(rdlen)?;
                     self.section_tracker
@@ -186,7 +187,6 @@ impl<'a> Records<'a> {
                         rdlen,
                         Box::new
                     ),
-                    /* Type::OPT => OPT record is supported in MessageReader only */
                     _ => {
                         return kind::UNEXPECTED_TYPE.into();
                     }
