@@ -91,7 +91,7 @@ impl crate::bytes::WCursor<'_> {
 ///
 /// It holds any value. The constants name the values that a published RFC assigns in the IANA
 /// [DNS EDNS0 Option Codes (OPT)](https://www.iana.org/assignments/dns-parameters/dns-parameters.xhtml#dns-parameters-11)
-/// registry. It displays as a number.
+/// registry. It displays as a number, and [`EdnsOptionCode::name`] returns its name.
 #[derive(Copy, Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
 pub struct EdnsOptionCode(u16);
 
@@ -137,6 +137,40 @@ impl EdnsOptionCode {
     #[inline]
     pub const fn value(self) -> u16 {
         self.0
+    }
+
+    /// Returns the name that the IANA registry gives the code.
+    ///
+    /// Returns `None` if the code doesn't have a defined named constant.
+    ///
+    /// # Examples
+    /// ```rust
+    /// # use rsdns::records::EdnsOptionCode;
+    /// assert_eq!(EdnsOptionCode::COOKIE.name(), Some("COOKIE"));
+    /// assert_eq!(EdnsOptionCode::from(65001).name(), None);
+    /// ```
+    pub fn name(self) -> Option<&'static str> {
+        match self {
+            Self::LLQ => Some("LLQ"),
+            Self::UPDATE_LEASE => Some("Update Lease"),
+            Self::NSID => Some("NSID"),
+            Self::DAU => Some("DAU"),
+            Self::DHU => Some("DHU"),
+            Self::N3U => Some("N3U"),
+            Self::EDNS_CLIENT_SUBNET => Some("edns-client-subnet"),
+            Self::EDNS_EXPIRE => Some("EDNS EXPIRE"),
+            Self::COOKIE => Some("COOKIE"),
+            Self::EDNS_TCP_KEEPALIVE => Some("edns-tcp-keepalive"),
+            Self::PADDING => Some("Padding"),
+            Self::CHAIN => Some("CHAIN"),
+            Self::EDNS_KEY_TAG => Some("edns-key-tag"),
+            Self::EXTENDED_DNS_ERROR => Some("Extended DNS Error"),
+            Self::REPORT_CHANNEL => Some("Report-Channel"),
+            Self::ZONEVERSION => Some("ZONEVERSION"),
+            Self::MQTYPE_QUERY => Some("MQTYPE-Query"),
+            Self::MQTYPE_RESPONSE => Some("MQTYPE-Response"),
+            _ => None,
+        }
     }
 }
 
@@ -299,5 +333,43 @@ mod tests {
         // a value without a constant
         assert_eq!(EdnsOptionCode::from(65001).value(), 65001);
         assert_eq!(EdnsOptionCode::from(16).to_string(), "16");
+    }
+
+    // Every constant has the name of its code in the IANA registry, and a code
+    // without a constant has none.
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    fn test_option_code_name() {
+        // the name of every constant, by its code
+        let names = [
+            (1, "LLQ"),
+            (2, "Update Lease"),
+            (3, "NSID"),
+            (5, "DAU"),
+            (6, "DHU"),
+            (7, "N3U"),
+            (8, "edns-client-subnet"),
+            (9, "EDNS EXPIRE"),
+            (10, "COOKIE"),
+            (11, "edns-tcp-keepalive"),
+            (12, "Padding"),
+            (13, "CHAIN"),
+            (14, "edns-key-tag"),
+            (15, "Extended DNS Error"),
+            (18, "Report-Channel"),
+            (19, "ZONEVERSION"),
+            (20, "MQTYPE-Query"),
+            (21, "MQTYPE-Response"),
+        ];
+        for (code, name) in names {
+            assert_eq!(EdnsOptionCode::from(code).name(), Some(name));
+        }
+
+        // every other code has no name
+        for code in 0..=u16::MAX {
+            if names.iter().all(|&(c, _)| c != code) {
+                assert_eq!(EdnsOptionCode::from(code).name(), None);
+            }
+        }
     }
 }
