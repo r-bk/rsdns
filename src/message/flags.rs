@@ -139,8 +139,9 @@ impl Flags {
     ///
     /// A validating resolver sets this flag in a response when it considers all record sets in
     /// the answer and authority sections authentic, and only when the query set the DO or the AD
-    /// flag. The queries that rsdns writes set neither. Rely on the flag only for a response from
-    /// a trusted resolver over a secure channel.
+    /// flag. The clients set the AD flag in a query only when `ClientConfig::set_authentic_data`
+    /// asks for it, and never set the DO flag. Rely on the flag only for a response from a
+    /// trusted resolver over a secure channel.
     ///
     /// [RFC 4035 section 3.2.3](https://www.rfc-editor.org/rfc/rfc4035.html#section-3.2.3),
     /// [RFC 4035 section 4.9.3](https://www.rfc-editor.org/rfc/rfc4035.html#section-4.9.3),
@@ -150,7 +151,7 @@ impl Flags {
     }
 
     /// Sets the authentic data flag.
-    #[cfg(test)]
+    #[cfg(any(client, test))]
     pub(crate) fn set_authentic_data(&mut self, value: bool) -> &mut Self {
         set_bit!(self.bits, 5, value);
         self
@@ -159,8 +160,8 @@ impl Flags {
     /// Returns the checking disabled flag.
     ///
     /// This flag may be set in a query and is copied into the response. When set, it disables
-    /// signature validation in a security-aware name server. The queries that rsdns writes do
-    /// not set it.
+    /// signature validation in a security-aware name server. The clients set it in a query only
+    /// when `ClientConfig::set_checking_disabled` asks for it.
     ///
     /// [RFC 4035 section 3.2.2](https://www.rfc-editor.org/rfc/rfc4035.html#section-3.2.2)
     pub fn checking_disabled(self) -> bool {
@@ -168,7 +169,7 @@ impl Flags {
     }
 
     /// Sets the checking disabled flag.
-    #[cfg(test)]
+    #[cfg(any(client, test))]
     pub(crate) fn set_checking_disabled(&mut self, value: bool) -> &mut Self {
         set_bit!(self.bits, 4, value);
         self

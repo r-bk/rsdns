@@ -31,6 +31,8 @@ pub struct ClientConfig {
     pub(crate) query_timeout_: Option<Duration>,
     pub(crate) protocol_strategy_: ProtocolStrategy,
     pub(crate) recursion_: Recursion,
+    pub(crate) authentic_data_: bool,
+    pub(crate) checking_disabled_: bool,
     pub(crate) buffer_size_: usize,
     pub(crate) edns_: EDns,
 }
@@ -304,9 +306,67 @@ impl ClientConfig {
         self
     }
 
+    /// Returns whether to set the AD flag in the query.
+    ///
+    /// A validating resolver sets the AD flag in its response only to a query that sets the AD
+    /// or the DO flag. The clients never set the DO flag, so set this option to receive the AD
+    /// flag, which [`Flags::authentic_data`] returns for the response of `query_raw`. A
+    /// `RecordSet` holds no header flags.
+    ///
+    /// Default: `false`
+    ///
+    /// [RFC 6840 section 5.8](https://www.rfc-editor.org/rfc/rfc6840.html#section-5.8)
+    ///
+    /// [`Flags::authentic_data`]: crate::message::Flags::authentic_data
+    pub fn authentic_data(&self) -> bool {
+        self.authentic_data_
+    }
+
+    /// Sets whether to set the AD flag in the query.
+    ///
+    /// See [`authentic_data`] for more information.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// # use rsdns::clients::ClientConfig;
+    /// let conf = ClientConfig::new().set_authentic_data(true);
+    /// assert!(conf.authentic_data());
+    /// ```
+    ///
+    /// [`authentic_data`]: Self::authentic_data
+    pub fn set_authentic_data(mut self, authentic_data: bool) -> Self {
+        self.authentic_data_ = authentic_data;
+        self
+    }
+
+    /// Returns whether to set the CD flag in the query.
+    ///
+    /// The CD flag asks a validating resolver to return the data without validating it.
+    ///
+    /// Default: `false`
+    ///
+    /// [RFC 4035 section 3.2.2](https://www.rfc-editor.org/rfc/rfc4035.html#section-3.2.2)
+    pub fn checking_disabled(&self) -> bool {
+        self.checking_disabled_
+    }
+
+    /// Sets whether to set the CD flag in the query.
+    ///
+    /// See [`checking_disabled`] for more information.
+    ///
+    /// [`checking_disabled`]: Self::checking_disabled
+    pub fn set_checking_disabled(mut self, checking_disabled: bool) -> Self {
+        self.checking_disabled_ = checking_disabled;
+        self
+    }
+
     #[inline]
     pub(crate) fn query_flags(&self) -> Flags {
-        *Flags::new().set_recursion_desired(self.recursion_ == Recursion::On)
+        *Flags::new()
+            .set_recursion_desired(self.recursion_ == Recursion::On)
+            .set_authentic_data(self.authentic_data_)
+            .set_checking_disabled(self.checking_disabled_)
     }
 
     #[allow(dead_code)] // clients module may be disabled
@@ -445,6 +505,8 @@ impl Default for ClientConfig {
             query_timeout_: Some(Duration::from_secs(2)),
             protocol_strategy_: ProtocolStrategy::Udp,
             recursion_: Recursion::On,
+            authentic_data_: false,
+            checking_disabled_: false,
             buffer_size_: DNS_MESSAGE_MAX_LENGTH,
             edns_: EDns::On {
                 version: 0,
@@ -487,16 +549,28 @@ mod tests {
         assert!(check(ProtocolStrategy::Tcp, Some(Duration::ZERO)).is_ok());
     }
 
-    // Checks the header flags of a query for each setting of recursion, the
-    // default configuration first.
+    // Checks the header flags of a query for each setting of recursion, AD
+    // and CD, the default configuration first.
     #[test]
     fn test_query_flags() {
         // by default a query sets RD alone
         let conf = ClientConfig::new();
+        assert!(!conf.authentic_data());
+        assert!(!conf.checking_disabled());
         assert_eq!(u16::from(conf.query_flags()), 0x0100);
 
-        // recursion off sets no flag
-        let flags = conf.set_recursion(Recursion::Off).query_flags();
-        assert_eq!(u16::from(flags), 0x0000);
+        // AD and CD are set on request, each in its own bit
+        let flags = conf.clone().set_authentic_data(true).query_flags();
+        assert_eq!(u16::from(flags), 0x0120);
+        let flags = conf.clone().set_checking_disabled(true).query_flags();
+        assert_eq!(u16::from(flags), 0x0110);
+
+        // recursion off leaves AD and CD as they are
+        let flags = conf
+            .set_recursion(Recursion::Off)
+            .set_authentic_data(true)
+            .set_checking_disabled(true)
+            .query_flags();
+        assert_eq!(u16::from(flags), 0x0030);
     }
 }
