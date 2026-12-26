@@ -48,7 +48,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 3597] - unknown types and classes: `TYPEnnn`, `CLASSnnn` and raw record data
 * [RFC 4035] - the AD and CD header flags
 * [RFC 4343] - case-insensitive domain names
-* [RFC 6891] - EDNS0: the OPT record
+* [RFC 6891] - EDNS0: the OPT record and its options
 * [RFC 7208] - `SPF`, the record type 99 that this RFC discontinued
 * [RFC 7766] - DNS Transport over TCP: the message length field, matching a reply to its query,
   and TCP after a truncated UDP reply; one query per connection
