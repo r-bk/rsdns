@@ -80,14 +80,14 @@ mod tests {
     fn test_serialization() {
         let mut rng = rand::rng();
 
-        let flags = *Flags::new()
-            .set_message_type(rand::random::<bool>().into())
-            .set_authoritative_answer(rand::random())
-            .set_recursion_available(rand::random())
-            .set_recursion_desired(rand::random())
-            .set_truncated(rand::random())
-            .set_opcode(*OpCode::VALUES.iter().choose(&mut rng).unwrap())
-            .set_response_code(*RCode::VALUES.iter().choose(&mut rng).unwrap());
+        let flags = Flags::new()
+            .with_message_type(rand::random::<bool>().into())
+            .with_authoritative_answer(rand::random())
+            .with_recursion_available(rand::random())
+            .with_recursion_desired(rand::random())
+            .with_truncated(rand::random())
+            .with_opcode(*OpCode::VALUES.iter().choose(&mut rng).unwrap())
+            .with_response_code(*RCode::VALUES.iter().choose(&mut rng).unwrap());
 
         let header = Header {
             id: rand::random::<u16>(),
