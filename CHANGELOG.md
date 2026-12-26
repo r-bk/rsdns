@@ -42,6 +42,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   other, or hold a value that does not have the format of its key, fails with
   the new `BAD_RECORD_DATA` error kind. The URI Template of `dohpath` is not
   checked.
+- `EdnsOptionCode::name()` returns the name that the IANA registry gives an
+  option code with a constant, as in
+  `EdnsOptionCode::COOKIE.name() == Some("COOKIE")`.
+
+### Changed
+
+- (breaking) `Type::name()`, `Class::name()`, `OpCode::name()` and
+  `RCode::name()` return `Option<&'static str>`, `None` for a value with no
+  named constant, instead of a string such as `"__UNKNOWN_TYPE__"`. Their
+  `Display` output is unchanged.
 
 [RFC 3403]: https://www.rfc-editor.org/rfc/rfc3403.html
 [RFC 4034 section 5]: https://www.rfc-editor.org/rfc/rfc4034.html#section-5
