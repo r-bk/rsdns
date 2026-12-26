@@ -20,8 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Caa::TAG_ISSUE`, `Caa::TAG_ISSUEWILD`, `Caa::TAG_IODEF` and
   `Caa::TAG_ISSUEMAIL` constants hold the tags that an RFC defines, as in
   `caa.has_tag(Caa::TAG_ISSUE)`.
+- `MessageReader::edns_options_at()` iterates over the EDNS options of an `OPT`
+  record [RFC 6891 section 6.1.2], with `EdnsOptionCode` constants for the
+  option codes.
 
 [RFC 4035]: https://www.rfc-editor.org/rfc/rfc4035.html#section-3.2
+[RFC 6891 section 6.1.2]: https://www.rfc-editor.org/rfc/rfc6891.html#section-6.1.2
 [RFC 8659]: https://www.rfc-editor.org/rfc/rfc8659.html#section-4.1
 
 ## [0.28.0] - 2026-12-26
