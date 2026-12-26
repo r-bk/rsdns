@@ -91,6 +91,17 @@ miri.
 - Run benchmarks one at a time, pinned to one core, for example with
   `taskset -c 7 cargo bench -p rsdns-benches --bench records`.
 
+## RFCs
+
+- Before relying on an RFC, follow the chain of RFCs that update or
+  obsolete it. One that obsoletes it replaces it, and one that updates it
+  changes only a part of it: take each rule from the newest RFC of the
+  chain that changes that rule. `https://www.rfc-editor.org/info/rfc<n>`
+  and `https://www.rfc-editor.org/rfc/rfc<n>.json` list the chain; the
+  `.html` and `.txt` of an RFC do not. For example, RFC 8767 reverses the
+  rule of RFC 2181 section 8 that a TTL with the high-order bit set is
+  zero.
+
 ## Workflow
 
 - Every change goes through a pull request. Nothing is pushed to `main`
