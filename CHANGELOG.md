@@ -26,7 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of the clients, which set neither by default. Set the AD flag to receive it
   from a validating resolver [RFC 6840] in the response of `query_raw()`, as in
   `ClientConfig::new().set_authentic_data(true)`.
+- implement `DS` record support [RFC 4034 section 5]. The records iterator
+  returns `DS` records, which it skipped until now, and fails on a malformed
+  one, such as a `DS` record without a digest.
 
+[RFC 4034 section 5]: https://www.rfc-editor.org/rfc/rfc4034.html#section-5
 [RFC 4035]: https://www.rfc-editor.org/rfc/rfc4035.html#section-3.2
 [RFC 6840]: https://www.rfc-editor.org/rfc/rfc6840.html#section-5.8
 [RFC 6891 section 6.1.2]: https://www.rfc-editor.org/rfc/rfc6891.html#section-6.1.2
