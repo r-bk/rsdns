@@ -250,3 +250,30 @@ fn test_any_byte_in_label() {
         .collect();
     assert_eq!(labels, [&b"0/26"[..], b"*", b"a.b", b"\x00\xFF", b"com"]);
 }
+
+#[test]
+fn test_skip_name_in_place() {
+    // a name is skipped up to its root or its first pointer, which is not
+    // followed, as when checking that a name fills the data of a record
+
+    // the NS data usc2.akam.net. ends with the root
+    let mut cursor = Cursor::with_pos(&IBM_NS[..], 37);
+    cursor.skip_name_in_place().unwrap();
+    assert_eq!(cursor.pos(), 52);
+
+    // the NS data asia3 ends with a pointer to akam.net.
+    let mut cursor = Cursor::with_pos(&IBM_NS[..], 64);
+    cursor.skip_name_in_place().unwrap();
+    assert_eq!(cursor.pos(), 72);
+
+    // a pointer past the end of the buffer is skipped, not followed
+    let mut cursor = Cursor::new(b"\x01a\xc0\xff");
+    cursor.skip_name_in_place().unwrap();
+    assert_eq!(cursor.pos(), 4);
+
+    // the label types 01 and 10 are rejected
+    for packet in [b"\x01a\x40", b"\x01a\x80"] {
+        let res = Cursor::new(&packet[..]).skip_name_in_place();
+        assert!(matches!(res, Err(e) if e.kind() == kind::BAD_LABEL_TYPE));
+    }
+}
