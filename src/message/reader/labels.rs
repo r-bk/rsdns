@@ -190,6 +190,22 @@ impl Cursor<'_> {
     }
 
     #[inline]
+    pub fn skip_name_in_place(&mut self) -> Result<()> {
+        loop {
+            let label = self.u8()?;
+            if label == 0 {
+                return Ok(());
+            } else if is_length(label) {
+                self.skip(label as usize)?;
+            } else if is_pointer(label) {
+                return self.skip(1);
+            } else {
+                return crate::errors::kind::BAD_LABEL_TYPE.into();
+            }
+        }
+    }
+
+    #[inline]
     pub fn skip_question(&mut self) -> Result<()> {
         skip_domain_name(self)?;
         self.skip(4) // qtype(2) + qclass(2)

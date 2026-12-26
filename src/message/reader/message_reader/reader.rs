@@ -746,9 +746,16 @@ impl<'s, 'a: 's> MessageReader<'a> {
     ///
     /// This method is handy with records that have a single domain name in the
     /// data section, e.g. `CNAME`, `NS`, `PTR` etc.
+    ///
+    /// Returns an error if the name does not fill the record data exactly. A
+    /// compression pointer of the name is not followed here: the labels it
+    /// points to are checked when the name is used.
     #[inline]
-    pub fn name_ref_at(&'s self, marker: &RecordMarker) -> NameRef<'a> {
-        NameRef::new(self.cursor.clone_with_pos(marker.rdata_pos()))
+    pub fn name_ref_at(&'s self, marker: &RecordMarker) -> Result<NameRef<'a>> {
+        let mut cursor = self.cursor.clone_with_pos(marker.rdata_pos());
+        let name = NameRef::new(cursor.clone());
+        cursor.window(marker.rdlen as usize, |w| w.skip_name_in_place())?;
+        Ok(name)
     }
 
     #[inline(always)]

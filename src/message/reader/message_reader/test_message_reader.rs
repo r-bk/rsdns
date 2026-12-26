@@ -843,6 +843,44 @@ fn test_any_byte_in_names_message_reader() {
 }
 
 #[test]
+fn test_name_ref_at() {
+    // name_ref_at returns a name that fills the record data exactly, and
+    // fails on data lengths that are one byte short of the name or one byte
+    // longer than it, as in malformed CNAME records
+
+    // read the marker of the CNAME record, whose data is a label and a pointer
+    let mut mr = MessageReader::new(&M5[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read header");
+    mr.skip_questions().expect("failed to skip questions");
+    let mut marker = mr
+        .record_header_ref()
+        .expect("failed to read CNAME header")
+        .marker()
+        .clone();
+
+    // the data length of 9 fits the name
+    let name = mr.name_ref_at(&marker).expect("failed to read the name");
+    assert_eq!(
+        Name::try_from(name).unwrap().to_string(),
+        "5.0/26.2.0.192.in-addr.arpa."
+    );
+
+    // a data length of 8 ends inside the pointer
+    marker.rdlen = 8;
+    assert!(matches!(
+        mr.name_ref_at(&marker),
+        Err(e) if e.kind() == kind::END_OF_WINDOW
+    ));
+
+    // a data length of 10 takes the first byte of the next record as well
+    marker.rdlen = 10;
+    assert!(matches!(
+        mr.name_ref_at(&marker),
+        Err(e) if e.kind() == kind::CURSOR_WINDOW
+    ));
+}
+
+#[test]
 fn test_any_byte_in_names_record_set() {
     // RecordSet follows the CNAME into the delegated zone and returns its PTR record
     let rrset = RecordSet::<Ptr>::from_msg(&M5[..]).expect("failed to read PTR records");
@@ -887,9 +925,9 @@ fn test_marker_of_another_message() {
         Err(e) if e.kind() == kind::END_OF_WINDOW
     ));
 
-    // a name needs at least one byte
+    // a name needs at least one byte, which the empty data does not have
     assert!(matches!(
-        Name::try_from(short.name_ref_at(&marker)),
-        Err(e) if e.kind() == kind::END_OF_BUFFER
+        short.name_ref_at(&marker),
+        Err(e) if e.kind() == kind::END_OF_WINDOW
     ));
 }

@@ -153,7 +153,7 @@ impl<D: RData> RecordSet<D> {
                 && h.rtype() == Type::CNAME
                 && h.rclass() == rclass
             {
-                let n = mr.name_ref_at(h.marker());
+                let n = mr.name_ref_at(h.marker())?;
                 o.take();
                 return Ok(Some(n));
             }
@@ -194,6 +194,7 @@ impl<D: RData> RecordSet<D> {
 mod tests {
     use super::*;
     use crate::records::data::A;
+    use std::net::Ipv4Addr;
 
     // Builds a response to "example.com A" with rcode in the header and, when
     // ext is given, an OPT record that carries ext as the extended code.
@@ -230,5 +231,57 @@ mod tests {
         // 15, a code with no name
         let res = RecordSet::<A>::from_msg(&response(15, None));
         assert!(matches!(res, Err(e) if e.kind() == kind::BAD_RESPONSE_CODE));
+    }
+
+    // Builds a response to "example.com A" that answers with a CNAME record
+    // whose data is rdata, followed by the A record of www.example.com.
+    fn cname_response(rdata: &[u8]) -> Vec<u8> {
+        // the header: QR and RD, RA, one question, two answers
+        let mut msg = vec![0x12, 0x34, 0x81, 0x80, 0, 1, 0, 2, 0, 0, 0, 0];
+        // the question
+        msg.extend_from_slice(b"\x07example\x03com\x00\x00\x01\x00\x01");
+        // the CNAME record: a pointer to the question name, type 5, class IN,
+        // TTL 300, the data length and the data
+        msg.extend_from_slice(b"\xc0\x0c\x00\x05\x00\x01\x00\x00\x01\x2c\x00");
+        msg.push(rdata.len() as u8);
+        msg.extend_from_slice(rdata);
+        // the A record: www and a pointer to the question name, type 1, class
+        // IN, TTL 300, the address 1.2.3.4
+        msg.extend_from_slice(b"\x03www\xc0\x0c\x00\x01\x00\x01\x00\x00\x01\x2c\x00\x04");
+        msg.extend_from_slice(&[1, 2, 3, 4]);
+        msg
+    }
+
+    // Checks that a CNAME whose name fills its data is followed to the record
+    // set of its target.
+    #[test]
+    fn test_cname() {
+        // the data is www and a pointer to the question name
+        let rrset = RecordSet::<A>::from_msg(&cname_response(b"\x03www\xc0\x0c")).unwrap();
+        assert_eq!(rrset.name.to_string(), "www.example.com.");
+        assert_eq!(
+            rrset.rdata,
+            [A {
+                address: Ipv4Addr::new(1, 2, 3, 4)
+            }]
+        );
+    }
+
+    // Checks that the target of a CNAME is read within the data of the
+    // record, simulating malformed CNAME records whose data is shorter or
+    // longer than their name.
+    #[test]
+    fn test_cname_data_length() {
+        // no data: the name after the record is the owner of the A record
+        let res = RecordSet::<A>::from_msg(&cname_response(b""));
+        assert!(matches!(res, Err(e) if e.kind() == kind::END_OF_WINDOW));
+
+        // the data ends inside the pointer
+        let res = RecordSet::<A>::from_msg(&cname_response(b"\x03www\xc0"));
+        assert!(matches!(res, Err(e) if e.kind() == kind::END_OF_WINDOW));
+
+        // a byte follows the name in the data
+        let res = RecordSet::<A>::from_msg(&cname_response(b"\x03www\xc0\x0c\x00"));
+        assert!(matches!(res, Err(e) if e.kind() == kind::CURSOR_WINDOW));
     }
 }
