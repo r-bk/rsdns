@@ -60,8 +60,6 @@ pub fn render(crate_name: &str, is_async: bool) -> TokenStream {
             ///
             /// See the [`message::reader`] module for ways to parse the received response.
             ///
-            /// This method doesn't allocate.
-            ///
             /// # Buffer size and EDNS
             ///
             /// The minimum size of `buf` is 512 bytes.

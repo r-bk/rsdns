@@ -9,8 +9,6 @@
 //! * Two independent asynchronous clients for different async runtimes:
 //!   [`tokio`] and [`smol`]
 //! * An independent blocking client implemented with [`std::net`]
-//! * Records with no variable size fields (e.g. [`A`], [`AAAA`]) can be read without memory
-//!   allocation
 //! * Sockets can be bound to network interfaces by name (requires `SO_BINDTODEVICE` support
 //!   from the underlying OS)
 //! * Minimal set of dependencies
@@ -19,8 +17,6 @@
 //! [`tokio`]: https://docs.rs/tokio
 //! [`smol`]: https://docs.rs/smol
 //! [`std::net`]: https://doc.rust-lang.org/std/net
-//! [`A`]: crate::records::data::A
-//! [`AAAA`]: crate::records::data::Aaaa
 
 //! # Library Structure
 //!
