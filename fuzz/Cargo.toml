@@ -24,3 +24,9 @@ name = "rrset_from_msg"
 path = "fuzz_targets/rrset_from_msg.rs"
 test = false
 doc = false
+
+[[bin]]
+name = "message_records"
+path = "fuzz_targets/message_records.rs"
+test = false
+doc = false
