@@ -130,7 +130,7 @@ pub fn render(crate_name: &str) -> TokenStream {
 
     quote! {
         use crate::{
-            clients::{config::{ProtocolStrategy, Recursion, ClientConfig, EDns}, reply::answer_flags},
+            clients::{config::{ProtocolStrategy, ClientConfig, EDns}, reply::answer_flags},
             constants::DNS_MESSAGE_BUFFER_MIN_LENGTH,
             message::{Flags, QueryWriter},
             names::Name,
@@ -312,7 +312,7 @@ pub fn render(crate_name: &str) -> TokenStream {
                 let mut qw = QueryWriter::new(&mut self.msg);
                 self.msg_id = qw.message_id();
                 let msg_len = qw.write(self.qname, self.qtype, self.qclass,
-                                       self.config.recursion_ == Recursion::On, opt)?;
+                                       self.config.query_flags(), opt)?;
                 self.msg.truncate(msg_len);
                 Ok(())
             }
