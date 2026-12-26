@@ -25,6 +25,37 @@ pub struct Caa {
 
 rr_data!(Caa, Type::CAA);
 
+impl Caa {
+    /// The `issue` tag: Authorization Entry by Domain.
+    pub const TAG_ISSUE: &[u8] = b"issue";
+
+    /// The `issuewild` tag: Authorization Entry by Wildcard Domain.
+    pub const TAG_ISSUEWILD: &[u8] = b"issuewild";
+
+    /// The `iodef` tag: Report incident by IODEF report.
+    pub const TAG_IODEF: &[u8] = b"iodef";
+
+    /// The `issuemail` tag: Authorization Entry by Email Address.
+    ///
+    /// [RFC 9495](https://www.rfc-editor.org/rfc/rfc9495.html)
+    pub const TAG_ISSUEMAIL: &[u8] = b"issuemail";
+
+    /// Returns the Issuer Critical flag.
+    #[inline]
+    pub fn issuer_critical(&self) -> bool {
+        (self.flags & 0x80) != 0
+    }
+
+    /// Returns whether the tag is `tag`, ignoring ASCII case.
+    ///
+    /// [RFC 8659 section 4.1](https://www.rfc-editor.org/rfc/rfc8659.html#section-4.1) makes
+    /// the matching of tags case insensitive.
+    #[inline]
+    pub fn has_tag(&self, tag: &[u8]) -> bool {
+        self.tag.eq_ignore_ascii_case(tag)
+    }
+}
+
 impl RrDataReader<Caa> for Cursor<'_> {
     fn read_rr_data(&mut self, _rd_len: usize) -> Result<Caa> {
         let flags = self.u8()?;
@@ -86,5 +117,52 @@ mod tests {
                 value: Vec::new(),
             }
         );
+    }
+
+    // Only bit 0 of the flags octet, the most significant bit, is the Issuer
+    // Critical flag.
+    #[test]
+    fn test_issuer_critical() {
+        // the flag alone, and with the other bits set
+        for flags in [0x80, 0xff] {
+            let caa = Caa {
+                flags,
+                ..Default::default()
+            };
+            assert!(caa.issuer_critical());
+        }
+
+        // no flag, and every other bit set
+        for flags in [0x00, 0x7f] {
+            let caa = Caa {
+                flags,
+                ..Default::default()
+            };
+            assert!(!caa.issuer_critical());
+        }
+    }
+
+    // A tag matches in any ASCII case, and only as a whole.
+    #[test]
+    fn test_has_tag() {
+        // the tag of a record, in the lower, upper or mixed case that a server may send
+        for tag in [&b"issue"[..], b"ISSUE", b"IsSuE"] {
+            let caa = Caa {
+                tag: tag.to_vec(),
+                ..Default::default()
+            };
+            assert!(caa.has_tag(Caa::TAG_ISSUE));
+        }
+
+        // an issuewild record matches its own tag, but neither issue, which is its
+        // prefix, nor another tag
+        let caa = Caa {
+            tag: b"issuewild".to_vec(),
+            ..Default::default()
+        };
+        assert!(!caa.has_tag(Caa::TAG_ISSUE));
+        assert!(caa.has_tag(Caa::TAG_ISSUEWILD));
+        assert!(!caa.has_tag(Caa::TAG_IODEF));
+        assert!(!caa.has_tag(Caa::TAG_ISSUEMAIL));
     }
 }
