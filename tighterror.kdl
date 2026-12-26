@@ -75,6 +75,7 @@ module errors {
         error TOO_MANY_POINTERS num=9 display="domain name pointer count exceeds allowed limit 32"
         error BAD_LABEL_TYPE num=10 display="domain name label type is invalid"
         error BAD_POINTER num=11 display="domain name label pointer exceeds buffer max offset"
+        error UNEXPECTED_RESPONSE num=12 display="response does not answer the query"
     }
     category Response num=5 {
         spec { doc "Response codes other than NOERROR that a server answered with." }
