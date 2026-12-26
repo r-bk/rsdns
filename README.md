@@ -57,6 +57,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 7766] - DNS Transport over TCP: the message length field, matching a reply to its query,
   and TCP after a truncated UDP reply; one query per connection
 * [RFC 8659] - `CAA`
+* [RFC 9460] - `SVCB` and `HTTPS`
 
 [RFC 1034]: https://www.rfc-editor.org/rfc/rfc1034.html
 [RFC 1035]: https://www.rfc-editor.org/rfc/rfc1035.html
@@ -74,6 +75,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 7208]: https://www.rfc-editor.org/rfc/rfc7208.html
 [RFC 7766]: https://www.rfc-editor.org/rfc/rfc7766.html
 [RFC 8659]: https://www.rfc-editor.org/rfc/rfc8659.html
+[RFC 9460]: https://www.rfc-editor.org/rfc/rfc9460.html
 
 ## Changelog
 
