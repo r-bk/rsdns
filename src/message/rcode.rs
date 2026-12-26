@@ -102,7 +102,7 @@ impl RCode {
     /// Refused - the name server refuses to perform the specified operation for policy reasons.
     pub const REFUSED: RCode = RCode::new(5);
     /// Bad version
-    /// [RFC 2671 section 4.6](https://www.rfc-editor.org/rfc/rfc2671.html#section-4.6)
+    /// [RFC 6891 section 6.1.3](https://www.rfc-editor.org/rfc/rfc6891.html#section-6.1.3)
     pub const BADVERS: RCode = RCode::new(16);
 
     #[cfg(test)]
