@@ -9,6 +9,9 @@ pub use rfc1035::*;
 mod rfc2782;
 pub use rfc2782::*;
 
+mod rfc3403;
+pub use rfc3403::*;
+
 mod rfc3596;
 pub use rfc3596::*;
 
@@ -80,4 +83,6 @@ pub enum RecordData {
     Sshfp(rfc4255::Sshfp),
     /// TLS certificate association.
     Tlsa(rfc6698::Tlsa),
+    /// Naming authority pointer.
+    Naptr(Box<rfc3403::Naptr>),
 }

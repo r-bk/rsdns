@@ -32,13 +32,34 @@ pub struct Records<'a> {
 }
 
 macro_rules! rrr {
-    ($self:ident, $rt:expr, $rr:ident, $pos:ident, $rclass:ident, $ttl:ident, $rdlen:ident) => {{
+    ($self:ident, $rt:expr, $rr:ident, $pos:ident, $rclass:ident, $ttl:ident, $rdlen:ident) => {
+        rrr!(
+            $self,
+            $rt,
+            $rr,
+            $pos,
+            $rclass,
+            $ttl,
+            $rdlen,
+            core::convert::identity
+        )
+    };
+    (
+        $self:ident,
+        $rt:expr,
+        $rr:ident,
+        $pos:ident,
+        $rclass:ident,
+        $ttl:ident,
+        $rdlen:ident,
+        $wrap:path
+    ) => {{
         ResourceRecord {
             name: $self.cursor.clone_with_pos($pos).read()?,
             rclass: $rclass,
             rtype: $rt,
             $ttl,
-            rdata: RecordData::$rr($self.cursor.read_rdata($rdlen)?),
+            rdata: RecordData::$rr($wrap($self.cursor.read_rdata($rdlen)?)),
         }
     }};
 }
@@ -145,6 +166,16 @@ impl<'a> Records<'a> {
                         rdlen
                     ),
                     Type::TLSA => rrr!(self, Type::TLSA, Tlsa, domain_name_pos, rclass, ttl, rdlen),
+                    Type::NAPTR => rrr!(
+                        self,
+                        Type::NAPTR,
+                        Naptr,
+                        domain_name_pos,
+                        rclass,
+                        ttl,
+                        rdlen,
+                        Box::new
+                    ),
                     /* Type::OPT => OPT record is supported in MessageReader only */
                     _ => {
                         return kind::UNEXPECTED_TYPE.into();
