@@ -13,6 +13,8 @@ use std::{
 #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))]
 const INTERFACE_NAME_MAX_LENGTH: usize = 16; // socket(7), IFNAMSIZ
 
+const QUERY_TIMEOUT_MIN: Duration = Duration::from_millis(1);
+
 #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))]
 type InterfaceName = arrayvec::ArrayString<INTERFACE_NAME_MAX_LENGTH>;
 
@@ -242,10 +244,13 @@ impl ClientConfig {
     /// During its lifetime a query may be resent several times before timing out.
     ///
     /// This option may be `None`, in which case an unanswered UDP query is never retried.
+    /// A duration shorter than 1 ms fails the creation of a client that sends
+    /// queries over UDP with [`QUERY_TIMEOUT_TOO_SHORT`].
     ///
     /// Default: `2 sec`.
     ///
     /// [`query_lifetime`]: Self::query_lifetime
+    /// [`QUERY_TIMEOUT_TOO_SHORT`]: crate::errors::kind::QUERY_TIMEOUT_TOO_SHORT
     pub fn query_timeout(&self) -> Option<Duration> {
         self.query_timeout_
     }
@@ -303,6 +308,12 @@ impl ClientConfig {
     pub(crate) fn check(&self) -> Result<()> {
         if !self.has_nameserver() {
             return kind::NO_NAMESERVERS.into();
+        }
+
+        if self.protocol_strategy_ != ProtocolStrategy::Tcp
+            && self.query_timeout_.is_some_and(|t| t < QUERY_TIMEOUT_MIN)
+        {
+            return kind::QUERY_TIMEOUT_TOO_SHORT.into();
         }
 
         if let EDns::On {
@@ -434,5 +445,39 @@ impl Default for ClientConfig {
                 udp_payload_size: 1232,
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Checks that a query timeout shorter than 1 ms is rejected when queries
+    // go over UDP, simulating timeouts that end before an answer can arrive,
+    // and accepted with the TCP strategy, which does not use it.
+    #[test]
+    fn test_check_query_timeout() {
+        let conf = ClientConfig::with_nameserver(SocketAddr::from(([127, 0, 0, 1], 53)));
+        let check = |strategy, timeout| {
+            conf.clone()
+                .set_protocol_strategy(strategy)
+                .set_query_timeout(timeout)
+                .check()
+        };
+
+        // zero and just under 1 ms are rejected with UDP first and with UDP only
+        for strategy in [ProtocolStrategy::Udp, ProtocolStrategy::NoTcp] {
+            for timeout in [Duration::ZERO, Duration::from_micros(999)] {
+                let res = check(strategy, Some(timeout));
+                assert!(matches!(res, Err(e) if e.kind() == kind::QUERY_TIMEOUT_TOO_SHORT));
+            }
+        }
+
+        // 1 ms and no timeout pass
+        assert!(check(ProtocolStrategy::Udp, Some(QUERY_TIMEOUT_MIN)).is_ok());
+        assert!(check(ProtocolStrategy::Udp, None).is_ok());
+
+        // the TCP strategy takes any timeout
+        assert!(check(ProtocolStrategy::Tcp, Some(Duration::ZERO)).is_ok());
     }
 }
