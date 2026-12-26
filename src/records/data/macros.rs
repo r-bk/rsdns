@@ -45,3 +45,36 @@ macro_rules! rr_dn_data {
         }
     };
 }
+
+macro_rules! u8_registry {
+    ($T:ident) => {
+        impl $T {
+            /// Returns the numerical value.
+            #[inline]
+            pub const fn value(self) -> u8 {
+                self.0
+            }
+        }
+
+        impl From<u8> for $T {
+            #[inline]
+            fn from(v: u8) -> Self {
+                Self(v)
+            }
+        }
+
+        impl From<$T> for u8 {
+            #[inline]
+            fn from(v: $T) -> Self {
+                v.0
+            }
+        }
+
+        impl core::fmt::Display for $T {
+            #[inline]
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                core::fmt::Display::fmt(&self.0, f)
+            }
+        }
+    };
+}
