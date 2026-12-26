@@ -328,6 +328,40 @@ impl RrDataReader<Svcb> for Cursor<'_> {
     }
 }
 
+/// HTTPS service binding, the `SVCB`-compatible type of the `http` and `https` schemes.
+///
+/// [RFC 9460 section 9](https://www.rfc-editor.org/rfc/rfc9460.html#section-9)
+#[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
+pub struct Https {
+    /// The priority of the record, lowest first. Priority 0 makes the record an alias
+    /// (AliasMode), whose parameters a client ignores.
+    pub priority: u16,
+
+    /// The domain name of the alias target, or of the alternative endpoint.
+    pub target: Name,
+
+    /// The parameters, in strictly increasing order of their keys. Every key that `mandatory`
+    /// lists is present, and `no-default-alpn` comes with `alpn`.
+    pub params: Vec<SvcParam>,
+}
+
+rr_data!(Https, Type::HTTPS);
+
+impl RrDataReader<Https> for Cursor<'_> {
+    fn read_rr_data(&mut self, rd_len: usize) -> Result<Https> {
+        let Svcb {
+            priority,
+            target,
+            params,
+        } = self.read_rr_data(rd_len)?;
+        Ok(Https {
+            priority,
+            target,
+            params,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -582,6 +616,27 @@ mod tests {
         let svcb = read(NEXT, 136).expect("failed to read SVCB record data");
         let keys: Vec<u16> = svcb.params.iter().map(|p| p.key().value()).collect();
         assert_eq!(keys, [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 65280]);
+    }
+
+    // HTTPS has the format of SVCB: the first record reads with the same
+    // fields, and its malformed forms fail the same way.
+    #[test]
+    fn test_https() {
+        // the first record of NEXT read as both types
+        let svcb = read(NEXT, 136).expect("failed to read SVCB record data");
+        let https: Https = Cursor::new(NEXT)
+            .read_rdata(136)
+            .expect("failed to read HTTPS record data");
+        assert_eq!(https.priority, svcb.priority);
+        assert_eq!(https.target, svcb.target);
+        assert_eq!(https.params, svcb.params);
+
+        // an rdata cut inside a parameter, and parameters out of order
+        let res: Result<Https> = Cursor::new(NEXT).read_rdata(135);
+        assert!(matches!(res, Err(e) if e.kind() == kind::END_OF_WINDOW));
+        let bad = rdata(&[(3, b"\x01\xbb"), (1, b"\x02h2")]);
+        let res: Result<Https> = Cursor::new(&bad).read_rdata(bad.len());
+        assert!(matches!(res, Err(e) if e.kind() == kind::BAD_RECORD_DATA));
     }
 
     // The key converts from and to u16, has the name of its constant, and

@@ -398,6 +398,36 @@ const M10: [u8; 126] = [
     0x00, 0x00, 0x00, 0x00, 0x00, 0x01,                                     // |......|       120
 ];
 
+// ; <<>> HTTPS query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     HTTPS
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     HTTPS  1 . alpn="h3,h2" ipv4hint=192.0.2.1
+// example.com.            300    IN     HTTPS  2 svc.example.com. alpn="h2" no-default-alpn port=8443
+#[rustfmt::skip]
+const M11: [u8; 110] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. HTTPS IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x41, 0x00, 0x01,                                           // |..A..|        24
+    // Answer 1 header: ptr->12, type=65, class=1, ttl=300, rdlen=21
+    0xc0, 0x0c, 0x00, 0x41, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x15, // |...A.....,..| 29
+    // Answer 1 RDATA: priority=1, target=., alpn, ipv4hint
+    0x00, 0x01, 0x00, 0x00, 0x01, 0x00, 0x06, 0x02, 0x68, 0x33, 0x02, 0x68, // |........h3.h| 41
+    0x32, 0x00, 0x04, 0x00, 0x04, 0xc0, 0x00, 0x02, 0x01,                   // |2........|    53
+    // Answer 2 header: ptr->12, type=65, class=1, ttl=300, rdlen=36
+    0xc0, 0x0c, 0x00, 0x41, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x24, // |...A.....,.$| 62
+    // Answer 2 RDATA: priority=2, target=svc.example.com., alpn, no-default-alpn, port
+    0x00, 0x02, 0x03, 0x73, 0x76, 0x63, 0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, // |...svc.examp| 74
+    0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, 0x00, 0x00, 0x01, 0x00, 0x03, 0x02, // |le.com......| 86
+    0x68, 0x32, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x02, 0x20, 0xfb, // |h2........ .| 98
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -1545,6 +1575,123 @@ fn test_svcb_records_iterator_bad_params() {
 
     // the first answer fails, and no record is read after it
     assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::BAD_RECORD_DATA));
+    assert!(records.next().is_none());
+}
+
+// The two HTTPS answers of M11, in message order.
+fn m11_https() -> Vec<Https> {
+    vec![
+        Https {
+            priority: 1,
+            target: Name::root(),
+            params: vec![
+                SvcParam::Alpn(vec![b"h3".to_vec(), b"h2".to_vec()]),
+                SvcParam::Ipv4Hint(vec![Ipv4Addr::new(192, 0, 2, 1)]),
+            ],
+        },
+        Https {
+            priority: 2,
+            target: Name::from_str("svc.example.com.").unwrap(),
+            params: vec![
+                SvcParam::Alpn(vec![b"h2".to_vec()]),
+                SvcParam::NoDefaultAlpn,
+                SvcParam::Port(8443),
+            ],
+        },
+    ]
+}
+
+// Reads the two HTTPS answers of M11 with MessageReader, record header first and
+// record data second, and checks the fields of each.
+#[test]
+fn test_https_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M11[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::HTTPS);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Https>(header.marker())
+                .expect("failed to read HTTPS record data"),
+        );
+    }
+
+    // one record uses the owner name, and the other names its endpoint
+    assert_eq!(records, m11_https());
+}
+
+// Reads M11 through the records iterator of MessageIterator and checks that it
+// returns both HTTPS answers as RecordData::Https.
+#[test]
+fn test_https_records_iterator() {
+    let mi = MessageIterator::new(&M11[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the HTTPS answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::HTTPS);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m11_https().into_iter().map(RecordData::Https).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M11 as a RecordSet, which selects the answers by the type that Https
+// declares, and checks that it holds every HTTPS answer.
+#[test]
+fn test_https_record_set() {
+    // read the HTTPS answers of M11 into a RecordSet
+    let rrset = RecordSet::<Https>::from_msg(&M11[..]).expect("failed to read HTTPS records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m11_https());
+}
+
+// Simulates a malformed first HTTPS answer by shrinking its rdata length to 2,
+// which leaves no room for its target, and checks that the records iterator
+// returns the error once and then stops.
+#[test]
+fn test_https_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M11;
+    msg[39..41].copy_from_slice(&[0x00, 0x02]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
     assert!(records.next().is_none());
 }
 
