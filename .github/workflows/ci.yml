@@ -31,24 +31,11 @@ jobs:
         runs_on:
           - ubuntu-latest
           - windows-latest
-        feature:
-          - net-std
-          - net-tokio
-          - net-smol
-          - all
-          - ""
-        include:
-          - runs_on: ubuntu-latest
-            feature: net-tokio,socket2
-            rust: stable
-          - runs_on: ubuntu-latest
-            feature: net-tokio,socket2
-            rust: beta
-          - runs_on: ubuntu-latest
-            feature: net-tokio,socket2
-            rust: 1.95.0 # MSRV
     env:
       RUSTFLAGS: --deny warnings
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@v1
@@ -56,42 +43,47 @@ jobs:
           toolchain: ${{ matrix.rust }}
           components: clippy
 
-      - name: build rsdns
-        if: ${{ matrix.feature != 'all' && matrix.feature != '' }}
-        run: cargo build --no-default-features --features ${{ matrix.feature }}
+      - name: no default features
+        if: ${{ !cancelled() }}
+        run: |
+          cargo build --no-default-features
+          cargo test --no-default-features
+          cargo clippy --no-default-features --all-targets
 
-      - name: build all rsdns
-        if: ${{ matrix.feature == 'all' }}
-        run: cargo build --all-features
+      - name: net-std
+        if: ${{ !cancelled() }}
+        run: |
+          cargo build --no-default-features --features net-std
+          cargo test --no-default-features --features net-std
+          cargo clippy --no-default-features --features net-std --all-targets
 
-      - name: build no-default-features rsdns
-        if: ${{ matrix.feature == '' }}
-        run: cargo build --no-default-features
+      - name: net-tokio
+        if: ${{ !cancelled() }}
+        run: |
+          cargo build --no-default-features --features net-tokio
+          cargo test --no-default-features --features net-tokio
+          cargo clippy --no-default-features --features net-tokio --all-targets
 
-      - name: test rsdns
-        if: ${{ matrix.feature != 'all' && matrix.feature != '' }}
-        run: cargo test --no-default-features --features ${{ matrix.feature }}
+      - name: net-tokio,socket2
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          cargo build --no-default-features --features net-tokio,socket2
+          cargo test --no-default-features --features net-tokio,socket2
+          cargo clippy --no-default-features --features net-tokio,socket2 --all-targets
 
-      - name: test all rsdns
-        if: ${{ matrix.feature == 'all' }}
-        run: cargo test --all-features
+      - name: net-smol
+        if: ${{ !cancelled() }}
+        run: |
+          cargo build --no-default-features --features net-smol
+          cargo test --no-default-features --features net-smol
+          cargo clippy --no-default-features --features net-smol --all-targets
 
-      - name: test no-default-features rsdns
-        if: ${{ matrix.feature == '' }}
-        run: cargo test --no-default-features
-
-      - name: lint rsdns
-        if: ${{ matrix.feature != 'all' && matrix.feature != '' }}
-        run: cargo clippy --no-default-features --features ${{ matrix.feature }}
-          --all-targets
-
-      - name: lint all rsdns
-        if: ${{ matrix.feature == 'all' }}
-        run: cargo clippy --all-features --all-targets
-
-      - name: lint no-default-features rsdns
-        if: ${{ matrix.feature == '' }}
-        run: cargo clippy --no-default-features --all-targets
+      - name: all features
+        if: ${{ !cancelled() }}
+        run: |
+          cargo build --all-features
+          cargo test --all-features
+          cargo clippy --all-features --all-targets
 
   common-ci:
     runs-on: ubuntu-latest
