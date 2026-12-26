@@ -124,26 +124,6 @@ jobs:
 
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.x"
-
-      - name: Update fuzz Cargo.toml
-        shell: python
-        run: |
-          lines = []
-          with open("fuzz/Cargo.toml", "r") as cargo:
-              lines = cargo.readlines()
-
-          for i in range(len(lines)):
-              if lines[i] == '# path = ".."\n':
-                  lines[i] = 'path = ".."\n'
-                  print('rsdns path set to ".."')
-
-          with open("fuzz/Cargo.toml", "w") as cargo:
-              cargo.write(''.join(lines))
-          print('Cargo.toml updated successfully')
-
       - uses: dtolnay/rust-toolchain@v1
         with:
           toolchain: nightly
