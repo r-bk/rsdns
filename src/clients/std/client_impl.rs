@@ -147,6 +147,16 @@ impl ClientCtx<'_, '_, '_, '_> {
         Self::set_timeout_tcp(&sock, self.lifetime_left()?)?;
         sock.read_exact(&mut self.buf[..response_size])?;
 
+        answer_flags(
+            &self.buf[..response_size],
+            self.msg_id,
+            &self.name,
+            self.qtype,
+            self.qclass,
+            false,
+        )
+        .ok_or(kind::UNEXPECTED_RESPONSE)?;
+
         Ok(response_size)
     }
 
@@ -178,6 +188,7 @@ impl ClientCtx<'_, '_, '_, '_> {
                 &self.name,
                 self.qtype,
                 self.qclass,
+                true,
             ) {
                 return Ok((size, flags));
             }

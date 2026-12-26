@@ -252,6 +252,16 @@ pub fn render(crate_name: &str) -> TokenStream {
 
                 sock.read_exact(&mut self.buf[..response_size]).await?;
 
+                answer_flags(
+                    &self.buf[..response_size],
+                    self.msg_id,
+                    &self.name,
+                    self.qtype,
+                    self.qclass,
+                    false,
+                )
+                .ok_or(kind::UNEXPECTED_RESPONSE)?;
+
                 Ok(response_size)
             }
 
@@ -281,6 +291,7 @@ pub fn render(crate_name: &str) -> TokenStream {
                         &self.name,
                         self.qtype,
                         self.qclass,
+                        true,
                     ) {
                         return Ok((size, flags));
                     }

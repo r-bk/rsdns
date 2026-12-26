@@ -10,11 +10,15 @@ pub(crate) fn answer_flags(
     name: &Name,
     qtype: Type,
     qclass: Class,
+    need_question: bool,
 ) -> Option<Flags> {
     let mut mr = MessageReader::new(reply).ok()?;
     let header = mr.header().ok()?;
     if header.id != id || header.flags.message_type() != MessageType::Response {
         return None;
+    }
+    if header.qd_count == 0 && !need_question {
+        return Some(header.flags);
     }
     let question = mr.the_question().ok()?;
     (question.qtype == qtype && question.qclass == qclass && question.qname == *name)
@@ -43,7 +47,7 @@ mod tests {
     fn test_answer_flags() {
         // the query: ID 0x1234, example.com. A IN
         let name = Name::from_str("example.com.").unwrap();
-        let answer = |msg: &[u8]| answer_flags(msg, 0x1234, &name, Type::A, Class::IN);
+        let answer = |msg: &[u8]| answer_flags(msg, 0x1234, &name, Type::A, Class::IN, true);
 
         // the reply to the query gives its flags
         let flags = answer(&reply(QUESTION)).expect("the reply is not taken");
@@ -67,10 +71,12 @@ mod tests {
         assert!(answer(&reply(b"\x07example\x03com\x00\x00\x1c\x00\x01")).is_none());
         assert!(answer(&reply(b"\x07example\x03com\x00\x00\x01\x00\x03")).is_none());
 
-        // no question
+        // no question, taken only where the question is not needed
         let mut msg = reply(b"");
         msg[5] = 0;
         assert!(answer(&msg).is_none());
+        let flags = answer_flags(&msg, 0x1234, &name, Type::A, Class::IN, false);
+        assert_eq!(flags.map(u16::from), Some(0x8180));
 
         // a message cut inside the header
         assert!(answer(&reply(QUESTION)[..6]).is_none());
