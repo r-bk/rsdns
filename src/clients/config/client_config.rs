@@ -4,6 +4,7 @@ use crate::{
     clients::{EDns, ProtocolStrategy, Recursion},
     constants::{DNS_MESSAGE_BUFFER_MIN_LENGTH, DNS_MESSAGE_MAX_LENGTH},
     errors::kind,
+    message::Flags,
 };
 use std::{
     net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6},
@@ -303,6 +304,11 @@ impl ClientConfig {
         self
     }
 
+    #[inline]
+    pub(crate) fn query_flags(&self) -> Flags {
+        *Flags::new().set_recursion_desired(self.recursion_ == Recursion::On)
+    }
+
     #[allow(dead_code)] // clients module may be disabled
     #[inline]
     pub(crate) fn check(&self) -> Result<()> {
@@ -479,5 +485,18 @@ mod tests {
 
         // the TCP strategy takes any timeout
         assert!(check(ProtocolStrategy::Tcp, Some(Duration::ZERO)).is_ok());
+    }
+
+    // Checks the header flags of a query for each setting of recursion, the
+    // default configuration first.
+    #[test]
+    fn test_query_flags() {
+        // by default a query sets RD alone
+        let conf = ClientConfig::new();
+        assert_eq!(u16::from(conf.query_flags()), 0x0100);
+
+        // recursion off sets no flag
+        let flags = conf.set_recursion(Recursion::Off).query_flags();
+        assert_eq!(u16::from(flags), 0x0000);
     }
 }

@@ -28,12 +28,12 @@ impl<'a> QueryWriter<'a> {
         qname: &str,
         qtype: Type,
         qclass: Class,
-        recursion_desired: bool,
+        flags: Flags,
         opt: Option<Opt>,
     ) -> Result<usize> {
         let header = Header {
             id: self.id,
-            flags: *Flags::new().set_recursion_desired(recursion_desired),
+            flags,
             qd_count: 1,
             ar_count: u16::from(opt.is_some()),
             ..Default::default()
@@ -70,7 +70,13 @@ mod tests {
         let mut qw = QueryWriter::new(&mut query[..]);
 
         let size = qw
-            .write("host.example.com", Type::CNAME, Class::IN, true, None)
+            .write(
+                "host.example.com",
+                Type::CNAME,
+                Class::IN,
+                *Flags::new().set_recursion_desired(true),
+                None,
+            )
             .unwrap();
         assert_eq!(size, 34 + 2);
 
@@ -106,7 +112,13 @@ mod tests {
         let opt = Opt::from_msg(payload_size, ttl);
 
         let size = qw
-            .write("host.example.com", Type::CNAME, Class::IN, false, Some(opt))
+            .write(
+                "host.example.com",
+                Type::CNAME,
+                Class::IN,
+                Flags::new(),
+                Some(opt),
+            )
             .unwrap();
         assert_eq!(size, 34 + 11 + 2);
 

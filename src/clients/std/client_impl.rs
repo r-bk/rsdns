@@ -1,6 +1,6 @@
 use crate::{
     clients::{
-        config::{ClientConfig, EDns, ProtocolStrategy, Recursion},
+        config::{ClientConfig, EDns, ProtocolStrategy},
         reply::answer_flags,
     },
     constants::DNS_MESSAGE_BUFFER_MIN_LENGTH,
@@ -207,11 +207,16 @@ impl ClientCtx<'_, '_, '_, '_> {
             EDns::Off => None,
         };
 
-        let recursion = self.config.recursion_ == Recursion::On;
         let mut qw = QueryWriter::new(&mut self.msg);
 
         self.msg_id = qw.message_id();
-        let msg_len = qw.write(self.qname, self.qtype, self.qclass, recursion, opt)?;
+        let msg_len = qw.write(
+            self.qname,
+            self.qtype,
+            self.qclass,
+            self.config.query_flags(),
+            opt,
+        )?;
 
         self.msg.truncate(msg_len);
 
