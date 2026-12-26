@@ -132,8 +132,22 @@ jobs:
       - name: install cargo-fuzz
         run: cargo install cargo-fuzz
 
+      - name: restore the corpus
+        uses: actions/cache/restore@v6
+        with:
+          path: fuzz/corpus/rrset_from_msg
+          key: fuzz-corpus-rrset_from_msg-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-rrset_from_msg-
+
       - name: fuzz rrset_from_msg
         run: cargo fuzz run rrset_from_msg -- -max_total_time=5 -verbosity=0
+
+      - name: upload the crash
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-crash
+          path: fuzz/artifacts
 
   miri:
     runs-on: ubuntu-latest
