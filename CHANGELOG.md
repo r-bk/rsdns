@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - upgrade to `tighterror v0.1.3`.
 - (breaking) `MessageReader::name_ref_at` returns a `Result`, which fails
   when the name does not fill the data of the record exactly.
+- (breaking) creating a client fails with `kind::QUERY_TIMEOUT_TOO_SHORT`
+  when `query_timeout` is shorter than 1 ms and the protocol strategy sends
+  queries over UDP. Until now a timeout that ended before the query was sent,
+  such as zero, failed every UDP query of the std client with an I/O error,
+  and made the smol client resend the query without end.
 
 ### Fixed
 
@@ -21,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CNAME record whose data is shorter or longer than its name. Until now short
   data had the name read from the bytes after it, e.g. from the next record,
   and the extra bytes of long data were ignored.
+- the std client resends a UDP query whose timeout ends while a datagram for
+  another query arrives, e.g. a late answer to an earlier query, rather than
+  failing it with an I/O error.
 
 ## [0.27.0] - 2026-12-25
 
