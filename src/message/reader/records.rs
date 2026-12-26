@@ -134,6 +134,7 @@ impl<'a> Records<'a> {
                     Type::AAAA => rrr!(self, Type::AAAA, Aaaa, domain_name_pos, rclass, ttl, rdlen),
                     Type::CAA => rrr!(self, Type::CAA, Caa, domain_name_pos, rclass, ttl, rdlen),
                     Type::SPF => rrr!(self, Type::SPF, Spf, domain_name_pos, rclass, ttl, rdlen),
+                    Type::DS => rrr!(self, Type::DS, Ds, domain_name_pos, rclass, ttl, rdlen),
                     /* Type::OPT => OPT record is supported in MessageReader only */
                     _ => {
                         return kind::UNEXPECTED_TYPE.into();

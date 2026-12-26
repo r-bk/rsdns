@@ -12,6 +12,9 @@ pub use rfc2782::*;
 mod rfc3596;
 pub use rfc3596::*;
 
+mod rfc4034;
+pub use rfc4034::*;
+
 mod rfc6844;
 pub use rfc6844::*;
 
@@ -65,4 +68,6 @@ pub enum RecordData {
     Caa(rfc6844::Caa),
     /// Sender Policy Framework.
     Spf(rfc7208::Spf),
+    /// Delegation signer.
+    Ds(rfc4034::Ds),
 }

@@ -239,6 +239,36 @@ const M5: [u8; 91] = [
     0x65, 0x03, 0x63, 0x6f, 0x6d, 0x00,                                     // |e.com.|       85
 ];
 
+// ; <<>> DS query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     DS
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     DS     2371 13 2 9EB96D8BA9C723A2105CF49128E48E8760E7B7CAF28D0153F6468836 32E8B4E1
+// example.com.            300    IN     DS     2371 13 1 351B06C79EC28A35419E4C54B8B7F4DBADB3C7BE
+#[rustfmt::skip]
+const M6: [u8; 113] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. DS IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x2b, 0x00, 0x01,                                           // |..+..|        24
+    // Answer 1 header: ptr->12, type=43, class=1, ttl=300, rdlen=36
+    0xc0, 0x0c, 0x00, 0x2b, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x24, // |...+.....,.$| 29
+    // Answer 1 RDATA: key_tag=2371, algorithm=13, digest_type=2, SHA-256 digest
+    0x09, 0x43, 0x0d, 0x02, 0x9e, 0xb9, 0x6d, 0x8b, 0xa9, 0xc7, 0x23, 0xa2, // |.C....m...#.| 41
+    0x10, 0x5c, 0xf4, 0x91, 0x28, 0xe4, 0x8e, 0x87, 0x60, 0xe7, 0xb7, 0xca, // |.\..(...`...| 53
+    0xf2, 0x8d, 0x01, 0x53, 0xf6, 0x46, 0x88, 0x36, 0x32, 0xe8, 0xb4, 0xe1, // |...S.F.62...| 65
+    // Answer 2 header: ptr->12, type=43, class=1, ttl=300, rdlen=24
+    0xc0, 0x0c, 0x00, 0x2b, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x18, // |...+.....,..| 77
+    // Answer 2 RDATA: key_tag=2371, algorithm=13, digest_type=1, SHA-1 digest
+    0x09, 0x43, 0x0d, 0x01, 0x35, 0x1b, 0x06, 0xc7, 0x9e, 0xc2, 0x8a, 0x35, // |.C..5......5| 89
+    0x41, 0x9e, 0x4c, 0x54, 0xb8, 0xb7, 0xf4, 0xdb, 0xad, 0xb3, 0xc7, 0xbe, // |A.LT........| 101
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -768,6 +798,125 @@ fn test_spf_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M4;
     msg[39..41].copy_from_slice(&[0x00, 0x01]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two DS answers of M6, in message order.
+fn m6_ds() -> Vec<Ds> {
+    vec![
+        Ds {
+            key_tag: 2371,
+            algorithm: DnssecAlgorithm::ECDSAP256SHA256,
+            digest_type: DsDigestType::SHA256,
+            digest: vec![
+                0x9e, 0xb9, 0x6d, 0x8b, 0xa9, 0xc7, 0x23, 0xa2, 0x10, 0x5c, 0xf4, 0x91, 0x28, 0xe4,
+                0x8e, 0x87, 0x60, 0xe7, 0xb7, 0xca, 0xf2, 0x8d, 0x01, 0x53, 0xf6, 0x46, 0x88, 0x36,
+                0x32, 0xe8, 0xb4, 0xe1,
+            ],
+        },
+        Ds {
+            key_tag: 2371,
+            algorithm: DnssecAlgorithm::ECDSAP256SHA256,
+            digest_type: DsDigestType::SHA1,
+            digest: vec![
+                0x35, 0x1b, 0x06, 0xc7, 0x9e, 0xc2, 0x8a, 0x35, 0x41, 0x9e, 0x4c, 0x54, 0xb8, 0xb7,
+                0xf4, 0xdb, 0xad, 0xb3, 0xc7, 0xbe,
+            ],
+        },
+    ]
+}
+
+// Reads the two DS answers of M6 with MessageReader, record header first and
+// record data second, and checks the fields of each.
+#[test]
+fn test_ds_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M6[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::DS);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Ds>(header.marker())
+                .expect("failed to read DS record data"),
+        );
+    }
+
+    // the answers differ in the digest type and the digest
+    assert_eq!(records, m6_ds());
+}
+
+// Reads M6 through the records iterator of MessageIterator and checks that it
+// returns both DS answers as RecordData::Ds.
+#[test]
+fn test_ds_records_iterator() {
+    let mi = MessageIterator::new(&M6[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the DS answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::DS);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m6_ds().into_iter().map(RecordData::Ds).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M6 as a RecordSet, which selects the answers by the type that Ds
+// declares, and checks that it holds every DS answer.
+#[test]
+fn test_ds_record_set() {
+    // read the DS answers of M6 into a RecordSet
+    let rrset = RecordSet::<Ds>::from_msg(&M6[..]).expect("failed to read DS records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m6_ds());
+}
+
+// Simulates a malformed first DS answer by shrinking its rdata length to 4,
+// which leaves no room for the digest, and checks that the records iterator
+// returns the error once and then stops.
+#[test]
+fn test_ds_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M6;
+    msg[39..41].copy_from_slice(&[0x00, 0x04]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();
