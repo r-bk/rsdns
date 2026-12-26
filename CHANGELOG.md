@@ -12,9 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `Flags::authentic_data()` and `Flags::checking_disabled()` return the AD and
-  CD flags of the message header [RFC 4035]. The queries that rsdns writes set
-  neither the DO nor the AD flag, so a resolver leaves the AD flag clear in its
-  reply.
+  CD flags of the message header [RFC 4035].
 - `Caa::issuer_critical()` returns the Issuer Critical flag, and
   `Caa::has_tag()` compares the tag ignoring ASCII case [RFC 8659]. The
   `Caa::TAG_ISSUE`, `Caa::TAG_ISSUEWILD`, `Caa::TAG_IODEF` and
@@ -23,8 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `MessageReader::edns_options_at()` iterates over the EDNS options of an `OPT`
   record [RFC 6891 section 6.1.2], with `EdnsOptionCode` constants for the
   option codes.
+- `ClientConfig::set_authentic_data()` and
+  `ClientConfig::set_checking_disabled()` set the AD and CD flags in the queries
+  of the clients, which set neither by default. Set the AD flag to receive it
+  from a validating resolver [RFC 6840] in the response of `query_raw()`, as in
+  `ClientConfig::new().set_authentic_data(true)`.
 
 [RFC 4035]: https://www.rfc-editor.org/rfc/rfc4035.html#section-3.2
+[RFC 6840]: https://www.rfc-editor.org/rfc/rfc6840.html#section-5.8
 [RFC 6891 section 6.1.2]: https://www.rfc-editor.org/rfc/rfc6891.html#section-6.1.2
 [RFC 8659]: https://www.rfc-editor.org/rfc/rfc8659.html#section-4.1
 
