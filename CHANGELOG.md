@@ -53,6 +53,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   named constant, instead of a string such as `"__UNKNOWN_TYPE__"`. Their
   `Display` output is unchanged.
 
+### Fixed
+
+- `MessageIterator::records()` skips the OPT record whatever its UDP
+  payload size. Until now it failed with `UNEXPECTED_TYPE` when the payload
+  size was 1, 2, 3, 4 or 255.
+
 [RFC 3403]: https://www.rfc-editor.org/rfc/rfc3403.html
 [RFC 4034 section 5]: https://www.rfc-editor.org/rfc/rfc4034.html#section-5
 [RFC 4035]: https://www.rfc-editor.org/rfc/rfc4035.html#section-3.2
