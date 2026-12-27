@@ -1,5 +1,5 @@
 use crate::{
-    message::{Flags, MessageType, reader::MessageReader},
+    message::{Flags, MessageType, RCode, reader::MessageReader},
     names::Name,
     records::{Class, Type},
 };
@@ -10,14 +10,16 @@ pub(crate) fn answer_flags(
     name: &Name,
     qtype: Type,
     qclass: Class,
-    need_question: bool,
+    udp: bool,
 ) -> Option<Flags> {
     let mut mr = MessageReader::new(reply).ok()?;
     let header = mr.header().ok()?;
     if header.id != id || header.flags.message_type() != MessageType::Response {
         return None;
     }
-    if header.qd_count == 0 && !need_question {
+    if header.qd_count == 0
+        && (!udp || matches!(header.flags.response_code(), RCode::FORMERR | RCode::NOTIMP))
+    {
         return Some(header.flags);
     }
     let question = mr.the_question().ok()?;
@@ -41,8 +43,10 @@ mod tests {
     }
 
     // Checks that a reply is taken as the answer only when it is a response
-    // and its ID and its question match the query, simulating replies meant
-    // for other queries and the query sent back.
+    // and its ID and its question match the query, or it has no question and
+    // comes over TCP or reports FORMERR or NOTIMP. Simulates replies meant for
+    // other queries, the query sent back and errors sent with the header
+    // alone.
     #[test]
     fn test_answer_flags() {
         // the query: ID 0x1234, example.com. A IN
@@ -71,12 +75,24 @@ mod tests {
         assert!(answer(&reply(b"\x07example\x03com\x00\x00\x1c\x00\x01")).is_none());
         assert!(answer(&reply(b"\x07example\x03com\x00\x00\x01\x00\x03")).is_none());
 
-        // no question, taken only where the question is not needed
+        // no question with NOERROR, taken over TCP only
         let mut msg = reply(b"");
         msg[5] = 0;
         assert!(answer(&msg).is_none());
         let flags = answer_flags(&msg, 0x1234, &name, Type::A, Class::IN, false);
         assert_eq!(flags.map(u16::from), Some(0x8180));
+
+        // no question with FORMERR or NOTIMP, taken over UDP too
+        msg[3] = 0x81;
+        assert_eq!(answer(&msg).map(u16::from), Some(0x8181));
+        msg[3] = 0x84;
+        assert_eq!(answer(&msg).map(u16::from), Some(0x8184));
+
+        // no question with SERVFAIL, taken over TCP only
+        msg[3] = 0x82;
+        assert!(answer(&msg).is_none());
+        let flags = answer_flags(&msg, 0x1234, &name, Type::A, Class::IN, false);
+        assert_eq!(flags.map(u16::from), Some(0x8182));
 
         // a message cut inside the header
         assert!(answer(&reply(QUESTION)[..6]).is_none());
