@@ -2,7 +2,8 @@
 use {
     rsdns::{
         clients::{ClientConfig, ProtocolStrategy},
-        message::{Flags, reader::MessageReader},
+        message::{Flags, RecordsSection, reader::MessageReader},
+        records::{Opt, Type},
     },
     std::{
         io::{Read, Write},
@@ -31,12 +32,14 @@ fn serve() -> (SocketAddr, JoinHandle<()>) {
 }
 
 // The configuration to query the server at addr with: the default one, or
-// with set one that also sets AD and CD.
+// with set one that also sets AD, CD and DO.
 #[cfg(any(feature = "net-tokio", feature = "net-smol", feature = "net-std"))]
 fn config(addr: SocketAddr, set: bool) -> ClientConfig {
     let conf = ClientConfig::with_nameserver(addr).set_protocol_strategy(ProtocolStrategy::Tcp);
     if set {
-        conf.set_authentic_data(true).set_checking_disabled(true)
+        conf.set_authentic_data(true)
+            .set_checking_disabled(true)
+            .set_dnssec_ok(true)
     } else {
         conf
     }
@@ -48,16 +51,24 @@ fn flags(msg: &[u8]) -> Flags {
     MessageReader::new(msg).unwrap().header().unwrap().flags
 }
 
-// Checks that the std client sets AD and CD in a query only when the
+// The OPT record of a response, its only additional record.
+#[cfg(any(feature = "net-tokio", feature = "net-smol", feature = "net-std"))]
+fn opt(msg: &[u8]) -> Opt {
+    let mut mr = MessageReader::new(msg).unwrap();
+    mr.header().unwrap();
+    mr.seek(RecordsSection::Additional).unwrap();
+    let marker = mr.record_marker().unwrap();
+    assert_eq!(marker.rtype(), Type::OPT);
+    mr.opt_record(&marker).unwrap()
+}
+
+// Checks that the std client sets AD, CD and DO in a query only when the
 // configuration asks for them, simulating a server that echoes the query.
 #[cfg(feature = "net-std")]
 #[test]
 #[cfg_attr(miri, ignore)]
 fn test_std_query_flags() {
-    use rsdns::{
-        clients::std::Client,
-        records::{Class, Type},
-    };
+    use rsdns::{clients::std::Client, records::Class};
 
     for set in [false, true] {
         // query example.com. A over TCP from a server that echoes the query
@@ -70,24 +81,22 @@ fn test_std_query_flags() {
             .unwrap();
         server.join().unwrap();
 
-        // the query carried AD and CD only when they were set, and RD always
+        // the query carried AD, CD and DO only when they were set, and RD always
         let flags = flags(&buf[..len]);
         assert_eq!(flags.authentic_data(), set);
         assert_eq!(flags.checking_disabled(), set);
         assert!(flags.recursion_desired());
+        assert_eq!(opt(&buf[..len]).dnssec_ok(), set);
     }
 }
 
-// Checks that the tokio client sets AD and CD in a query only when the
+// Checks that the tokio client sets AD, CD and DO in a query only when the
 // configuration asks for them, simulating a server that echoes the query.
 #[cfg(feature = "net-tokio")]
 #[tokio::test]
 #[cfg_attr(miri, ignore)]
 async fn test_tokio_query_flags() {
-    use rsdns::{
-        clients::tokio::Client,
-        records::{Class, Type},
-    };
+    use rsdns::{clients::tokio::Client, records::Class};
 
     for set in [false, true] {
         // query example.com. A over TCP from a server that echoes the query
@@ -101,24 +110,22 @@ async fn test_tokio_query_flags() {
             .unwrap();
         server.join().unwrap();
 
-        // the query carried AD and CD only when they were set, and RD always
+        // the query carried AD, CD and DO only when they were set, and RD always
         let flags = flags(&buf[..len]);
         assert_eq!(flags.authentic_data(), set);
         assert_eq!(flags.checking_disabled(), set);
         assert!(flags.recursion_desired());
+        assert_eq!(opt(&buf[..len]).dnssec_ok(), set);
     }
 }
 
-// Checks that the smol client sets AD and CD in a query only when the
+// Checks that the smol client sets AD, CD and DO in a query only when the
 // configuration asks for them, simulating a server that echoes the query.
 #[cfg(feature = "net-smol")]
 #[test]
 #[cfg_attr(miri, ignore)]
 fn test_smol_query_flags() {
-    use rsdns::{
-        clients::smol::Client,
-        records::{Class, Type},
-    };
+    use rsdns::{clients::smol::Client, records::Class};
 
     for set in [false, true] {
         // query example.com. A over TCP from a server that echoes the query
@@ -135,10 +142,11 @@ fn test_smol_query_flags() {
         });
         server.join().unwrap();
 
-        // the query carried AD and CD only when they were set, and RD always
+        // the query carried AD, CD and DO only when they were set, and RD always
         let flags = flags(&buf[..len]);
         assert_eq!(flags.authentic_data(), set);
         assert_eq!(flags.checking_disabled(), set);
         assert!(flags.recursion_desired());
+        assert_eq!(opt(&buf[..len]).dnssec_ok(), set);
     }
 }

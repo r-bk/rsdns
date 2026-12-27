@@ -147,8 +147,8 @@ impl Flags {
     /// A validating resolver sets this flag in a response when it considers all record sets in
     /// the answer and authority sections authentic, and only when the query set the DO or the AD
     /// flag. The clients set the AD flag in a query only when `ClientConfig::set_authentic_data`
-    /// asks for it, and never set the DO flag. Rely on the flag only for a response from a
-    /// trusted resolver over a secure channel.
+    /// asks for it, and the DO flag only when `ClientConfig::set_dnssec_ok` asks for it. Rely on
+    /// the flag only for a response from a trusted resolver over a secure channel.
     ///
     /// [RFC 4035 section 3.2.3](https://www.rfc-editor.org/rfc/rfc4035.html#section-3.2.3),
     /// [RFC 4035 section 4.9.3](https://www.rfc-editor.org/rfc/rfc4035.html#section-4.9.3),

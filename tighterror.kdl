@@ -23,6 +23,7 @@ module errors {
         error UNSUPPORTED_CLASS num=8 display="class is not supported"
         error BIND_DEVICE_FAILED num=9 display="failed to bind the socket to the interface"
         error QUERY_TIMEOUT_TOO_SHORT num=10 display="bad parameter: query_timeout min value is 1 ms"
+        error EDNS_FLAG_WITHOUT_EDNS num=11 display="bad parameter: EDNS flags require EDNS"
     }
     category Name num=2 {
         spec {
