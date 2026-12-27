@@ -32,7 +32,7 @@ fn serve() -> (SocketAddr, JoinHandle<()>) {
 }
 
 // The configuration to query the server at addr with: the default one, or
-// with set one that also sets AD, CD and DO.
+// with set one that also sets AD, CD, DO and CO.
 #[cfg(any(feature = "net-tokio", feature = "net-smol", feature = "net-std"))]
 fn config(addr: SocketAddr, set: bool) -> ClientConfig {
     let conf = ClientConfig::with_nameserver(addr).set_protocol_strategy(ProtocolStrategy::Tcp);
@@ -40,6 +40,7 @@ fn config(addr: SocketAddr, set: bool) -> ClientConfig {
         conf.set_authentic_data(true)
             .set_checking_disabled(true)
             .set_dnssec_ok(true)
+            .set_compact_answers_ok(true)
     } else {
         conf
     }
@@ -62,8 +63,8 @@ fn opt(msg: &[u8]) -> Opt {
     mr.opt_record(&marker).unwrap()
 }
 
-// Checks that the std client sets AD, CD and DO in a query only when the
-// configuration asks for them, simulating a server that echoes the query.
+// Checks that the std client sets AD, CD, DO and CO in a query only when
+// the configuration asks for them, simulating a server that echoes the query.
 #[cfg(feature = "net-std")]
 #[test]
 #[cfg_attr(miri, ignore)]
@@ -81,17 +82,20 @@ fn test_std_query_flags() {
             .unwrap();
         server.join().unwrap();
 
-        // the query carried AD, CD and DO only when they were set, and RD always
+        // the query carried AD, CD, DO and CO only when they were set, and RD
+        // always
         let flags = flags(&buf[..len]);
         assert_eq!(flags.authentic_data(), set);
         assert_eq!(flags.checking_disabled(), set);
         assert!(flags.recursion_desired());
-        assert_eq!(opt(&buf[..len]).dnssec_ok(), set);
+        let opt = opt(&buf[..len]);
+        assert_eq!(opt.dnssec_ok(), set);
+        assert_eq!(opt.compact_answers_ok(), set);
     }
 }
 
-// Checks that the tokio client sets AD, CD and DO in a query only when the
-// configuration asks for them, simulating a server that echoes the query.
+// Checks that the tokio client sets AD, CD, DO and CO in a query only when
+// the configuration asks for them, simulating a server that echoes the query.
 #[cfg(feature = "net-tokio")]
 #[tokio::test]
 #[cfg_attr(miri, ignore)]
@@ -110,17 +114,20 @@ async fn test_tokio_query_flags() {
             .unwrap();
         server.join().unwrap();
 
-        // the query carried AD, CD and DO only when they were set, and RD always
+        // the query carried AD, CD, DO and CO only when they were set, and RD
+        // always
         let flags = flags(&buf[..len]);
         assert_eq!(flags.authentic_data(), set);
         assert_eq!(flags.checking_disabled(), set);
         assert!(flags.recursion_desired());
-        assert_eq!(opt(&buf[..len]).dnssec_ok(), set);
+        let opt = opt(&buf[..len]);
+        assert_eq!(opt.dnssec_ok(), set);
+        assert_eq!(opt.compact_answers_ok(), set);
     }
 }
 
-// Checks that the smol client sets AD, CD and DO in a query only when the
-// configuration asks for them, simulating a server that echoes the query.
+// Checks that the smol client sets AD, CD, DO and CO in a query only when
+// the configuration asks for them, simulating a server that echoes the query.
 #[cfg(feature = "net-smol")]
 #[test]
 #[cfg_attr(miri, ignore)]
@@ -142,11 +149,14 @@ fn test_smol_query_flags() {
         });
         server.join().unwrap();
 
-        // the query carried AD, CD and DO only when they were set, and RD always
+        // the query carried AD, CD, DO and CO only when they were set, and RD
+        // always
         let flags = flags(&buf[..len]);
         assert_eq!(flags.authentic_data(), set);
         assert_eq!(flags.checking_disabled(), set);
         assert!(flags.recursion_desired());
-        assert_eq!(opt(&buf[..len]).dnssec_ok(), set);
+        let opt = opt(&buf[..len]);
+        assert_eq!(opt.dnssec_ok(), set);
+        assert_eq!(opt.compact_answers_ok(), set);
     }
 }

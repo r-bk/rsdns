@@ -38,6 +38,17 @@ impl Opt {
     }
 
     #[cfg(any(client, test))]
+    #[must_use]
+    pub(crate) fn with_compact_answers_ok(mut self, value: bool) -> Self {
+        if value {
+            self.flags |= 0b0100_0000_0000_0000;
+        } else {
+            self.flags &= !0b0100_0000_0000_0000;
+        }
+        self
+    }
+
+    #[cfg(any(client, test))]
     fn ttl(&self) -> u32 {
         ((self.rcode_extension as u32) << 24) | ((self.version as u32) << 16) | self.flags as u32
     }
@@ -83,6 +94,14 @@ impl Opt {
     #[inline]
     pub fn dnssec_ok(&self) -> bool {
         (self.flags & 0b1000_0000_0000_0000) != 0
+    }
+
+    /// Returns the `Compact Answers OK` bit.
+    ///
+    /// [RFC 9824 section 5.1](https://www.rfc-editor.org/rfc/rfc9824.html#section-5.1)
+    #[inline]
+    pub fn compact_answers_ok(&self) -> bool {
+        (self.flags & 0b0100_0000_0000_0000) != 0
     }
 }
 
@@ -286,6 +305,31 @@ mod tests {
         let opt = opt.with_dnssec_ok(false);
         assert!(!opt.dnssec_ok());
         assert_eq!(opt.ttl(), 0x0001_0000);
+    }
+
+    // The CO flag is bit 14 of the TTL field of the OPT record, next to the DO
+    // flag, and setting or clearing it leaves the DO flag as it is.
+    #[test]
+    fn test_with_compact_answers_ok() {
+        // a new record leaves the flag clear
+        let opt = Opt::new(0, 1232);
+        assert!(!opt.compact_answers_ok());
+
+        // setting it sets bit 14 alone
+        let opt = opt.with_compact_answers_ok(true);
+        assert!(opt.compact_answers_ok());
+        assert!(!opt.dnssec_ok());
+        assert_eq!(opt.ttl(), 0x0000_4000);
+
+        // with the DO flag both bits are set
+        let opt = opt.with_dnssec_ok(true);
+        assert_eq!(opt.ttl(), 0x0000_c000);
+
+        // clearing it keeps the DO flag
+        let opt = opt.with_compact_answers_ok(false);
+        assert!(!opt.compact_answers_ok());
+        assert!(opt.dnssec_ok());
+        assert_eq!(opt.ttl(), 0x0000_8000);
     }
 
     // The data of an OPT record without options holds no option.

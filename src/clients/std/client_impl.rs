@@ -202,7 +202,11 @@ impl ClientCtx<'_, '_, '_, '_> {
                 udp_payload_size,
             } => {
                 let ups = (udp_payload_size as usize).min(self.buf.len());
-                Some(Opt::new(version, ups as u16).with_dnssec_ok(self.config.dnssec_ok_))
+                Some(
+                    Opt::new(version, ups as u16)
+                        .with_dnssec_ok(self.config.dnssec_ok_)
+                        .with_compact_answers_ok(self.config.compact_answers_ok_),
+                )
             }
             EDns::Off => None,
         };

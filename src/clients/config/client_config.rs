@@ -34,6 +34,7 @@ pub struct ClientConfig {
     pub(crate) authentic_data_: bool,
     pub(crate) checking_disabled_: bool,
     pub(crate) dnssec_ok_: bool,
+    pub(crate) compact_answers_ok_: bool,
     pub(crate) buffer_size_: usize,
     pub(crate) edns_: EDns,
 }
@@ -374,7 +375,7 @@ impl ClientConfig {
     /// A server that implements compact denial of existence answers a query with the DO flag for
     /// a name that does not exist with `NOERROR` rather than `NXDOMAIN`, and an NSEC record that
     /// lists the NXNAME type, so that `query_rrset` fails with `NO_ANSWER` rather than
-    /// `NXDOMAIN`.
+    /// `NXDOMAIN`. Set [`set_compact_answers_ok`] to ask such a server for `NXDOMAIN`.
     ///
     /// The DO flag needs EDNS: creating a client with this option and [`EDns::Off`] fails with
     /// [`EDNS_FLAG_WITHOUT_EDNS`]. The DNSSEC records make a response larger, so that more
@@ -388,6 +389,7 @@ impl ClientConfig {
     /// [RFC 9824 section 6](https://www.rfc-editor.org/rfc/rfc9824.html#section-6)
     ///
     /// [`set_authentic_data`]: Self::set_authentic_data
+    /// [`set_compact_answers_ok`]: Self::set_compact_answers_ok
     /// [`EDNS_FLAG_WITHOUT_EDNS`]: crate::errors::kind::EDNS_FLAG_WITHOUT_EDNS
     pub fn dnssec_ok(&self) -> bool {
         self.dnssec_ok_
@@ -408,6 +410,46 @@ impl ClientConfig {
     /// [`dnssec_ok`]: Self::dnssec_ok
     pub fn set_dnssec_ok(mut self, dnssec_ok: bool) -> Self {
         self.dnssec_ok_ = dnssec_ok;
+        self
+    }
+
+    /// Returns whether to set the CO flag in the query.
+    ///
+    /// The CO flag of the `OPT` record asks a server that implements compact denial of existence
+    /// to answer a query with the DO flag for a name that does not exist with `NXDOMAIN`, as it
+    /// answers a query without the DO flag. A server with compact denial of existence that does
+    /// not implement the CO flag still answers `NOERROR`. See [`dnssec_ok`].
+    ///
+    /// The CO flag needs EDNS: creating a client with this option and [`EDns::Off`] fails with
+    /// [`EDNS_FLAG_WITHOUT_EDNS`].
+    ///
+    /// Default: `false`
+    ///
+    /// [RFC 9824 section 5.1](https://www.rfc-editor.org/rfc/rfc9824.html#section-5.1)
+    ///
+    /// [`dnssec_ok`]: Self::dnssec_ok
+    /// [`EDNS_FLAG_WITHOUT_EDNS`]: crate::errors::kind::EDNS_FLAG_WITHOUT_EDNS
+    pub fn compact_answers_ok(&self) -> bool {
+        self.compact_answers_ok_
+    }
+
+    /// Sets whether to set the CO flag in the query.
+    ///
+    /// See [`compact_answers_ok`] for more information.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// # use rsdns::clients::ClientConfig;
+    /// let conf = ClientConfig::new()
+    ///     .set_dnssec_ok(true)
+    ///     .set_compact_answers_ok(true);
+    /// assert!(conf.compact_answers_ok());
+    /// ```
+    ///
+    /// [`compact_answers_ok`]: Self::compact_answers_ok
+    pub fn set_compact_answers_ok(mut self, compact_answers_ok: bool) -> Self {
+        self.compact_answers_ok_ = compact_answers_ok;
         self
     }
 
@@ -443,7 +485,7 @@ impl ClientConfig {
             if self.buffer_size_ > 0 && (udp_payload_size as usize) > self.buffer_size_ {
                 return kind::EDNS_PAYLOAD_SIZE_TOO_LARGE.into();
             }
-        } else if self.dnssec_ok_ {
+        } else if self.dnssec_ok_ || self.compact_answers_ok_ {
             return kind::EDNS_FLAG_WITHOUT_EDNS.into();
         }
 
@@ -560,6 +602,7 @@ impl Default for ClientConfig {
             authentic_data_: false,
             checking_disabled_: false,
             dnssec_ok_: false,
+            compact_answers_ok_: false,
             buffer_size_: DNS_MESSAGE_MAX_LENGTH,
             edns_: EDns::On {
                 version: 0,
@@ -621,6 +664,26 @@ mod tests {
         let res = off.clone().set_dnssec_ok(true).check();
         assert!(matches!(res, Err(e) if e.kind() == kind::EDNS_FLAG_WITHOUT_EDNS));
         assert!(off.check().is_ok());
+    }
+
+    // Checks that the CO flag is rejected without EDNS, simulating a
+    // configuration that asks for NXDOMAIN but sends no OPT record to carry
+    // the request, and accepted with it, with or without the DO flag.
+    #[test]
+    fn test_check_compact_answers_ok() {
+        let conf = ClientConfig::with_nameserver(SocketAddr::from(([127, 0, 0, 1], 53)));
+
+        // the CO flag is off by default
+        assert!(!conf.compact_answers_ok());
+
+        // the CO flag with EDNS passes, alone and with the DO flag
+        let co = conf.set_compact_answers_ok(true);
+        assert!(co.check().is_ok());
+        assert!(co.clone().set_dnssec_ok(true).check().is_ok());
+
+        // the CO flag without EDNS fails
+        let res = co.set_edns(EDns::Off).check();
+        assert!(matches!(res, Err(e) if e.kind() == kind::EDNS_FLAG_WITHOUT_EDNS));
     }
 
     // Checks the header flags of a query for each setting of recursion, AD
