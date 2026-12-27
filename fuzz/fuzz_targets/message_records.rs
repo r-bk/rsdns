@@ -63,6 +63,7 @@ fn read_record_data(mr: &mut MessageReader, marker: &RecordMarker) -> Result<()>
         Type::RRSIG => mr.record_data::<Rrsig>(marker).map(drop),
         Type::NSEC => mr.record_data::<Nsec>(marker).map(drop),
         Type::NSEC3 => mr.record_data::<Nsec3>(marker).map(drop),
+        Type::NSEC3PARAM => mr.record_data::<Nsec3param>(marker).map(drop),
         Type::OPT => {
             for option in mr.edns_options_at(marker)? {
                 option.ok();

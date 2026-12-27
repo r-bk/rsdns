@@ -114,6 +114,53 @@ impl RrDataReader<Nsec3> for Cursor<'_> {
     }
 }
 
+/// The flags of an NSEC3PARAM record.
+///
+/// It holds any value. The IANA
+/// [DNSSEC NSEC3PARAM Flags](https://www.iana.org/assignments/dnssec-nsec3-parameters)
+/// registry reserves bit 7 and assigns no flag. It displays as a number.
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
+pub struct Nsec3paramFlags(u8);
+
+bit_flags!(Nsec3paramFlags, u8);
+
+/// NSEC3 parameters.
+///
+/// [RFC 5155 section 4](https://www.rfc-editor.org/rfc/rfc5155.html#section-4)
+#[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
+pub struct Nsec3param {
+    /// The algorithm that hashes the owner names.
+    pub hash_algorithm: Nsec3HashAlgorithm,
+
+    /// The flags. RFC 5155 asks to ignore a record whose flags are not zero; this is not
+    /// checked.
+    pub flags: Nsec3paramFlags,
+
+    /// The number of times the hash is applied after the first one.
+    pub iterations: u16,
+
+    /// The salt appended to a name before it is hashed; may be empty.
+    pub salt: Vec<u8>,
+}
+
+rr_data!(Nsec3param, Type::NSEC3PARAM);
+
+impl RrDataReader<Nsec3param> for Cursor<'_> {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Nsec3param> {
+        let hash_algorithm = self.u8()?.into();
+        let flags = self.u8()?.into();
+        let iterations = self.u16_be()?;
+        let salt_len = self.u8()? as usize;
+        let salt = self.slice(salt_len)?.to_vec();
+        Ok(Nsec3param {
+            hash_algorithm,
+            flags,
+            iterations,
+            salt,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,6 +248,59 @@ mod tests {
         for (bits, opt_out) in cases {
             assert_eq!(Nsec3Flags::from(bits).opt_out(), opt_out, "{bits:#04x}");
         }
+    }
+
+    // NSEC3PARAM_NEXT carries the bytes of a valid NSEC3PARAM record past the
+    // rdata length that a test reads it with, standing for the record that
+    // follows in a message. A parser that ignores the rdata length would read
+    // them.
+    const NSEC3PARAM_NEXT: &[u8] = b"\x01\x00\x00\x0a\x02\xaa\xbb\x01\x00\x00\x00\x00";
+
+    // Parses the NSEC3PARAM data of the first rd_len bytes of buf.
+    fn read_nsec3param(buf: &[u8], rd_len: usize) -> Result<Nsec3param> {
+        Cursor::new(buf).read_rdata(rd_len)
+    }
+
+    // An rdata of length 4 has no room for the salt length.
+    #[test]
+    fn test_nsec3param_no_salt_length() {
+        assert!(
+            matches!(read_nsec3param(NSEC3PARAM_NEXT, 4), Err(e) if e.kind() == kind::END_OF_WINDOW)
+        );
+    }
+
+    // An rdata of length 6 ends inside the salt.
+    #[test]
+    fn test_nsec3param_truncated_salt() {
+        assert!(
+            matches!(read_nsec3param(NSEC3PARAM_NEXT, 6), Err(e) if e.kind() == kind::END_OF_WINDOW)
+        );
+    }
+
+    // The salt ends where its length says, and the record ends with it.
+    #[test]
+    fn test_nsec3param_salt_ends_with_rdata() {
+        // rdata length 7 ends with a salt of 2 octets
+        let nsec3param =
+            read_nsec3param(NSEC3PARAM_NEXT, 7).expect("failed to read NSEC3PARAM record data");
+        assert_eq!(
+            nsec3param,
+            Nsec3param {
+                hash_algorithm: Nsec3HashAlgorithm::SHA1,
+                flags: Nsec3paramFlags::default(),
+                iterations: 10,
+                salt: vec![0xaa, 0xbb],
+            }
+        );
+    }
+
+    // Octets after the salt are not part of any field, so an rdata that holds
+    // them fails.
+    #[test]
+    fn test_nsec3param_trailing_octets() {
+        assert!(
+            matches!(read_nsec3param(NSEC3PARAM_NEXT, 8), Err(e) if e.kind() == kind::CURSOR_WINDOW)
+        );
     }
 
     // The hash algorithm converts from and to u8, displays as a number, and

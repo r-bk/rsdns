@@ -16,7 +16,7 @@ static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
     /*  1 */ "TXT", "", "", "", "", "", "", "", "", "", "", "", "AAAA", "", "", "",
     /*  2 */ "", "SRV", "", "NAPTR", "", "", "", "", "", "OPT", "", "DS", "SSHFP", "", "RRSIG", "NSEC",
-    /*  3 */ "DNSKEY", "", "NSEC3", "", "TLSA", "", "", "", "", "", "", "", "", "", "", "",
+    /*  3 */ "DNSKEY", "", "NSEC3", "NSEC3PARAM", "TLSA", "", "", "", "", "", "", "", "", "", "", "",
     /*  4 */ "SVCB", "HTTPS", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  6 */ "", "", "", "SPF", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -37,7 +37,7 @@ static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
     0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 1,
-    1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -196,6 +196,10 @@ impl Type {
     /// [RFC 5155 section 3](https://www.rfc-editor.org/rfc/rfc5155.html#section-3)
     pub const NSEC3: Type = Type::new(50);
 
+    /// NSEC3 parameters
+    /// [RFC 5155 section 4](https://www.rfc-editor.org/rfc/rfc5155.html#section-4)
+    pub const NSEC3PARAM: Type = Type::new(51);
+
     /// TLS certificate association
     /// [RFC 6698 section 2.1](https://www.rfc-editor.org/rfc/rfc6698.html#section-2.1)
     pub const TLSA: Type = Type::new(52);
@@ -230,7 +234,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 35] = [
+    pub const VALUES: [Type; 36] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -257,6 +261,7 @@ impl Type {
         Self::NSEC,
         Self::DNSKEY,
         Self::NSEC3,
+        Self::NSEC3PARAM,
         Self::TLSA,
         Self::SVCB,
         Self::HTTPS,
@@ -419,6 +424,10 @@ impl Type {
                 "DNSKEY" => Ok(Type::DNSKEY),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
+            10 => match name {
+                "NSEC3PARAM" => Ok(Type::NSEC3PARAM),
+                _ => kind::UNKNOWN_TYPE_NAME.into(),
+            },
             _ => kind::UNKNOWN_TYPE_NAME.into(),
         }
     }
@@ -579,6 +588,7 @@ mod tests {
         assert_eq!(Type::RRSIG.name(), Some("RRSIG"));
         assert_eq!(Type::NSEC.name(), Some("NSEC"));
         assert_eq!(Type::NSEC3.name(), Some("NSEC3"));
+        assert_eq!(Type::NSEC3PARAM.name(), Some("NSEC3PARAM"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -619,6 +629,7 @@ mod tests {
                 Type::RRSIG => assert_eq!(Type::RRSIG.name(), Some(*name)),
                 Type::NSEC => assert_eq!(Type::NSEC.name(), Some(*name)),
                 Type::NSEC3 => assert_eq!(Type::NSEC3.name(), Some(*name)),
+                Type::NSEC3PARAM => assert_eq!(Type::NSEC3PARAM.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -680,6 +691,8 @@ mod tests {
         assert!(Type::from_name("nsec").is_err());
         assert_eq!(Type::from_name("NSEC3").unwrap(), Type::NSEC3);
         assert!(Type::from_name("nsec3").is_err());
+        assert_eq!(Type::from_name("NSEC3PARAM").unwrap(), Type::NSEC3PARAM);
+        assert!(Type::from_name("nsec3param").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -739,6 +752,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE47").unwrap(), Type::NSEC);
         assert_eq!(Type::from_str("NSEC3").unwrap(), Type::NSEC3);
         assert_eq!(Type::from_str("TYPE50").unwrap(), Type::NSEC3);
+        assert_eq!(Type::from_str("NSEC3PARAM").unwrap(), Type::NSEC3PARAM);
+        assert_eq!(Type::from_str("TYPE51").unwrap(), Type::NSEC3PARAM);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -791,7 +806,6 @@ mod tests {
         assert!(Type::SSHFP.is_defined());
         assert!(!Type::from(45).is_defined());
         assert!(Type::TLSA.is_defined());
-        assert!(!Type::from(51).is_defined());
         assert!(!Type::from(53).is_defined());
         assert!(Type::NAPTR.is_defined());
         assert!(!Type::from(34).is_defined());
@@ -805,6 +819,7 @@ mod tests {
         assert!(Type::RRSIG.is_defined());
         assert!(Type::NSEC.is_defined());
         assert!(Type::NSEC3.is_defined());
+        assert!(Type::NSEC3PARAM.is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());
