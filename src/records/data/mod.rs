@@ -94,4 +94,6 @@ pub enum RecordData {
     Https(rfc9460::Https),
     /// DNS public key.
     Dnskey(rfc4034::Dnskey),
+    /// Resource record signature.
+    Rrsig(rfc4034::Rrsig),
 }

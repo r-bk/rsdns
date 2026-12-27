@@ -462,6 +462,47 @@ const M12: [u8; 157] = [
     0x46, 0x74, 0xee, 0x2e, 0x89, 0x03, 0x8e, 0xea,                         // |Ft......|     149
 ];
 
+// ; <<>> RRSIG query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     RRSIG
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     RRSIG  A 13 2 300 20270126000000 20261227000000 2371 example.com. QZLQ2SkPYCaYAzm38XR48o4wnU982BX2x4flODljqDVfg6xXeV3R932e fSYFL4n/Bca8VwTRkO+q8MD3sy6i+g==
+// example.com.            300    IN     RRSIG  DNSKEY 13 2 3600 20270126000000 20261227000000 2371 example.com. mZfjFb8PwKWitiX64g29SF/OPobvNley7CVtrdP7VDpt8atsNhqbaS7P 6CWa9We9LU16H3i5pqCvvnwyCIoR/A==
+#[rustfmt::skip]
+const M13: [u8; 243] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. RRSIG IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x2e, 0x00, 0x01,                                           // |.....|        24
+    // Answer 1 header: ptr->12, type=46, class=1, ttl=300, rdlen=95
+    0xc0, 0x0c, 0x00, 0x2e, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x5f, // |.........,._| 29
+    // Answer 1 RDATA: covers A, alg=13, labels=2, TTL=300, times, key tag, signer, signature
+    0x00, 0x01, 0x0d, 0x02, 0x00, 0x00, 0x01, 0x2c, 0x6b, 0x57, 0xe2, 0x00, // |.......,kW..| 41
+    0x6b, 0x30, 0x55, 0x00, 0x09, 0x43, 0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, // |k0U..C.examp| 53
+    0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, 0x00, 0x41, 0x92, 0xd0, 0xd9, 0x29, // |le.com.A...)| 65
+    0x0f, 0x60, 0x26, 0x98, 0x03, 0x39, 0xb7, 0xf1, 0x74, 0x78, 0xf2, 0x8e, // |.`&..9..tx..| 77
+    0x30, 0x9d, 0x4f, 0x7c, 0xd8, 0x15, 0xf6, 0xc7, 0x87, 0xe5, 0x38, 0x39, // |0.O|......89| 89
+    0x63, 0xa8, 0x35, 0x5f, 0x83, 0xac, 0x57, 0x79, 0x5d, 0xd1, 0xf7, 0x7d, // |c.5_..Wy]..}| 101
+    0x9e, 0x7d, 0x26, 0x05, 0x2f, 0x89, 0xff, 0x05, 0xc6, 0xbc, 0x57, 0x04, // |.}&./.....W.| 113
+    0xd1, 0x90, 0xef, 0xaa, 0xf0, 0xc0, 0xf7, 0xb3, 0x2e, 0xa2, 0xfa,       // |...........|  125
+    // Answer 2 header: ptr->12, type=46, class=1, ttl=300, rdlen=95
+    0xc0, 0x0c, 0x00, 0x2e, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x5f, // |.........,._| 136
+    // Answer 2 RDATA: covers DNSKEY, alg=13, labels=2, TTL=3600, times, key tag, signer, signature
+    0x00, 0x30, 0x0d, 0x02, 0x00, 0x00, 0x0e, 0x10, 0x6b, 0x57, 0xe2, 0x00, // |.0......kW..| 148
+    0x6b, 0x30, 0x55, 0x00, 0x09, 0x43, 0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, // |k0U..C.examp| 160
+    0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, 0x00, 0x99, 0x97, 0xe3, 0x15, 0xbf, // |le.com......| 172
+    0x0f, 0xc0, 0xa5, 0xa2, 0xb6, 0x25, 0xfa, 0xe2, 0x0d, 0xbd, 0x48, 0x5f, // |.....%....H_| 184
+    0xce, 0x3e, 0x86, 0xef, 0x36, 0x57, 0xb2, 0xec, 0x25, 0x6d, 0xad, 0xd3, // |.>..6W..%m..| 196
+    0xfb, 0x54, 0x3a, 0x6d, 0xf1, 0xab, 0x6c, 0x36, 0x1a, 0x9b, 0x69, 0x2e, // |.T:m..l6..i.| 208
+    0xcf, 0xe8, 0x25, 0x9a, 0xf5, 0x67, 0xbd, 0x2d, 0x4d, 0x7a, 0x1f, 0x78, // |..%..g.-Mz.x| 220
+    0xb9, 0xa6, 0xa0, 0xaf, 0xbe, 0x7c, 0x32, 0x08, 0x8a, 0x11, 0xfc,       // |.....|2....|  232
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -1844,6 +1885,140 @@ fn test_dnskey_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M12;
     msg[39..41].copy_from_slice(&[0x00, 0x04]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two RRSIG answers of M13, in message order.
+fn m13_rrsig() -> Vec<Rrsig> {
+    let rrsig = |type_covered, original_ttl, signature| Rrsig {
+        type_covered,
+        algorithm: DnssecAlgorithm::ECDSAP256SHA256,
+        labels: 2,
+        original_ttl,
+        signature_expiration: 1800921600,
+        signature_inception: 1798329600,
+        key_tag: 2371,
+        signer_name: Name::from_str("example.com.").unwrap(),
+        signature,
+    };
+    vec![
+        rrsig(
+            Type::A,
+            300,
+            vec![
+                0x41, 0x92, 0xd0, 0xd9, 0x29, 0x0f, 0x60, 0x26, 0x98, 0x03, 0x39, 0xb7, 0xf1, 0x74,
+                0x78, 0xf2, 0x8e, 0x30, 0x9d, 0x4f, 0x7c, 0xd8, 0x15, 0xf6, 0xc7, 0x87, 0xe5, 0x38,
+                0x39, 0x63, 0xa8, 0x35, 0x5f, 0x83, 0xac, 0x57, 0x79, 0x5d, 0xd1, 0xf7, 0x7d, 0x9e,
+                0x7d, 0x26, 0x05, 0x2f, 0x89, 0xff, 0x05, 0xc6, 0xbc, 0x57, 0x04, 0xd1, 0x90, 0xef,
+                0xaa, 0xf0, 0xc0, 0xf7, 0xb3, 0x2e, 0xa2, 0xfa,
+            ],
+        ),
+        rrsig(
+            Type::DNSKEY,
+            3600,
+            vec![
+                0x99, 0x97, 0xe3, 0x15, 0xbf, 0x0f, 0xc0, 0xa5, 0xa2, 0xb6, 0x25, 0xfa, 0xe2, 0x0d,
+                0xbd, 0x48, 0x5f, 0xce, 0x3e, 0x86, 0xef, 0x36, 0x57, 0xb2, 0xec, 0x25, 0x6d, 0xad,
+                0xd3, 0xfb, 0x54, 0x3a, 0x6d, 0xf1, 0xab, 0x6c, 0x36, 0x1a, 0x9b, 0x69, 0x2e, 0xcf,
+                0xe8, 0x25, 0x9a, 0xf5, 0x67, 0xbd, 0x2d, 0x4d, 0x7a, 0x1f, 0x78, 0xb9, 0xa6, 0xa0,
+                0xaf, 0xbe, 0x7c, 0x32, 0x08, 0x8a, 0x11, 0xfc,
+            ],
+        ),
+    ]
+}
+
+// Reads the two RRSIG answers of M13 with MessageReader, record header first
+// and record data second, and checks the fields of each.
+#[test]
+fn test_rrsig_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M13[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::RRSIG);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Rrsig>(header.marker())
+                .expect("failed to read RRSIG record data"),
+        );
+    }
+
+    // the answers sign the A and the DNSKEY records of the zone
+    assert_eq!(records, m13_rrsig());
+}
+
+// Reads M13 through the records iterator of MessageIterator and checks that it
+// returns both RRSIG answers as RecordData::Rrsig.
+#[test]
+fn test_rrsig_records_iterator() {
+    let mi = MessageIterator::new(&M13[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the RRSIG answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::RRSIG);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m13_rrsig().into_iter().map(RecordData::Rrsig).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M13 as a RecordSet, which selects the answers by the type that Rrsig
+// declares, and checks that it holds every RRSIG answer.
+#[test]
+fn test_rrsig_record_set() {
+    // read the RRSIG answers of M13 into a RecordSet
+    let rrset = RecordSet::<Rrsig>::from_msg(&M13[..]).expect("failed to read RRSIG records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m13_rrsig());
+}
+
+// Simulates a malformed first RRSIG answer by shrinking its rdata length to
+// 31, which ends the rdata with the signer's name and leaves no room for the
+// signature, and checks that the records iterator returns the error once and
+// then stops.
+#[test]
+fn test_rrsig_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M13;
+    msg[39..41].copy_from_slice(&[0x00, 0x1f]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();
