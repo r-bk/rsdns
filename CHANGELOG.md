@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - implement `RRSIG` record support [RFC 4034 section 3]. The records iterator
   returns `RRSIG` records, which it skipped until now, and fails on a malformed
   one, such as an `RRSIG` record without a signature.
+- implement `NSEC` record support [RFC 4034 section 4]. The records iterator
+  returns `NSEC` records, which it skipped until now, and fails on a malformed
+  one, such as an `NSEC` record without types. `Nsec::types` lists the types of
+  its Type Bit Maps field. A bitmap with windows out of order, a bitmap length
+  outside 1 to 32 or a trailing zero octet fails with the `BAD_RECORD_DATA`
+  error kind.
 
 ### Changed
 
@@ -27,12 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `caa.flags.issuer_critical()`. `CaaFlags::value()` returns the flags octet,
   and `CaaFlags::ISSUER_CRITICAL` names its flag, as in
   `caa.flags.contains(CaaFlags::ISSUER_CRITICAL)`.
-- `Type` displays the `DNSKEY` and `RRSIG` types by name, such as `DNSKEY`
-  instead of `TYPE48`, parses these names, and `Type::is_defined()` returns
-  `true` for them.
+- `Type` displays the `DNSKEY`, `RRSIG` and `NSEC` types by name, such as
+  `DNSKEY` instead of `TYPE48`, parses these names, and `Type::is_defined()`
+  returns `true` for them.
 
 [RFC 4034 section 2]: https://www.rfc-editor.org/rfc/rfc4034.html#section-2
 [RFC 4034 section 3]: https://www.rfc-editor.org/rfc/rfc4034.html#section-3
+[RFC 4034 section 4]: https://www.rfc-editor.org/rfc/rfc4034.html#section-4
 
 ## [0.29.0] - 2026-12-27
 
