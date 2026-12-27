@@ -58,6 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `MessageIterator::records()` skips the OPT record whatever its UDP
   payload size. Until now it failed with `UNEXPECTED_TYPE` when the payload
   size was 1, 2, 3, 4 or 255.
+- `MessageIterator::records()` skips a record of the question types AXFR,
+  MAILB, MAILA and ANY. Until now it failed with `UNEXPECTED_TYPE` on such a
+  record of class IN, CS, CH, HS or ANY.
 
 [RFC 3403]: https://www.rfc-editor.org/rfc/rfc3403.html
 [RFC 4034 section 5]: https://www.rfc-editor.org/rfc/rfc4034.html#section-5
