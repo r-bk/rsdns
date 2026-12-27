@@ -34,6 +34,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   returns `CDS` and `CDNSKEY` records, which it skipped until now, and fails on
   a malformed one, as on a malformed `DS` or `DNSKEY` record.
   `Cdnskey::flags` is a `DnskeyFlags`, as `Dnskey::flags` is.
+- `ClientConfig::set_dnssec_ok()` and `ClientConfig::set_compact_answers_ok()`
+  set the DO and CO flags in the queries of the clients, which set neither by
+  default. The DO flag asks a server to add the DNSSEC records that
+  authenticate its answer [RFC 3225], such as the `RRSIG` records of the
+  answer, as in `ClientConfig::new().set_dnssec_ok(true)`. A server with
+  compact denial of existence then answers a name that does not exist with
+  `NOERROR` rather than `NXDOMAIN`, so that `query_rrset()` fails with
+  `NO_ANSWER`, unless the CO flag asks it for `NXDOMAIN` [RFC 9824]. A client
+  with either flag and `EDns::Off` fails to be created with the
+  `EDNS_FLAG_WITHOUT_EDNS` error kind. `Opt::compact_answers_ok()` returns the
+  CO flag of a response.
 
 ### Changed
 
@@ -46,11 +57,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `CDNSKEY` types by name, such as `DNSKEY` instead of `TYPE48`, parses
   these names, and `Type::is_defined()` returns `true` for them.
 
+[RFC 3225]: https://www.rfc-editor.org/rfc/rfc3225.html#section-3
 [RFC 4034 section 2]: https://www.rfc-editor.org/rfc/rfc4034.html#section-2
 [RFC 4034 section 3]: https://www.rfc-editor.org/rfc/rfc4034.html#section-3
 [RFC 4034 section 4]: https://www.rfc-editor.org/rfc/rfc4034.html#section-4
 [RFC 5155]: https://www.rfc-editor.org/rfc/rfc5155.html
 [RFC 7344]: https://www.rfc-editor.org/rfc/rfc7344.html#section-3
+[RFC 9824]: https://www.rfc-editor.org/rfc/rfc9824.html#section-5.1
 
 ## [0.29.0] - 2026-12-27
 
