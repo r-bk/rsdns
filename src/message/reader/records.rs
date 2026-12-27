@@ -189,6 +189,7 @@ impl<'a> Records<'a> {
                         ttl,
                         rdlen
                     ),
+                    Type::CDS => rrr!(self, Type::CDS, Cds, domain_name_pos, rclass, ttl, rdlen),
                     Type::DNSKEY => rrr!(
                         self,
                         Type::DNSKEY,

@@ -33,6 +33,9 @@ pub use rfc6844::*;
 mod rfc7208;
 pub use rfc7208::*;
 
+mod rfc7344;
+pub use rfc7344::*;
+
 mod rfc9460;
 pub use rfc9460::*;
 
@@ -105,4 +108,6 @@ pub enum RecordData {
     Nsec3(rfc5155::Nsec3),
     /// NSEC3 parameters.
     Nsec3param(rfc5155::Nsec3param),
+    /// Child DS.
+    Cds(rfc7344::Cds),
 }
