@@ -33,6 +33,7 @@ pub struct ClientConfig {
     pub(crate) recursion_: Recursion,
     pub(crate) authentic_data_: bool,
     pub(crate) checking_disabled_: bool,
+    pub(crate) dnssec_ok_: bool,
     pub(crate) buffer_size_: usize,
     pub(crate) edns_: EDns,
 }
@@ -309,15 +310,16 @@ impl ClientConfig {
     /// Returns whether to set the AD flag in the query.
     ///
     /// A validating resolver sets the AD flag in its response only to a query that sets the AD
-    /// or the DO flag. The clients never set the DO flag, so set this option to receive the AD
-    /// flag, which [`Flags::authentic_data`] returns for the response of `query_raw`. A
-    /// `RecordSet` holds no header flags.
+    /// or the DO flag. Set this option, or [`set_dnssec_ok`], to receive the AD flag, which
+    /// [`Flags::authentic_data`] returns for the response of `query_raw`. A `RecordSet` holds no
+    /// header flags.
     ///
     /// Default: `false`
     ///
     /// [RFC 6840 section 5.8](https://www.rfc-editor.org/rfc/rfc6840.html#section-5.8)
     ///
     /// [`Flags::authentic_data`]: crate::message::Flags::authentic_data
+    /// [`set_dnssec_ok`]: Self::set_dnssec_ok
     pub fn authentic_data(&self) -> bool {
         self.authentic_data_
     }
@@ -361,6 +363,54 @@ impl ClientConfig {
         self
     }
 
+    /// Returns whether to set the DO flag in the query.
+    ///
+    /// The DO flag of the `OPT` record asks the server to add the DNSSEC records that
+    /// authenticate its answer, such as the RRSIG records of the answer and the NSEC or NSEC3
+    /// records that prove that a name or a type does not exist. Without it a server returns
+    /// DNSSEC records only of the type that the query asks for. Like [`set_authentic_data`], the
+    /// DO flag lets a validating resolver set the AD flag in its response.
+    ///
+    /// A server that implements compact denial of existence answers a query with the DO flag for
+    /// a name that does not exist with `NOERROR` rather than `NXDOMAIN`, and an NSEC record that
+    /// lists the NXNAME type, so that `query_rrset` fails with `NO_ANSWER` rather than
+    /// `NXDOMAIN`.
+    ///
+    /// The DO flag needs EDNS: creating a client with this option and [`EDns::Off`] fails with
+    /// [`EDNS_FLAG_WITHOUT_EDNS`]. The DNSSEC records make a response larger, so that more
+    /// responses arrive truncated over UDP. A `RecordSet` leaves out the records of the other
+    /// types; read them from the response of `query_raw`.
+    ///
+    /// Default: `false`
+    ///
+    /// [RFC 3225](https://www.rfc-editor.org/rfc/rfc3225.html),
+    /// [RFC 4035 section 3.2.1](https://www.rfc-editor.org/rfc/rfc4035.html#section-3.2.1),
+    /// [RFC 9824 section 6](https://www.rfc-editor.org/rfc/rfc9824.html#section-6)
+    ///
+    /// [`set_authentic_data`]: Self::set_authentic_data
+    /// [`EDNS_FLAG_WITHOUT_EDNS`]: crate::errors::kind::EDNS_FLAG_WITHOUT_EDNS
+    pub fn dnssec_ok(&self) -> bool {
+        self.dnssec_ok_
+    }
+
+    /// Sets whether to set the DO flag in the query.
+    ///
+    /// See [`dnssec_ok`] for more information.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// # use rsdns::clients::ClientConfig;
+    /// let conf = ClientConfig::new().set_dnssec_ok(true);
+    /// assert!(conf.dnssec_ok());
+    /// ```
+    ///
+    /// [`dnssec_ok`]: Self::dnssec_ok
+    pub fn set_dnssec_ok(mut self, dnssec_ok: bool) -> Self {
+        self.dnssec_ok_ = dnssec_ok;
+        self
+    }
+
     #[inline]
     pub(crate) fn query_flags(&self) -> Flags {
         Flags::new()
@@ -393,6 +443,8 @@ impl ClientConfig {
             if self.buffer_size_ > 0 && (udp_payload_size as usize) > self.buffer_size_ {
                 return kind::EDNS_PAYLOAD_SIZE_TOO_LARGE.into();
             }
+        } else if self.dnssec_ok_ {
+            return kind::EDNS_FLAG_WITHOUT_EDNS.into();
         }
 
         Ok(())
@@ -507,6 +559,7 @@ impl Default for ClientConfig {
             recursion_: Recursion::On,
             authentic_data_: false,
             checking_disabled_: false,
+            dnssec_ok_: false,
             buffer_size_: DNS_MESSAGE_MAX_LENGTH,
             edns_: EDns::On {
                 version: 0,
@@ -547,6 +600,27 @@ mod tests {
 
         // the TCP strategy takes any timeout
         assert!(check(ProtocolStrategy::Tcp, Some(Duration::ZERO)).is_ok());
+    }
+
+    // Checks that the DO flag is rejected without EDNS, simulating a
+    // configuration that asks for DNSSEC records but sends no OPT record to
+    // carry the request, and accepted with it.
+    #[test]
+    fn test_check_dnssec_ok() {
+        let conf = ClientConfig::with_nameserver(SocketAddr::from(([127, 0, 0, 1], 53)));
+
+        // the DO flag is off by default, with EDNS on
+        assert!(!conf.dnssec_ok());
+        assert!(conf.check().is_ok());
+
+        // the DO flag with EDNS passes
+        assert!(conf.clone().set_dnssec_ok(true).check().is_ok());
+
+        // the DO flag without EDNS fails, and EDNS off alone passes
+        let off = conf.set_edns(EDns::Off);
+        let res = off.clone().set_dnssec_ok(true).check();
+        assert!(matches!(res, Err(e) if e.kind() == kind::EDNS_FLAG_WITHOUT_EDNS));
+        assert!(off.check().is_ok());
     }
 
     // Checks the header flags of a query for each setting of recursion, AD

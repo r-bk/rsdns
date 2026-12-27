@@ -27,6 +27,17 @@ impl Opt {
     }
 
     #[cfg(any(client, test))]
+    #[must_use]
+    pub(crate) fn with_dnssec_ok(mut self, value: bool) -> Self {
+        if value {
+            self.flags |= 0b1000_0000_0000_0000;
+        } else {
+            self.flags &= !0b1000_0000_0000_0000;
+        }
+        self
+    }
+
+    #[cfg(any(client, test))]
     fn ttl(&self) -> u32 {
         ((self.rcode_extension as u32) << 24) | ((self.version as u32) << 16) | self.flags as u32
     }
@@ -255,6 +266,27 @@ impl<'a> Iterator for EdnsOptions<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // The DO flag is bit 15 of the TTL field of the OPT record, and setting or
+    // clearing it leaves the version and the extended RCODE as they are.
+    #[test]
+    fn test_with_dnssec_ok() {
+        // a new record leaves the flag clear
+        let opt = Opt::new(1, 1232);
+        assert!(!opt.dnssec_ok());
+        assert_eq!(opt.ttl(), 0x0001_0000);
+
+        // setting it sets bit 15 alone
+        let opt = opt.with_dnssec_ok(true);
+        assert!(opt.dnssec_ok());
+        assert_eq!(opt.ttl(), 0x0001_8000);
+        assert_eq!(opt.udp_payload_size(), 1232);
+
+        // clearing it restores the record
+        let opt = opt.with_dnssec_ok(false);
+        assert!(!opt.dnssec_ok());
+        assert_eq!(opt.ttl(), 0x0001_0000);
+    }
 
     // The data of an OPT record without options holds no option.
     #[test]
