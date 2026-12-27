@@ -140,6 +140,87 @@ impl DsDigestType {
 
 u8_registry!(DsDigestType);
 
+/// The flags of a DNSKEY record.
+///
+/// It holds any value. The constants name the flags that a published RFC assigns in the IANA
+/// [DNSKEY RR Flags](https://www.iana.org/assignments/dnskey-flags) registry. It displays as a
+/// number.
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
+pub struct DnskeyFlags(u16);
+
+impl DnskeyFlags {
+    /// The Zone Key flag, bit 7 (mask `0x0100`).
+    pub const ZONE_KEY: Self = Self(0x0100);
+
+    /// The Revoke flag, bit 8 (mask `0x0080`).
+    ///
+    /// [RFC 5011 section 3](https://www.rfc-editor.org/rfc/rfc5011.html#section-3)
+    pub const REVOKE: Self = Self(0x0080);
+
+    /// The Secure Entry Point flag, bit 15 (mask `0x0001`).
+    pub const SECURE_ENTRY_POINT: Self = Self(0x0001);
+
+    /// Returns the Zone Key flag, which marks a key that signs the records of a zone.
+    #[inline]
+    pub const fn zone_key(self) -> bool {
+        self.contains(Self::ZONE_KEY)
+    }
+
+    /// Returns the Revoke flag, which marks a revoked trust anchor.
+    #[inline]
+    pub const fn revoke(self) -> bool {
+        self.contains(Self::REVOKE)
+    }
+
+    /// Returns the Secure Entry Point flag, which marks a key signing key.
+    #[inline]
+    pub const fn secure_entry_point(self) -> bool {
+        self.contains(Self::SECURE_ENTRY_POINT)
+    }
+}
+
+bit_flags!(DnskeyFlags, u16);
+
+/// DNS public key.
+///
+/// [RFC 4034 section 2](https://www.rfc-editor.org/rfc/rfc4034.html#section-2)
+#[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
+pub struct Dnskey {
+    /// The flags.
+    pub flags: DnskeyFlags,
+
+    /// The protocol, which RFC 4034 fixes at 3; this is not checked.
+    pub protocol: u8,
+
+    /// The algorithm of the public key.
+    pub algorithm: DnssecAlgorithm,
+
+    /// The public key, at least one octet.
+    /// Its format depends on `algorithm`; this is not checked.
+    pub public_key: Vec<u8>,
+}
+
+rr_data!(Dnskey, Type::DNSKEY);
+
+impl RrDataReader<Dnskey> for Cursor<'_> {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Dnskey> {
+        let flags = self.u16_be()?.into();
+        let protocol = self.u8()?;
+        let algorithm = self.u8()?.into();
+        if self.is_empty() {
+            return kind::END_OF_BUFFER.into();
+        }
+        let public_key_len = self.len();
+        let public_key = self.slice(public_key_len)?.to_vec();
+        Ok(Dnskey {
+            flags,
+            protocol,
+            algorithm,
+            public_key,
+        })
+    }
+}
+
 /// Delegation signer.
 ///
 /// [RFC 4034 section 5](https://www.rfc-editor.org/rfc/rfc4034.html#section-5)
@@ -222,6 +303,76 @@ mod tests {
                 digest: vec![0x01, 0x02],
             }
         );
+    }
+
+    // DNSKEY_NEXT carries the bytes of a valid DNSKEY record past the rdata
+    // length that a test reads it with, standing for the record that follows in
+    // a message. A parser that ignores the rdata length would read them.
+    const DNSKEY_NEXT: &[u8] = b"\x01\x01\x03\x0f\x01\x02\x03\x04\x05\x06\x07\x08";
+
+    // Parses the DNSKEY data of the first rd_len bytes of buf.
+    fn read_dnskey(buf: &[u8], rd_len: usize) -> Result<Dnskey> {
+        Cursor::new(buf).read_rdata(rd_len)
+    }
+
+    // An rdata of length 0 has no room for the flags.
+    #[test]
+    fn test_dnskey_empty_rdata() {
+        assert!(matches!(read_dnskey(DNSKEY_NEXT, 0), Err(e) if e.kind() == kind::END_OF_WINDOW));
+    }
+
+    // An rdata of length 4 holds the flags, the protocol and the algorithm,
+    // but no public key.
+    #[test]
+    fn test_dnskey_no_public_key() {
+        assert!(matches!(read_dnskey(DNSKEY_NEXT, 4), Err(e) if e.kind() == kind::END_OF_WINDOW));
+    }
+
+    // The public key takes the octets after the algorithm up to the rdata
+    // length, and none of the octets past it.
+    #[test]
+    fn test_dnskey_public_key_ends_with_rdata() {
+        // rdata length 6 covers a public key of 2 octets
+        let dnskey = read_dnskey(DNSKEY_NEXT, 6).expect("failed to read DNSKEY record data");
+        assert_eq!(
+            dnskey,
+            Dnskey {
+                flags: DnskeyFlags::from(257),
+                protocol: 3,
+                algorithm: DnssecAlgorithm::ED25519,
+                public_key: vec![0x01, 0x02],
+            }
+        );
+    }
+
+    // Each flag accessor reads its own bit of the flags, whatever the other
+    // bits hold, and the flags display as a number, as dig prints them.
+    #[test]
+    fn test_dnskey_flags() {
+        // (flags, zone key, revoke, secure entry point)
+        let cases = [
+            (0x0000, false, false, false),
+            (0x0100, true, false, false),
+            (0x0101, true, false, true),
+            (0x0181, true, true, true),
+            (0x0080, false, true, false),
+            (0x0001, false, false, true),
+            (0xfe7e, false, false, false),
+            (0xffff, true, true, true),
+        ];
+        for (bits, zone_key, revoke, secure_entry_point) in cases {
+            let flags = DnskeyFlags::from(bits);
+            assert_eq!(flags.zone_key(), zone_key, "{bits:#06x}");
+            assert_eq!(flags.revoke(), revoke, "{bits:#06x}");
+            assert_eq!(
+                flags.secure_entry_point(),
+                secure_entry_point,
+                "{bits:#06x}"
+            );
+        }
+
+        // the flags of a key signing key display in decimal
+        assert_eq!(DnskeyFlags::from(0x0101).to_string(), "257");
     }
 
     // The algorithm and the digest type convert from and to u8 and display as

@@ -428,6 +428,40 @@ const M11: [u8; 110] = [
     0x68, 0x32, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x02, 0x20, 0xfb, // |h2........ .| 98
 ];
 
+// ; <<>> DNSKEY query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     DNSKEY
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     DNSKEY 257 3 15 6oCGUjK1A1tgowGT0ngv8hCsABk+f2AnGrynR9shw+8=
+// example.com.            300    IN     DNSKEY 256 3 13 6hivEe+26rnfRgGJSoNxuhasqD9kewK10d6SqSWdSjv3e+BXlQmxVs1Y IMatfGNrNEXD/sm1yRhGdO4uiQOO6g==
+#[rustfmt::skip]
+const M12: [u8; 157] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. DNSKEY IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x30, 0x00, 0x01,                                           // |..0..|        24
+    // Answer 1 header: ptr->12, type=48, class=1, ttl=300, rdlen=36
+    0xc0, 0x0c, 0x00, 0x30, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x24, // |...0.....,.$| 29
+    // Answer 1 RDATA: flags=257, protocol=3, algorithm=15, Ed25519 public key
+    0x01, 0x01, 0x03, 0x0f, 0xea, 0x80, 0x86, 0x52, 0x32, 0xb5, 0x03, 0x5b, // |.......R2..[| 41
+    0x60, 0xa3, 0x01, 0x93, 0xd2, 0x78, 0x2f, 0xf2, 0x10, 0xac, 0x00, 0x19, // |`....x/.....| 53
+    0x3e, 0x7f, 0x60, 0x27, 0x1a, 0xbc, 0xa7, 0x47, 0xdb, 0x21, 0xc3, 0xef, // |>.`'...G.!..| 65
+    // Answer 2 header: ptr->12, type=48, class=1, ttl=300, rdlen=68
+    0xc0, 0x0c, 0x00, 0x30, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x44, // |...0.....,.D| 77
+    // Answer 2 RDATA: flags=256, protocol=3, algorithm=13, P-256 public key
+    0x01, 0x00, 0x03, 0x0d, 0xea, 0x18, 0xaf, 0x11, 0xef, 0xb6, 0xea, 0xb9, // |............| 89
+    0xdf, 0x46, 0x01, 0x89, 0x4a, 0x83, 0x71, 0xba, 0x16, 0xac, 0xa8, 0x3f, // |.F..J.q....?| 101
+    0x64, 0x7b, 0x02, 0xb5, 0xd1, 0xde, 0x92, 0xa9, 0x25, 0x9d, 0x4a, 0x3b, // |d{......%.J;| 113
+    0xf7, 0x7b, 0xe0, 0x57, 0x95, 0x09, 0xb1, 0x56, 0xcd, 0x58, 0x20, 0xc6, // |.{.W...V.X .| 125
+    0xad, 0x7c, 0x63, 0x6b, 0x34, 0x45, 0xc3, 0xfe, 0xc9, 0xb5, 0xc9, 0x18, // |.|ck4E......| 137
+    0x46, 0x74, 0xee, 0x2e, 0x89, 0x03, 0x8e, 0xea,                         // |Ft......|     149
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -1686,6 +1720,130 @@ fn test_https_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M11;
     msg[39..41].copy_from_slice(&[0x00, 0x02]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two DNSKEY answers of M12, in message order.
+fn m12_dnskey() -> Vec<Dnskey> {
+    vec![
+        Dnskey {
+            flags: DnskeyFlags::from(257),
+            protocol: 3,
+            algorithm: DnssecAlgorithm::ED25519,
+            public_key: vec![
+                0xea, 0x80, 0x86, 0x52, 0x32, 0xb5, 0x03, 0x5b, 0x60, 0xa3, 0x01, 0x93, 0xd2, 0x78,
+                0x2f, 0xf2, 0x10, 0xac, 0x00, 0x19, 0x3e, 0x7f, 0x60, 0x27, 0x1a, 0xbc, 0xa7, 0x47,
+                0xdb, 0x21, 0xc3, 0xef,
+            ],
+        },
+        Dnskey {
+            flags: DnskeyFlags::ZONE_KEY,
+            protocol: 3,
+            algorithm: DnssecAlgorithm::ECDSAP256SHA256,
+            public_key: vec![
+                0xea, 0x18, 0xaf, 0x11, 0xef, 0xb6, 0xea, 0xb9, 0xdf, 0x46, 0x01, 0x89, 0x4a, 0x83,
+                0x71, 0xba, 0x16, 0xac, 0xa8, 0x3f, 0x64, 0x7b, 0x02, 0xb5, 0xd1, 0xde, 0x92, 0xa9,
+                0x25, 0x9d, 0x4a, 0x3b, 0xf7, 0x7b, 0xe0, 0x57, 0x95, 0x09, 0xb1, 0x56, 0xcd, 0x58,
+                0x20, 0xc6, 0xad, 0x7c, 0x63, 0x6b, 0x34, 0x45, 0xc3, 0xfe, 0xc9, 0xb5, 0xc9, 0x18,
+                0x46, 0x74, 0xee, 0x2e, 0x89, 0x03, 0x8e, 0xea,
+            ],
+        },
+    ]
+}
+
+// Reads the two DNSKEY answers of M12 with MessageReader, record header first
+// and record data second, and checks the fields of each.
+#[test]
+fn test_dnskey_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M12[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::DNSKEY);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Dnskey>(header.marker())
+                .expect("failed to read DNSKEY record data"),
+        );
+    }
+
+    // the answers are a key signing key and a zone signing key
+    assert_eq!(records, m12_dnskey());
+    assert!(records[0].flags.zone_key() && records[0].flags.secure_entry_point());
+    assert!(records[1].flags.zone_key() && !records[1].flags.secure_entry_point());
+}
+
+// Reads M12 through the records iterator of MessageIterator and checks that it
+// returns both DNSKEY answers as RecordData::Dnskey.
+#[test]
+fn test_dnskey_records_iterator() {
+    let mi = MessageIterator::new(&M12[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the DNSKEY answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::DNSKEY);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m12_dnskey().into_iter().map(RecordData::Dnskey).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M12 as a RecordSet, which selects the answers by the type that Dnskey
+// declares, and checks that it holds every DNSKEY answer.
+#[test]
+fn test_dnskey_record_set() {
+    // read the DNSKEY answers of M12 into a RecordSet
+    let rrset = RecordSet::<Dnskey>::from_msg(&M12[..]).expect("failed to read DNSKEY records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m12_dnskey());
+}
+
+// Simulates a malformed first DNSKEY answer by shrinking its rdata length to
+// 4, which leaves no room for the public key, and checks that the records
+// iterator returns the error once and then stops.
+#[test]
+fn test_dnskey_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M12;
+    msg[39..41].copy_from_slice(&[0x00, 0x04]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();

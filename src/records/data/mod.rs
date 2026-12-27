@@ -92,4 +92,6 @@ pub enum RecordData {
     Svcb(rfc9460::Svcb),
     /// HTTPS service binding.
     Https(rfc9460::Https),
+    /// DNS public key.
+    Dnskey(rfc4034::Dnskey),
 }

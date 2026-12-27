@@ -161,6 +161,15 @@ impl<'a> Records<'a> {
                     Type::CAA => rrr!(self, Type::CAA, Caa, domain_name_pos, rclass, ttl, rdlen),
                     Type::SPF => rrr!(self, Type::SPF, Spf, domain_name_pos, rclass, ttl, rdlen),
                     Type::DS => rrr!(self, Type::DS, Ds, domain_name_pos, rclass, ttl, rdlen),
+                    Type::DNSKEY => rrr!(
+                        self,
+                        Type::DNSKEY,
+                        Dnskey,
+                        domain_name_pos,
+                        rclass,
+                        ttl,
+                        rdlen
+                    ),
                     Type::SSHFP => rrr!(
                         self,
                         Type::SSHFP,

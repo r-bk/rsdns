@@ -16,7 +16,7 @@ static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
     /*  1 */ "TXT", "", "", "", "", "", "", "", "", "", "", "", "AAAA", "", "", "",
     /*  2 */ "", "SRV", "", "NAPTR", "", "", "", "", "", "OPT", "", "DS", "SSHFP", "", "", "",
-    /*  3 */ "", "", "", "", "TLSA", "", "", "", "", "", "", "", "", "", "", "",
+    /*  3 */ "DNSKEY", "", "", "", "TLSA", "", "", "", "", "", "", "", "", "", "", "",
     /*  4 */ "SVCB", "HTTPS", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  6 */ "", "", "", "SPF", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -37,7 +37,7 @@ static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
     0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0,
-    0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -180,6 +180,10 @@ impl Type {
     /// [RFC 4255 section 3.1](https://www.rfc-editor.org/rfc/rfc4255.html#section-3.1)
     pub const SSHFP: Type = Type::new(44);
 
+    /// DNS public key
+    /// [RFC 4034 section 2](https://www.rfc-editor.org/rfc/rfc4034.html#section-2)
+    pub const DNSKEY: Type = Type::new(48);
+
     /// TLS certificate association
     /// [RFC 6698 section 2.1](https://www.rfc-editor.org/rfc/rfc6698.html#section-2.1)
     pub const TLSA: Type = Type::new(52);
@@ -214,7 +218,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 31] = [
+    pub const VALUES: [Type; 32] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -237,6 +241,7 @@ impl Type {
         Self::OPT,
         Self::DS,
         Self::SSHFP,
+        Self::DNSKEY,
         Self::TLSA,
         Self::SVCB,
         Self::HTTPS,
@@ -390,6 +395,10 @@ impl Type {
                 "SSHFP" => Ok(Type::SSHFP),
                 "NAPTR" => Ok(Type::NAPTR),
                 "HTTPS" => Ok(Type::HTTPS),
+                _ => kind::UNKNOWN_TYPE_NAME.into(),
+            },
+            6 => match name {
+                "DNSKEY" => Ok(Type::DNSKEY),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             _ => kind::UNKNOWN_TYPE_NAME.into(),
@@ -548,6 +557,7 @@ mod tests {
         assert_eq!(Type::NAPTR.name(), Some("NAPTR"));
         assert_eq!(Type::SVCB.name(), Some("SVCB"));
         assert_eq!(Type::HTTPS.name(), Some("HTTPS"));
+        assert_eq!(Type::DNSKEY.name(), Some("DNSKEY"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -584,6 +594,7 @@ mod tests {
                 Type::NAPTR => assert_eq!(Type::NAPTR.name(), Some(*name)),
                 Type::SVCB => assert_eq!(Type::SVCB.name(), Some(*name)),
                 Type::HTTPS => assert_eq!(Type::HTTPS.name(), Some(*name)),
+                Type::DNSKEY => assert_eq!(Type::DNSKEY.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -637,6 +648,8 @@ mod tests {
         assert!(Type::from_name("svcb").is_err());
         assert_eq!(Type::from_name("HTTPS").unwrap(), Type::HTTPS);
         assert!(Type::from_name("https").is_err());
+        assert_eq!(Type::from_name("DNSKEY").unwrap(), Type::DNSKEY);
+        assert!(Type::from_name("dnskey").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -688,6 +701,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE64").unwrap(), Type::SVCB);
         assert_eq!(Type::from_str("HTTPS").unwrap(), Type::HTTPS);
         assert_eq!(Type::from_str("TYPE65").unwrap(), Type::HTTPS);
+        assert_eq!(Type::from_str("DNSKEY").unwrap(), Type::DNSKEY);
+        assert_eq!(Type::from_str("TYPE48").unwrap(), Type::DNSKEY);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -749,6 +764,8 @@ mod tests {
         assert!(!Type::from(63).is_defined());
         assert!(Type::HTTPS.is_defined());
         assert!(!Type::from(66).is_defined());
+        assert!(Type::DNSKEY.is_defined());
+        assert!(!Type::from(49).is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());
