@@ -47,7 +47,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 3403] - `NAPTR`
 * [RFC 3596] - `AAAA`
 * [RFC 3597] - unknown types and classes: `TYPEnnn`, `CLASSnnn` and raw record data
-* [RFC 4034] - `DS`
+* [RFC 4034] - `DNSKEY` and `DS`
 * [RFC 4035] - the AD and CD header flags
 * [RFC 4255] - `SSHFP`
 * [RFC 4343] - case-insensitive domain names
