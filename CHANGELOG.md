@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its Type Bit Maps field. A bitmap with windows out of order, a bitmap length
   outside 1 to 32 or a trailing zero octet fails with the `BAD_RECORD_DATA`
   error kind.
+- implement `NSEC3` and `NSEC3PARAM` record support [RFC 5155]. The records
+  iterator returns `NSEC3` and `NSEC3PARAM` records, which it skipped until
+  now, and fails on a malformed one, such as an `NSEC3` record with an empty
+  next hashed owner name. `Nsec3::flags` is an `Nsec3Flags`, whose `opt_out()`
+  returns the Opt-Out flag, and `Nsec3param::flags` is an `Nsec3paramFlags`.
 
 ### Changed
 
@@ -33,13 +38,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `caa.flags.issuer_critical()`. `CaaFlags::value()` returns the flags octet,
   and `CaaFlags::ISSUER_CRITICAL` names its flag, as in
   `caa.flags.contains(CaaFlags::ISSUER_CRITICAL)`.
-- `Type` displays the `DNSKEY`, `RRSIG` and `NSEC` types by name, such as
-  `DNSKEY` instead of `TYPE48`, parses these names, and `Type::is_defined()`
-  returns `true` for them.
+- `Type` displays the `DNSKEY`, `RRSIG`, `NSEC`, `NSEC3` and `NSEC3PARAM` types
+  by name, such as `DNSKEY` instead of `TYPE48`, parses these names, and
+  `Type::is_defined()` returns `true` for them.
 
 [RFC 4034 section 2]: https://www.rfc-editor.org/rfc/rfc4034.html#section-2
 [RFC 4034 section 3]: https://www.rfc-editor.org/rfc/rfc4034.html#section-3
 [RFC 4034 section 4]: https://www.rfc-editor.org/rfc/rfc4034.html#section-4
+[RFC 5155]: https://www.rfc-editor.org/rfc/rfc5155.html
 
 ## [0.29.0] - 2026-12-27
 
