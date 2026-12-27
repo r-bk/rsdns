@@ -21,6 +21,9 @@ pub use rfc4034::*;
 mod rfc4255;
 pub use rfc4255::*;
 
+mod rfc5155;
+pub use rfc5155::*;
+
 mod rfc6698;
 pub use rfc6698::*;
 
@@ -98,4 +101,6 @@ pub enum RecordData {
     Rrsig(rfc4034::Rrsig),
     /// Next secure record.
     Nsec(rfc4034::Nsec),
+    /// Hashed next secure record.
+    Nsec3(rfc5155::Nsec3),
 }
