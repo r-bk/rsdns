@@ -534,6 +534,37 @@ const M14: [u8; 116] = [
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80,             // |..........|   106
 ];
 
+// ; <<>> NSEC3 query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     NSEC3
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     NSEC3  1 1 0 - CLNG91VHENR5P2TQ4GA39O4B5U20C8OD A NS SOA MX RRSIG DNSKEY
+// example.com.            300    IN     NSEC3  1 0 10 AABBCCDD S9AQDRRIS4KEPRS7LHCQOC2BSD4ES3SM
+#[rustfmt::skip]
+const M15: [u8; 118] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. NSEC3 IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x32, 0x00, 0x01,                                           // |..2..|        24
+    // Answer 1 header: ptr->12, type=50, class=1, ttl=300, rdlen=35
+    0xc0, 0x0c, 0x00, 0x32, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x23, // |...2.....,.#| 29
+    // Answer 1 RDATA: algorithm=1, opt-out, iterations=0, no salt, hash, bitmap
+    0x01, 0x01, 0x00, 0x00, 0x00, 0x14, 0x65, 0x6f, 0x04, 0x87, 0xf1, 0x75, // |......eo...u| 41
+    0xf6, 0x5c, 0x8b, 0xba, 0x24, 0x14, 0x34, 0xe0, 0x8b, 0x2f, 0x84, 0x06, // |.\..$.4../..| 53
+    0x23, 0x0d, 0x00, 0x07, 0x62, 0x01, 0x00, 0x00, 0x00, 0x02, 0x80,       // |#...b......|  65
+    // Answer 2 header: ptr->12, type=50, class=1, ttl=300, rdlen=30
+    0xc0, 0x0c, 0x00, 0x32, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x1e, // |...2.....,..| 76
+    // Answer 2 RDATA: algorithm=1, flags=0, iterations=10, salt, hash, no bitmap
+    0x01, 0x00, 0x00, 0x0a, 0x04, 0xaa, 0xbb, 0xcc, 0xdd, 0x14, 0xe2, 0x55, // |...........U| 88
+    0xa6, 0xef, 0x72, 0xe1, 0x28, 0xec, 0xef, 0x87, 0xac, 0x59, 0xac, 0x30, // |..r.(....Y.0| 100
+    0x4b, 0xe3, 0x48, 0xee, 0x0f, 0x96,                                     // |K.H...|       112
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -2170,6 +2201,138 @@ fn test_nsec_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M14;
     msg[39..41].copy_from_slice(&[0x00, 0x1c]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two NSEC3 answers of M15, in message order.
+fn m15_nsec3() -> Vec<Nsec3> {
+    vec![
+        Nsec3 {
+            hash_algorithm: Nsec3HashAlgorithm::SHA1,
+            flags: Nsec3Flags::OPT_OUT,
+            iterations: 0,
+            salt: vec![],
+            next_hashed_owner_name: vec![
+                0x65, 0x6f, 0x04, 0x87, 0xf1, 0x75, 0xf6, 0x5c, 0x8b, 0xba, 0x24, 0x14, 0x34, 0xe0,
+                0x8b, 0x2f, 0x84, 0x06, 0x23, 0x0d,
+            ],
+            types: vec![
+                Type::A,
+                Type::NS,
+                Type::SOA,
+                Type::MX,
+                Type::RRSIG,
+                Type::DNSKEY,
+            ],
+        },
+        Nsec3 {
+            hash_algorithm: Nsec3HashAlgorithm::SHA1,
+            flags: Nsec3Flags::default(),
+            iterations: 10,
+            salt: vec![0xaa, 0xbb, 0xcc, 0xdd],
+            next_hashed_owner_name: vec![
+                0xe2, 0x55, 0xa6, 0xef, 0x72, 0xe1, 0x28, 0xec, 0xef, 0x87, 0xac, 0x59, 0xac, 0x30,
+                0x4b, 0xe3, 0x48, 0xee, 0x0f, 0x96,
+            ],
+            types: vec![],
+        },
+    ]
+}
+
+// Reads the two NSEC3 answers of M15 with MessageReader, record header first
+// and record data second, and checks the fields of each.
+#[test]
+fn test_nsec3_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M15[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::NSEC3);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Nsec3>(header.marker())
+                .expect("failed to read NSEC3 record data"),
+        );
+    }
+
+    // the first answer opts out and has no salt, the second has a salt and
+    // no types, as at an empty non-terminal
+    assert_eq!(records, m15_nsec3());
+    assert!(records[0].flags.opt_out());
+    assert!(!records[1].flags.opt_out());
+}
+
+// Reads M15 through the records iterator of MessageIterator and checks that it
+// returns both NSEC3 answers as RecordData::Nsec3.
+#[test]
+fn test_nsec3_records_iterator() {
+    let mi = MessageIterator::new(&M15[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the NSEC3 answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::NSEC3);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m15_nsec3().into_iter().map(RecordData::Nsec3).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M15 as a RecordSet, which selects the answers by the type that Nsec3
+// declares, and checks that it holds every NSEC3 answer.
+#[test]
+fn test_nsec3_record_set() {
+    // read the NSEC3 answers of M15 into a RecordSet
+    let rrset = RecordSet::<Nsec3>::from_msg(&M15[..]).expect("failed to read NSEC3 records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m15_nsec3());
+}
+
+// Simulates a malformed first NSEC3 answer by shrinking its rdata length to
+// 20, which ends the rdata inside the next hashed owner name, and checks that
+// the records iterator returns the error once and then stops.
+#[test]
+fn test_nsec3_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M15;
+    msg[39..41].copy_from_slice(&[0x00, 0x14]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();
