@@ -15,7 +15,7 @@ const RFC3597_PFX: &str = "TYPE";
 static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
     /*  1 */ "TXT", "", "", "", "", "", "", "", "", "", "", "", "AAAA", "", "", "",
-    /*  2 */ "", "SRV", "", "NAPTR", "", "", "", "", "", "OPT", "", "DS", "SSHFP", "", "", "",
+    /*  2 */ "", "SRV", "", "NAPTR", "", "", "", "", "", "OPT", "", "DS", "SSHFP", "", "RRSIG", "",
     /*  3 */ "DNSKEY", "", "", "", "TLSA", "", "", "", "", "", "", "", "", "", "", "",
     /*  4 */ "SVCB", "HTTPS", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -36,7 +36,7 @@ static NAMES: [&str; 272] = [
 static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
-    0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0,
+    0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0,
     1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -180,6 +180,10 @@ impl Type {
     /// [RFC 4255 section 3.1](https://www.rfc-editor.org/rfc/rfc4255.html#section-3.1)
     pub const SSHFP: Type = Type::new(44);
 
+    /// resource record signature
+    /// [RFC 4034 section 3](https://www.rfc-editor.org/rfc/rfc4034.html#section-3)
+    pub const RRSIG: Type = Type::new(46);
+
     /// DNS public key
     /// [RFC 4034 section 2](https://www.rfc-editor.org/rfc/rfc4034.html#section-2)
     pub const DNSKEY: Type = Type::new(48);
@@ -218,7 +222,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 32] = [
+    pub const VALUES: [Type; 33] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -241,6 +245,7 @@ impl Type {
         Self::OPT,
         Self::DS,
         Self::SSHFP,
+        Self::RRSIG,
         Self::DNSKEY,
         Self::TLSA,
         Self::SVCB,
@@ -395,6 +400,7 @@ impl Type {
                 "SSHFP" => Ok(Type::SSHFP),
                 "NAPTR" => Ok(Type::NAPTR),
                 "HTTPS" => Ok(Type::HTTPS),
+                "RRSIG" => Ok(Type::RRSIG),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             6 => match name {
@@ -558,6 +564,7 @@ mod tests {
         assert_eq!(Type::SVCB.name(), Some("SVCB"));
         assert_eq!(Type::HTTPS.name(), Some("HTTPS"));
         assert_eq!(Type::DNSKEY.name(), Some("DNSKEY"));
+        assert_eq!(Type::RRSIG.name(), Some("RRSIG"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -595,6 +602,7 @@ mod tests {
                 Type::SVCB => assert_eq!(Type::SVCB.name(), Some(*name)),
                 Type::HTTPS => assert_eq!(Type::HTTPS.name(), Some(*name)),
                 Type::DNSKEY => assert_eq!(Type::DNSKEY.name(), Some(*name)),
+                Type::RRSIG => assert_eq!(Type::RRSIG.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -650,6 +658,8 @@ mod tests {
         assert!(Type::from_name("https").is_err());
         assert_eq!(Type::from_name("DNSKEY").unwrap(), Type::DNSKEY);
         assert!(Type::from_name("dnskey").is_err());
+        assert_eq!(Type::from_name("RRSIG").unwrap(), Type::RRSIG);
+        assert!(Type::from_name("rrsig").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -703,6 +713,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE65").unwrap(), Type::HTTPS);
         assert_eq!(Type::from_str("DNSKEY").unwrap(), Type::DNSKEY);
         assert_eq!(Type::from_str("TYPE48").unwrap(), Type::DNSKEY);
+        assert_eq!(Type::from_str("RRSIG").unwrap(), Type::RRSIG);
+        assert_eq!(Type::from_str("TYPE46").unwrap(), Type::RRSIG);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -766,6 +778,7 @@ mod tests {
         assert!(!Type::from(66).is_defined());
         assert!(Type::DNSKEY.is_defined());
         assert!(!Type::from(49).is_defined());
+        assert!(Type::RRSIG.is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());

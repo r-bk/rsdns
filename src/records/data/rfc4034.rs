@@ -1,7 +1,8 @@
 use crate::{
     Result,
-    bytes::{Cursor, RrDataReader},
+    bytes::{Cursor, Reader, RrDataReader},
     errors::kind,
+    names::Name,
     records::Type,
 };
 
@@ -221,6 +222,76 @@ impl RrDataReader<Dnskey> for Cursor<'_> {
     }
 }
 
+/// Resource record signature.
+///
+/// [RFC 4034 section 3](https://www.rfc-editor.org/rfc/rfc4034.html#section-3)
+#[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
+pub struct Rrsig {
+    /// The type of the records that the signature covers.
+    pub type_covered: Type,
+
+    /// The algorithm of the signature.
+    pub algorithm: DnssecAlgorithm,
+
+    /// The number of labels of the owner name of the signed records as the zone holds them,
+    /// counting neither the root label nor a leading wildcard label. The owner name of an
+    /// answer synthesized from a wildcard has more labels.
+    pub labels: u8,
+
+    /// The TTL of the signed records, as in the zone.
+    pub original_ttl: u32,
+
+    /// The time when the signature expires, in seconds since 1 January 1970 00:00:00 UTC,
+    /// modulo 2<sup>32</sup>. Compare it using serial number arithmetic
+    /// ([RFC 1982](https://www.rfc-editor.org/rfc/rfc1982.html)), since it wraps around.
+    pub signature_expiration: u32,
+
+    /// The time when the signature becomes valid, in the format of `signature_expiration`.
+    pub signature_inception: u32,
+
+    /// The key tag of the DNSKEY record that validates the signature.
+    pub key_tag: u16,
+
+    /// The owner name of the DNSKEY record that validates the signature, which is the name of
+    /// the zone of the signed records.
+    pub signer_name: Name,
+
+    /// The signature, at least one octet.
+    /// Its format depends on `algorithm`; this is not checked.
+    pub signature: Vec<u8>,
+}
+
+rr_data!(Rrsig, Type::RRSIG);
+
+impl RrDataReader<Rrsig> for Cursor<'_> {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Rrsig> {
+        let type_covered = self.u16_be()?.into();
+        let algorithm = self.u8()?.into();
+        let labels = self.u8()?;
+        let original_ttl = self.u32_be()?;
+        let signature_expiration = self.u32_be()?;
+        let signature_inception = self.u32_be()?;
+        let key_tag = self.u16_be()?;
+        let signer_name = self.read()?;
+        if self.is_empty() {
+            return kind::END_OF_BUFFER.into();
+        }
+        let signature_len = self.len();
+        let signature = self.slice(signature_len)?.to_vec();
+        Ok(Rrsig {
+            type_covered,
+            algorithm,
+            labels,
+            original_ttl,
+            signature_expiration,
+            signature_inception,
+            key_tag,
+            signer_name,
+            signature,
+        })
+    }
+}
+
 /// Delegation signer.
 ///
 /// [RFC 4034 section 5](https://www.rfc-editor.org/rfc/rfc4034.html#section-5)
@@ -264,6 +335,7 @@ impl RrDataReader<Ds> for Cursor<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::str::FromStr;
 
     // Every buffer below carries the bytes of a valid DS record past the
     // rdata length under test, standing for the record that follows in a
@@ -373,6 +445,69 @@ mod tests {
 
         // the flags of a key signing key display in decimal
         assert_eq!(DnskeyFlags::from(0x0101).to_string(), "257");
+    }
+
+    // RRSIG_NEXT carries the bytes of a valid RRSIG record past the rdata
+    // length that a test reads it with, standing for the record that follows in
+    // a message. A parser that ignores the rdata length would read them.
+    const RRSIG_NEXT: &[u8] = b"\x00\x30\x0f\x02\x00\x00\x0e\x10\x6b\x57\x1d\x00\x6b\x2f\x90\x00\
+        \x12\x34\x07example\x03com\x00\x01\x02\x03\x04\x05\x06\x07\x08";
+
+    // Parses the RRSIG data of the first rd_len bytes of buf.
+    fn read_rrsig(buf: &[u8], rd_len: usize) -> Result<Rrsig> {
+        Cursor::new(buf).read_rdata(rd_len)
+    }
+
+    // An rdata of length 0 has no room for the type covered.
+    #[test]
+    fn test_rrsig_empty_rdata() {
+        assert!(matches!(read_rrsig(RRSIG_NEXT, 0), Err(e) if e.kind() == kind::END_OF_WINDOW));
+    }
+
+    // An rdata of length 31 holds the fixed fields and the signer's name, but
+    // no signature.
+    #[test]
+    fn test_rrsig_no_signature() {
+        assert!(matches!(read_rrsig(RRSIG_NEXT, 31), Err(e) if e.kind() == kind::END_OF_WINDOW));
+    }
+
+    // The signature takes the octets after the signer's name up to the rdata
+    // length, and none of the octets past it.
+    #[test]
+    fn test_rrsig_signature_ends_with_rdata() {
+        // rdata length 33 covers a signature of 2 octets
+        let rrsig = read_rrsig(RRSIG_NEXT, 33).expect("failed to read RRSIG record data");
+        assert_eq!(
+            rrsig,
+            Rrsig {
+                type_covered: Type::DNSKEY,
+                algorithm: DnssecAlgorithm::ED25519,
+                labels: 2,
+                original_ttl: 3600,
+                signature_expiration: 1800871168,
+                signature_inception: 1798279168,
+                key_tag: 0x1234,
+                signer_name: Name::from_str("example.com.").unwrap(),
+                signature: vec![0x01, 0x02],
+            }
+        );
+    }
+
+    // A signer's name compressed into a pointer to a name earlier in the
+    // message is read, although RFC 4034 forbids a sender to compress it.
+    #[test]
+    fn test_rrsig_compressed_signer_name() {
+        // example.com. at offset 0, then an RRSIG rdata whose signer's name
+        // points to it
+        let buf = b"\x07example\x03com\x00\x00\x01\x0f\x02\x00\x00\x0e\x10\x6b\x57\x1d\x00\
+            \x6b\x2f\x90\x00\x12\x34\xc0\x00\x01\x02";
+
+        // the rdata starts after the name and ends with the signature
+        let rrsig: Rrsig = Cursor::with_pos(buf, 13)
+            .read_rdata(22)
+            .expect("failed to read RRSIG record data");
+        assert_eq!(rrsig.signer_name, Name::from_str("example.com.").unwrap());
+        assert_eq!(rrsig.signature, [0x01, 0x02]);
     }
 
     // The algorithm and the digest type convert from and to u8 and display as

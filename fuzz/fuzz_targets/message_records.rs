@@ -60,6 +60,7 @@ fn read_record_data(mr: &mut MessageReader, marker: &RecordMarker) -> Result<()>
         Type::SVCB => mr.record_data::<Svcb>(marker).map(drop),
         Type::HTTPS => mr.record_data::<Https>(marker).map(drop),
         Type::DNSKEY => mr.record_data::<Dnskey>(marker).map(drop),
+        Type::RRSIG => mr.record_data::<Rrsig>(marker).map(drop),
         Type::OPT => {
             for option in mr.edns_options_at(marker)? {
                 option.ok();
