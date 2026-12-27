@@ -592,6 +592,35 @@ const M16: [u8; 67] = [
     0x01, 0x00, 0x00, 0x0a, 0x04, 0xaa, 0xbb, 0xcc, 0xdd,                   // |.........|    58
 ];
 
+// ; <<>> CDS query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     CDS
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     CDS    2371 13 2 5CE294791C870AA389A047FEFA161BFFABA4AF0818E67264E9313F70 9B4D388D
+// example.com.            300    IN     CDS    0 0 0 00
+#[rustfmt::skip]
+const M17: [u8; 94] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. CDS IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x3b, 0x00, 0x01,                                           // |..;..|        24
+    // Answer 1 header: ptr->12, type=59, class=1, ttl=300, rdlen=36
+    0xc0, 0x0c, 0x00, 0x3b, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x24, // |...;.....,.$| 29
+    // Answer 1 RDATA: key_tag=2371, algorithm=13, digest_type=2, SHA-256 digest
+    0x09, 0x43, 0x0d, 0x02, 0x5c, 0xe2, 0x94, 0x79, 0x1c, 0x87, 0x0a, 0xa3, // |.C..\..y....| 41
+    0x89, 0xa0, 0x47, 0xfe, 0xfa, 0x16, 0x1b, 0xff, 0xab, 0xa4, 0xaf, 0x08, // |..G.........| 53
+    0x18, 0xe6, 0x72, 0x64, 0xe9, 0x31, 0x3f, 0x70, 0x9b, 0x4d, 0x38, 0x8d, // |..rd.1?p.M8.| 65
+    // Answer 2 header: ptr->12, type=59, class=1, ttl=300, rdlen=5
+    0xc0, 0x0c, 0x00, 0x3b, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x05, // |...;.....,..| 77
+    // Answer 2 RDATA: key_tag=0, algorithm=0, digest_type=0, the delete form of RFC 8078
+    0x00, 0x00, 0x00, 0x00, 0x00,                                           // |.....|        89
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -2475,6 +2504,122 @@ fn test_nsec3param_record_set() {
 fn test_nsec3param_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M16;
+    msg[39..41].copy_from_slice(&[0x00, 0x04]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two CDS answers of M17, in message order.
+fn m17_cds() -> Vec<Cds> {
+    vec![
+        Cds {
+            key_tag: 2371,
+            algorithm: DnssecAlgorithm::ECDSAP256SHA256,
+            digest_type: DsDigestType::SHA256,
+            digest: vec![
+                0x5c, 0xe2, 0x94, 0x79, 0x1c, 0x87, 0x0a, 0xa3, 0x89, 0xa0, 0x47, 0xfe, 0xfa, 0x16,
+                0x1b, 0xff, 0xab, 0xa4, 0xaf, 0x08, 0x18, 0xe6, 0x72, 0x64, 0xe9, 0x31, 0x3f, 0x70,
+                0x9b, 0x4d, 0x38, 0x8d,
+            ],
+        },
+        Cds {
+            key_tag: 0,
+            algorithm: DnssecAlgorithm::DELETE,
+            digest_type: DsDigestType::from(0),
+            digest: vec![0x00],
+        },
+    ]
+}
+
+// Reads the two CDS answers of M17 with MessageReader, record header first and
+// record data second, and checks the fields of each.
+#[test]
+fn test_cds_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M17[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::CDS);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Cds>(header.marker())
+                .expect("failed to read CDS record data"),
+        );
+    }
+
+    // the first answer refers to a key, the second is the delete form
+    assert_eq!(records, m17_cds());
+}
+
+// Reads M17 through the records iterator of MessageIterator and checks that it
+// returns both CDS answers as RecordData::Cds.
+#[test]
+fn test_cds_records_iterator() {
+    let mi = MessageIterator::new(&M17[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the CDS answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::CDS);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m17_cds().into_iter().map(RecordData::Cds).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M17 as a RecordSet, which selects the answers by the type that Cds
+// declares, and checks that it holds every CDS answer.
+#[test]
+fn test_cds_record_set() {
+    // read the CDS answers of M17 into a RecordSet
+    let rrset = RecordSet::<Cds>::from_msg(&M17[..]).expect("failed to read CDS records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m17_cds());
+}
+
+// Simulates a malformed first CDS answer by shrinking its rdata length to 4,
+// which leaves no room for the digest, and checks that the records iterator
+// returns the error once and then stops.
+#[test]
+fn test_cds_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M17;
     msg[39..41].copy_from_slice(&[0x00, 0x04]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
