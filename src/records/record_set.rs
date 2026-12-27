@@ -62,7 +62,11 @@ impl<D: RData> RecordSet<D> {
             return kind::MESSAGE_TRUNCATED.into();
         }
 
-        let question = mr.the_question_ref()?;
+        let question = if mr.has_questions() {
+            Some(mr.the_question_ref()?)
+        } else {
+            None
+        };
         let mut headers = Self::read_answer_headers(&mut mr)?;
         let opt = Self::read_opt(&mut mr)?;
 
@@ -85,6 +89,7 @@ impl<D: RData> RecordSet<D> {
             .into());
         }
 
+        let question = question.ok_or(kind::BAD_QUESTIONS_COUNT)?;
         let rclass = question.qclass;
         let mut name = question.qname;
 
@@ -231,6 +236,22 @@ mod tests {
         // 15, a code with no name
         let res = RecordSet::<A>::from_msg(&response(15, None));
         assert!(matches!(res, Err(e) if e.kind() == kind::BAD_RESPONSE_CODE));
+    }
+
+    // Checks that a response without a question fails with the kind of its
+    // code, and with BAD_QUESTIONS_COUNT when the code is NOERROR, simulating
+    // a server that sends an error with the header alone.
+    #[test]
+    fn test_response_without_question() {
+        // a header with QR, RD, RA and FORMERR, and no question
+        let mut msg = vec![0x12, 0x34, 0x81, 0x81, 0, 0, 0, 0, 0, 0, 0, 0];
+        let res = RecordSet::<A>::from_msg(&msg);
+        assert!(matches!(res, Err(e) if e.kind() == kind::FORMERR));
+
+        // the same header with NOERROR
+        msg[3] = 0x80;
+        let res = RecordSet::<A>::from_msg(&msg);
+        assert!(matches!(res, Err(e) if e.kind() == kind::BAD_QUESTIONS_COUNT));
     }
 
     // Builds a response to "example.com A" that answers with a CNAME record
