@@ -292,6 +292,65 @@ impl RrDataReader<Rrsig> for Cursor<'_> {
     }
 }
 
+/// Next secure record.
+///
+/// [RFC 4034 section 4](https://www.rfc-editor.org/rfc/rfc4034.html#section-4)
+#[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
+pub struct Nsec {
+    /// A name after the owner name in the canonical order of the zone: the next owner name of
+    /// the zone, or a name that an online signer derives from the owner name, as
+    /// [RFC 4470](https://www.rfc-editor.org/rfc/rfc4470.html) and
+    /// [RFC 9824](https://www.rfc-editor.org/rfc/rfc9824.html) allow. The last NSEC record of a
+    /// zone holds the name of the zone.
+    pub next_domain_name: Name,
+
+    /// The types of the records at the owner name, in increasing order, as the Type Bit Maps
+    /// field lists them; at least one.
+    pub types: Vec<Type>,
+}
+
+rr_data!(Nsec, Type::NSEC);
+
+impl RrDataReader<Nsec> for Cursor<'_> {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Nsec> {
+        let next_domain_name = self.read()?;
+        if self.is_empty() {
+            return kind::END_OF_BUFFER.into();
+        }
+        let types = read_type_bit_maps(self)?;
+        Ok(Nsec {
+            next_domain_name,
+            types,
+        })
+    }
+}
+
+pub(super) fn read_type_bit_maps(cursor: &mut Cursor<'_>) -> Result<Vec<Type>> {
+    let mut types = Vec::new();
+    let mut last_window = None;
+    while !cursor.is_empty() {
+        let window = cursor.u8()?;
+        let len = cursor.u8()? as usize;
+        if last_window.is_some_and(|last| window <= last) || !(1..=32).contains(&len) {
+            return kind::BAD_RECORD_DATA.into();
+        }
+        let bitmap = cursor.slice(len)?;
+        if bitmap[len - 1] == 0 {
+            return kind::BAD_RECORD_DATA.into();
+        }
+        let base = u16::from(window) << 8;
+        for (i, &octet) in bitmap.iter().enumerate() {
+            for bit in 0..8 {
+                if octet & (0x80 >> bit) != 0 {
+                    types.push(Type::from(base | (i * 8 + bit) as u16));
+                }
+            }
+        }
+        last_window = Some(window);
+    }
+    Ok(types)
+}
+
 /// Delegation signer.
 ///
 /// [RFC 4034 section 5](https://www.rfc-editor.org/rfc/rfc4034.html#section-5)
@@ -508,6 +567,136 @@ mod tests {
             .expect("failed to read RRSIG record data");
         assert_eq!(rrsig.signer_name, Name::from_str("example.com.").unwrap());
         assert_eq!(rrsig.signature, [0x01, 0x02]);
+    }
+
+    // Parses the NSEC data of the first rd_len bytes of buf.
+    fn read_nsec(buf: &[u8], rd_len: usize) -> Result<Nsec> {
+        Cursor::new(buf).read_rdata(rd_len)
+    }
+
+    // Parses the NSEC data of the root name followed by bitmaps, the whole
+    // buffer being the rdata.
+    fn read_bitmaps(bitmaps: &[u8]) -> Result<Vec<Type>> {
+        let buf = [&[0x00], bitmaps].concat();
+        read_nsec(&buf, buf.len()).map(|nsec| nsec.types)
+    }
+
+    // NSEC_NEXT carries the bytes of a valid NSEC record past the rdata length
+    // that a test reads it with, standing for the record that follows in a
+    // message. A parser that ignores the rdata length would read them.
+    const NSEC_NEXT: &[u8] = b"\x03www\x07example\x03com\x00\x00\x01\x40\x01\x01\x40";
+
+    // An rdata of length 0 has no room for the next domain name.
+    #[test]
+    fn test_nsec_empty_rdata() {
+        assert!(matches!(read_nsec(NSEC_NEXT, 0), Err(e) if e.kind() == kind::END_OF_WINDOW));
+    }
+
+    // An rdata of length 17 holds the next domain name, but no type bitmap.
+    #[test]
+    fn test_nsec_no_types() {
+        assert!(matches!(read_nsec(NSEC_NEXT, 17), Err(e) if e.kind() == kind::END_OF_WINDOW));
+    }
+
+    // The bitmaps take the octets after the next domain name up to the rdata
+    // length, and none of the octets past it.
+    #[test]
+    fn test_nsec_types_end_with_rdata() {
+        // rdata length 20 covers the bitmap of window 0 alone
+        let nsec = read_nsec(NSEC_NEXT, 20).expect("failed to read NSEC record data");
+        assert_eq!(
+            nsec,
+            Nsec {
+                next_domain_name: Name::from_str("www.example.com.").unwrap(),
+                types: vec![Type::A],
+            }
+        );
+    }
+
+    // A next domain name compressed into a pointer to a name earlier in the
+    // message is read, although RFC 4034 forbids a sender to compress it.
+    #[test]
+    fn test_nsec_compressed_next_domain_name() {
+        // example.com. at offset 0, then an NSEC rdata whose next domain name
+        // points to it
+        let buf = b"\x07example\x03com\x00\xc0\x00\x00\x01\x40";
+
+        // the rdata starts after the name and ends with the bitmap
+        let nsec: Nsec = Cursor::with_pos(buf, 13)
+            .read_rdata(5)
+            .expect("failed to read NSEC record data");
+        assert_eq!(
+            nsec,
+            Nsec {
+                next_domain_name: Name::from_str("example.com.").unwrap(),
+                types: vec![Type::A],
+            }
+        );
+    }
+
+    // The bitmaps of the example of RFC 4034 section 4.3 decode to A, MX,
+    // RRSIG, NSEC and TYPE1234.
+    #[test]
+    fn test_type_bit_maps_rfc_example() {
+        // window 0 of 6 octets, then window 4 of 27 octets
+        let bitmaps = b"\x00\x06\x40\x01\x00\x00\x00\x03\
+            \x04\x1b\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\
+            \x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x20";
+        assert_eq!(
+            read_bitmaps(bitmaps).expect("failed to read the bitmaps"),
+            [Type::A, Type::MX, Type::RRSIG, Type::NSEC, Type::from(1234)]
+        );
+    }
+
+    // The bitmaps keep every type they hold, meta types and the last type of
+    // the last window included.
+    #[test]
+    fn test_type_bit_maps_edges() {
+        // type 0 and type 128 (NXNAME, RFC 9824), then type 65535 in a bitmap
+        // of the maximal length
+        let mut bitmaps = vec![0x00, 0x11, 0x80];
+        bitmaps.extend([0x00; 15]);
+        bitmaps.push(0x80);
+        bitmaps.extend([0xff, 0x20]);
+        bitmaps.extend([0x00; 31]);
+        bitmaps.push(0x01);
+        assert_eq!(
+            read_bitmaps(&bitmaps).expect("failed to read the bitmaps"),
+            [Type::from(0), Type::from(128), Type::from(65535)]
+        );
+    }
+
+    // Bitmaps that break the encoding of RFC 4034 section 4.1.2 fail with
+    // BAD_RECORD_DATA, and truncated ones with END_OF_WINDOW.
+    #[test]
+    fn test_type_bit_maps_malformed() {
+        // window 0 with a bitmap of 33 octets, the last one non-zero
+        let too_long = [&[0x00, 0x21, 0x40][..], &[0x00; 31], &[0x01]].concat();
+
+        let bad: &[(&[u8], &str)] = &[
+            (b"\x04\x01\x01\x00\x01\x40", "windows out of order"),
+            (b"\x00\x01\x40\x00\x01\x20", "a window twice"),
+            (b"\x00\x00", "a bitmap of length 0"),
+            (&too_long, "a bitmap of length 33"),
+            (b"\x00\x02\x40\x00", "a trailing zero octet"),
+        ];
+        for (bitmaps, what) in bad {
+            assert!(
+                matches!(read_bitmaps(bitmaps), Err(e) if e.kind() == kind::BAD_RECORD_DATA),
+                "{what}"
+            );
+        }
+
+        let truncated: &[(&[u8], &str)] = &[
+            (b"\x00\x06\x40\x01\x00", "a bitmap shorter than its length"),
+            (b"\x00\x01\x40\x01", "a window without a length"),
+        ];
+        for (bitmaps, what) in truncated {
+            assert!(
+                matches!(read_bitmaps(bitmaps), Err(e) if e.kind() == kind::END_OF_WINDOW),
+                "{what}"
+            );
+        }
     }
 
     // The algorithm and the digest type convert from and to u8 and display as

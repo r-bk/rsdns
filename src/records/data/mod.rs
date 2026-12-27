@@ -96,4 +96,6 @@ pub enum RecordData {
     Dnskey(rfc4034::Dnskey),
     /// Resource record signature.
     Rrsig(rfc4034::Rrsig),
+    /// Next secure record.
+    Nsec(rfc4034::Nsec),
 }
