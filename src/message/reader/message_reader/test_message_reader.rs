@@ -1908,6 +1908,49 @@ fn test_records_iterator_skips_opt() {
     }
 }
 
+// Walks a message that holds a record of each defined question or meta type,
+// AXFR, MAILB, MAILA and ANY, in each defined class, followed by an A record.
+// The records iterator skips the record of the question or meta type, rather
+// than fail on its type, and reads the A record after it.
+#[test]
+fn test_records_iterator_skips_meta_types() {
+    for rtype in [Type::AXFR, Type::MAILB, Type::MAILA, Type::ANY] {
+        for rclass in Class::VALUES {
+            // keep the header and the question of M_OPT, with two additional
+            // records counted in ARCOUNT
+            let mut msg = M_OPT[..29].to_vec();
+            msg[11] = 2;
+
+            // append example.com. 60 <rclass> <rtype> with two octets of data
+            msg.extend_from_slice(&[0xc0, 0x0c]);
+            msg.extend_from_slice(&rtype.value().to_be_bytes());
+            msg.extend_from_slice(&rclass.value().to_be_bytes());
+            msg.extend_from_slice(&[0x00, 0x00, 0x00, 0x3c, 0x00, 0x02, 0xab, 0xcd]);
+
+            // append example.com. 60 IN A 192.0.2.1
+            msg.extend_from_slice(&[0xc0, 0x0c, 0x00, 0x01, 0x00, 0x01]);
+            msg.extend_from_slice(&[0x00, 0x00, 0x00, 0x3c, 0x00, 0x04, 192, 0, 2, 1]);
+
+            // the iterator yields the A record alone
+            let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+            let records: Vec<_> = mi.records().collect();
+            assert_eq!(records.len(), 1, "{rtype} {rclass}: {records:?}");
+            let (section, rr) = records[0].as_ref().expect("failed to read the A record");
+            assert_eq!(*section, RecordsSection::Additional);
+            assert_eq!(rr.name.to_string(), "example.com.");
+            assert_eq!(rr.rtype, Type::A);
+            assert_eq!(rr.rclass, Class::IN);
+            assert_eq!(rr.ttl, 60);
+            assert_eq!(
+                rr.rdata,
+                RecordData::A(A {
+                    address: Ipv4Addr::new(192, 0, 2, 1)
+                })
+            );
+        }
+    }
+}
+
 // Reads the EDNS options of the OPT record of M_OPT by its marker, then the
 // OPT record itself, which the options leave in place.
 #[test]
