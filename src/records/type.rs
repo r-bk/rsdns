@@ -16,7 +16,7 @@ static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
     /*  1 */ "TXT", "", "", "", "", "", "", "", "", "", "", "", "AAAA", "", "", "",
     /*  2 */ "", "SRV", "", "NAPTR", "", "", "", "", "", "OPT", "", "DS", "SSHFP", "", "RRSIG", "NSEC",
-    /*  3 */ "DNSKEY", "", "NSEC3", "NSEC3PARAM", "TLSA", "", "", "", "", "", "", "CDS", "", "", "", "",
+    /*  3 */ "DNSKEY", "", "NSEC3", "NSEC3PARAM", "TLSA", "", "", "", "", "", "", "CDS", "CDNSKEY", "", "", "",
     /*  4 */ "SVCB", "HTTPS", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  6 */ "", "", "", "SPF", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -37,7 +37,7 @@ static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
     0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 1,
-    1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0,
+    1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0,
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -208,6 +208,10 @@ impl Type {
     /// [RFC 7344 section 3.1](https://www.rfc-editor.org/rfc/rfc7344.html#section-3.1)
     pub const CDS: Type = Type::new(59);
 
+    /// child DNSKEY
+    /// [RFC 7344 section 3.2](https://www.rfc-editor.org/rfc/rfc7344.html#section-3.2)
+    pub const CDNSKEY: Type = Type::new(60);
+
     /// service binding
     /// [RFC 9460 section 2.2](https://www.rfc-editor.org/rfc/rfc9460.html#section-2.2)
     pub const SVCB: Type = Type::new(64);
@@ -238,7 +242,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 37] = [
+    pub const VALUES: [Type; 38] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -268,6 +272,7 @@ impl Type {
         Self::NSEC3PARAM,
         Self::TLSA,
         Self::CDS,
+        Self::CDNSKEY,
         Self::SVCB,
         Self::HTTPS,
         Self::SPF,
@@ -428,6 +433,10 @@ impl Type {
             },
             6 => match name {
                 "DNSKEY" => Ok(Type::DNSKEY),
+                _ => kind::UNKNOWN_TYPE_NAME.into(),
+            },
+            7 => match name {
+                "CDNSKEY" => Ok(Type::CDNSKEY),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             10 => match name {
@@ -596,6 +605,7 @@ mod tests {
         assert_eq!(Type::NSEC3.name(), Some("NSEC3"));
         assert_eq!(Type::NSEC3PARAM.name(), Some("NSEC3PARAM"));
         assert_eq!(Type::CDS.name(), Some("CDS"));
+        assert_eq!(Type::CDNSKEY.name(), Some("CDNSKEY"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -638,6 +648,7 @@ mod tests {
                 Type::NSEC3 => assert_eq!(Type::NSEC3.name(), Some(*name)),
                 Type::NSEC3PARAM => assert_eq!(Type::NSEC3PARAM.name(), Some(*name)),
                 Type::CDS => assert_eq!(Type::CDS.name(), Some(*name)),
+                Type::CDNSKEY => assert_eq!(Type::CDNSKEY.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -703,6 +714,8 @@ mod tests {
         assert!(Type::from_name("nsec3param").is_err());
         assert_eq!(Type::from_name("CDS").unwrap(), Type::CDS);
         assert!(Type::from_name("cds").is_err());
+        assert_eq!(Type::from_name("CDNSKEY").unwrap(), Type::CDNSKEY);
+        assert!(Type::from_name("cdnskey").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -766,6 +779,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE51").unwrap(), Type::NSEC3PARAM);
         assert_eq!(Type::from_str("CDS").unwrap(), Type::CDS);
         assert_eq!(Type::from_str("TYPE59").unwrap(), Type::CDS);
+        assert_eq!(Type::from_str("CDNSKEY").unwrap(), Type::CDNSKEY);
+        assert_eq!(Type::from_str("TYPE60").unwrap(), Type::CDNSKEY);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -834,6 +849,8 @@ mod tests {
         assert!(Type::NSEC3PARAM.is_defined());
         assert!(Type::CDS.is_defined());
         assert!(!Type::from(58).is_defined());
+        assert!(Type::CDNSKEY.is_defined());
+        assert!(!Type::from(61).is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());

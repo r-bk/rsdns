@@ -110,4 +110,6 @@ pub enum RecordData {
     Nsec3param(rfc5155::Nsec3param),
     /// Child DS.
     Cds(rfc7344::Cds),
+    /// Child DNSKEY.
+    Cdnskey(rfc7344::Cdnskey),
 }
