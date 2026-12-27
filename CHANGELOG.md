@@ -7,6 +7,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- (breaking) `Caa::flags` is a `CaaFlags` rather than a `u8`, and
+  `Caa::issuer_critical()` moves to `CaaFlags::issuer_critical()`: write
+  `caa.flags.issuer_critical()`. `CaaFlags::value()` returns the flags octet,
+  and `CaaFlags::ISSUER_CRITICAL` names its flag, as in
+  `caa.flags.contains(CaaFlags::ISSUER_CRITICAL)`.
+
 ## [0.29.0] - 2026-12-27
 
 ### Added
@@ -627,3 +637,4 @@ the revamped `MessageReader`.
 [0.27.0]: https://github.com/r-bk/rsdns/compare/v0.26.0...v0.27.0
 [0.28.0]: https://github.com/r-bk/rsdns/compare/v0.27.0...v0.28.0
 [0.29.0]: https://github.com/r-bk/rsdns/compare/v0.28.0...v0.29.0
+[Unreleased]: https://github.com/r-bk/rsdns/compare/v0.29.0...HEAD
