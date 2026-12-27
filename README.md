@@ -55,6 +55,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 6698] - `TLSA`
 * [RFC 6891] - EDNS0: the OPT record and its options
 * [RFC 7208] - `SPF`, the record type 99 that this RFC discontinued
+* [RFC 7344] - `CDS` and `CDNSKEY`
 * [RFC 7766] - DNS Transport over TCP: the message length field, matching a reply to its query,
   and TCP after a truncated UDP reply; one query per connection
 * [RFC 8659] - `CAA`
@@ -75,6 +76,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 6698]: https://www.rfc-editor.org/rfc/rfc6698.html
 [RFC 6891]: https://www.rfc-editor.org/rfc/rfc6891.html
 [RFC 7208]: https://www.rfc-editor.org/rfc/rfc7208.html
+[RFC 7344]: https://www.rfc-editor.org/rfc/rfc7344.html
 [RFC 7766]: https://www.rfc-editor.org/rfc/rfc7766.html
 [RFC 8659]: https://www.rfc-editor.org/rfc/rfc8659.html
 [RFC 9460]: https://www.rfc-editor.org/rfc/rfc9460.html
