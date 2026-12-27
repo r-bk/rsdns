@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- implement `DNSKEY` record support [RFC 4034 section 2]. The records iterator
+  returns `DNSKEY` records, which it skipped until now, and fails on a malformed
+  one, such as a `DNSKEY` record without a public key. `Dnskey::flags` is a
+  `DnskeyFlags`, whose `zone_key()`, `revoke()` and `secure_entry_point()`
+  return the flags of the record.
+
 ### Changed
 
 - (breaking) `Caa::flags` is a `CaaFlags` rather than a `u8`, and
@@ -16,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `caa.flags.issuer_critical()`. `CaaFlags::value()` returns the flags octet,
   and `CaaFlags::ISSUER_CRITICAL` names its flag, as in
   `caa.flags.contains(CaaFlags::ISSUER_CRITICAL)`.
+- `Type` displays the `DNSKEY` type by name instead of `TYPE48`, parses this
+  name, and `Type::is_defined()` returns `true` for it.
+
+[RFC 4034 section 2]: https://www.rfc-editor.org/rfc/rfc4034.html#section-2
 
 ## [0.29.0] - 2026-12-27
 
