@@ -7,6 +7,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- a client takes a UDP response without a question that reports `FORMERR` or
+  `NOTIMP`, such as the one systemd-resolved sends to an `RRSIG` query, rather
+  than wait until the query times out. `query_raw` returns it, and
+  `query_rrset` fails with `kind::FORMERR` or `kind::NOTIMP`.
+- `RecordSet::from_msg`, and so `query_rrset` of the clients, fails with the
+  kind of the error, such as `kind::FORMERR`, on a response without a question
+  that reports one. Until now it failed with `kind::BAD_QUESTIONS_COUNT`.
+
 ## [0.30.0] - 2026-12-27
 
 ### Added
@@ -686,3 +698,4 @@ the revamped `MessageReader`.
 [0.28.0]: https://github.com/r-bk/rsdns/compare/v0.27.0...v0.28.0
 [0.29.0]: https://github.com/r-bk/rsdns/compare/v0.28.0...v0.29.0
 [0.30.0]: https://github.com/r-bk/rsdns/compare/v0.29.0...v0.30.0
+[Unreleased]: https://github.com/r-bk/rsdns/compare/v0.30.0...HEAD
