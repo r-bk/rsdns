@@ -103,4 +103,6 @@ pub enum RecordData {
     Nsec(rfc4034::Nsec),
     /// Hashed next secure record.
     Nsec3(rfc5155::Nsec3),
+    /// NSEC3 parameters.
+    Nsec3param(rfc5155::Nsec3param),
 }
