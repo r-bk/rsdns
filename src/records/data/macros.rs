@@ -78,3 +78,42 @@ macro_rules! u8_registry {
         }
     };
 }
+
+macro_rules! bit_flags {
+    ($T:ident, $U:ty) => {
+        impl $T {
+            /// Returns the numerical value.
+            #[inline]
+            pub const fn value(self) -> $U {
+                self.0
+            }
+
+            /// Returns whether every flag set in `flags` is set.
+            #[inline]
+            pub const fn contains(self, flags: Self) -> bool {
+                self.0 & flags.0 == flags.0
+            }
+        }
+
+        impl From<$U> for $T {
+            #[inline]
+            fn from(v: $U) -> Self {
+                Self(v)
+            }
+        }
+
+        impl From<$T> for $U {
+            #[inline]
+            fn from(v: $T) -> Self {
+                v.0
+            }
+        }
+
+        impl core::fmt::Display for $T {
+            #[inline]
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                core::fmt::Display::fmt(&self.0, f)
+            }
+        }
+    };
+}

@@ -786,17 +786,17 @@ fn test_caa_records() {
         records,
         vec![
             Caa {
-                flags: 0,
+                flags: CaaFlags::default(),
                 tag: b"issue".to_vec(),
                 value: b"letsencrypt.org".to_vec(),
             },
             Caa {
-                flags: 0x80,
+                flags: CaaFlags::ISSUER_CRITICAL,
                 tag: b"iodef".to_vec(),
                 value: b"mailto:security@example.com".to_vec(),
             },
             Caa {
-                flags: 0,
+                flags: CaaFlags::default(),
                 tag: b"issuewild".to_vec(),
                 value: b"letsencrypt.org".to_vec(),
             },
@@ -833,17 +833,17 @@ fn test_caa_records_iterator() {
         rdata,
         vec![
             RecordData::Caa(Caa {
-                flags: 0,
+                flags: CaaFlags::default(),
                 tag: b"issue".to_vec(),
                 value: b"letsencrypt.org".to_vec(),
             }),
             RecordData::Caa(Caa {
-                flags: 0x80,
+                flags: CaaFlags::ISSUER_CRITICAL,
                 tag: b"iodef".to_vec(),
                 value: b"mailto:security@example.com".to_vec(),
             }),
             RecordData::Caa(Caa {
-                flags: 0,
+                flags: CaaFlags::default(),
                 tag: b"issuewild".to_vec(),
                 value: b"letsencrypt.org".to_vec(),
             }),

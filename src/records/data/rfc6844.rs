@@ -4,15 +4,35 @@ use crate::{
     records::Type,
 };
 
+/// The flags of a CAA record.
+///
+/// It holds any value. The constants name the flags that a published RFC assigns in the IANA
+/// [Certification Authority Restriction Flags](https://www.iana.org/assignments/pkix-parameters)
+/// registry. It displays as a number.
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
+pub struct CaaFlags(u8);
+
+impl CaaFlags {
+    /// The Issuer Critical flag, bit 0 (mask `0x80`).
+    pub const ISSUER_CRITICAL: Self = Self(0x80);
+
+    /// Returns the Issuer Critical flag.
+    #[inline]
+    pub const fn issuer_critical(self) -> bool {
+        self.contains(Self::ISSUER_CRITICAL)
+    }
+}
+
+bit_flags!(CaaFlags, u8);
+
 /// Certification Authority Authorization.
 ///
 /// [RFC 8659](https://www.rfc-editor.org/rfc/rfc8659.html), which obsoletes
 /// [RFC 6844](https://www.rfc-editor.org/rfc/rfc6844.html) and keeps its wire format.
 #[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
 pub struct Caa {
-    /// Flags octet. Bit 0 (mask `0x80`) is the Issuer Critical flag;
-    /// the other bits are reserved.
-    pub flags: u8,
+    /// The flags.
+    pub flags: CaaFlags,
 
     /// The property tag, e.g. `issue`, `issuewild`, `iodef`.
     /// RFC 8659 requires at least one octet, all ASCII letters and digits;
@@ -40,12 +60,6 @@ impl Caa {
     /// [RFC 9495](https://www.rfc-editor.org/rfc/rfc9495.html)
     pub const TAG_ISSUEMAIL: &[u8] = b"issuemail";
 
-    /// Returns the Issuer Critical flag.
-    #[inline]
-    pub fn issuer_critical(&self) -> bool {
-        (self.flags & 0x80) != 0
-    }
-
     /// Returns whether the tag is `tag`, ignoring ASCII case.
     ///
     /// [RFC 8659 section 4.1](https://www.rfc-editor.org/rfc/rfc8659.html#section-4.1) makes
@@ -58,7 +72,7 @@ impl Caa {
 
 impl RrDataReader<Caa> for Cursor<'_> {
     fn read_rr_data(&mut self, _rd_len: usize) -> Result<Caa> {
-        let flags = self.u8()?;
+        let flags = CaaFlags::from(self.u8()?);
         let tag_len = self.u8()? as usize;
         let tag = self.slice(tag_len)?.to_vec();
         let value_len = self.len();
@@ -112,7 +126,7 @@ mod tests {
         assert_eq!(
             caa,
             Caa {
-                flags: 0,
+                flags: CaaFlags::default(),
                 tag: b"issue".to_vec(),
                 value: Vec::new(),
             }
@@ -125,21 +139,34 @@ mod tests {
     fn test_issuer_critical() {
         // the flag alone, and with the other bits set
         for flags in [0x80, 0xff] {
-            let caa = Caa {
-                flags,
-                ..Default::default()
-            };
-            assert!(caa.issuer_critical());
+            assert!(CaaFlags::from(flags).issuer_critical());
         }
 
         // no flag, and every other bit set
         for flags in [0x00, 0x7f] {
-            let caa = Caa {
-                flags,
-                ..Default::default()
-            };
-            assert!(!caa.issuer_critical());
+            assert!(!CaaFlags::from(flags).issuer_critical());
         }
+    }
+
+    // The flags keep the octet they are made of, display it as a number, as
+    // dig prints it, and contain a flag only when all of its bits are set.
+    #[test]
+    fn test_flags() {
+        // the octet goes in and out unchanged and displays in decimal
+        let flags = CaaFlags::from(0x81);
+        assert_eq!(flags.value(), 0x81);
+        assert_eq!(u8::from(flags), 0x81);
+        assert_eq!(flags.to_string(), "129");
+
+        // the Issuer Critical bit is contained when set and not when clear
+        assert!(flags.contains(CaaFlags::ISSUER_CRITICAL));
+        assert!(!CaaFlags::from(0x7f).contains(CaaFlags::ISSUER_CRITICAL));
+
+        // no flags are contained in any value, all of an octet only in itself
+        assert!(CaaFlags::default().contains(CaaFlags::default()));
+        assert!(flags.contains(CaaFlags::default()));
+        assert!(CaaFlags::from(0xff).contains(CaaFlags::from(0xff)));
+        assert!(!flags.contains(CaaFlags::from(0xff)));
     }
 
     // A tag matches in any ASCII case, and only as a whole.
