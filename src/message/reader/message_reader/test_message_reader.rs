@@ -621,6 +621,38 @@ const M17: [u8; 94] = [
     0x00, 0x00, 0x00, 0x00, 0x00,                                           // |.....|        89
 ];
 
+// ; <<>> CDNSKEY query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     CDNSKEY
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     CDNSKEY 257 3 13 K8N22dCdeNuTh6Rl6zTKa4Db5Bh96CjBNweZxVJvjFRZNKjtFO+9CYEp Pw1767GYlySEoqlYWL41SINu26ISYw==
+// example.com.            300    IN     CDNSKEY 0 3 0 AA==
+#[rustfmt::skip]
+const M18: [u8; 126] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. CDNSKEY IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x3c, 0x00, 0x01,                                           // |..<..|        24
+    // Answer 1 header: ptr->12, type=60, class=1, ttl=300, rdlen=68
+    0xc0, 0x0c, 0x00, 0x3c, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x44, // |...<.....,.D| 29
+    // Answer 1 RDATA: flags=257, protocol=3, algorithm=13, P-256 public key
+    0x01, 0x01, 0x03, 0x0d, 0x2b, 0xc3, 0x76, 0xd9, 0xd0, 0x9d, 0x78, 0xdb, // |....+.v...x.| 41
+    0x93, 0x87, 0xa4, 0x65, 0xeb, 0x34, 0xca, 0x6b, 0x80, 0xdb, 0xe4, 0x18, // |...e.4.k....| 53
+    0x7d, 0xe8, 0x28, 0xc1, 0x37, 0x07, 0x99, 0xc5, 0x52, 0x6f, 0x8c, 0x54, // |}.(.7...Ro.T| 65
+    0x59, 0x34, 0xa8, 0xed, 0x14, 0xef, 0xbd, 0x09, 0x81, 0x29, 0x3f, 0x0d, // |Y4.......)?.| 77
+    0x7b, 0xeb, 0xb1, 0x98, 0x97, 0x24, 0x84, 0xa2, 0xa9, 0x58, 0x58, 0xbe, // |{....$...XX.| 89
+    0x35, 0x48, 0x83, 0x6e, 0xdb, 0xa2, 0x12, 0x63,                         // |5H.n...c|     101
+    // Answer 2 header: ptr->12, type=60, class=1, ttl=300, rdlen=5
+    0xc0, 0x0c, 0x00, 0x3c, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x05, // |...<.....,..| 109
+    // Answer 2 RDATA: flags=0, protocol=3, algorithm=0, the delete form of RFC 8078
+    0x00, 0x00, 0x03, 0x00, 0x00,                                           // |.....|        121
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -2620,6 +2652,125 @@ fn test_cds_record_set() {
 fn test_cds_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M17;
+    msg[39..41].copy_from_slice(&[0x00, 0x04]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two CDNSKEY answers of M18, in message order.
+fn m18_cdnskey() -> Vec<Cdnskey> {
+    vec![
+        Cdnskey {
+            flags: DnskeyFlags::from(257),
+            protocol: 3,
+            algorithm: DnssecAlgorithm::ECDSAP256SHA256,
+            public_key: vec![
+                0x2b, 0xc3, 0x76, 0xd9, 0xd0, 0x9d, 0x78, 0xdb, 0x93, 0x87, 0xa4, 0x65, 0xeb, 0x34,
+                0xca, 0x6b, 0x80, 0xdb, 0xe4, 0x18, 0x7d, 0xe8, 0x28, 0xc1, 0x37, 0x07, 0x99, 0xc5,
+                0x52, 0x6f, 0x8c, 0x54, 0x59, 0x34, 0xa8, 0xed, 0x14, 0xef, 0xbd, 0x09, 0x81, 0x29,
+                0x3f, 0x0d, 0x7b, 0xeb, 0xb1, 0x98, 0x97, 0x24, 0x84, 0xa2, 0xa9, 0x58, 0x58, 0xbe,
+                0x35, 0x48, 0x83, 0x6e, 0xdb, 0xa2, 0x12, 0x63,
+            ],
+        },
+        Cdnskey {
+            flags: DnskeyFlags::default(),
+            protocol: 3,
+            algorithm: DnssecAlgorithm::DELETE,
+            public_key: vec![0x00],
+        },
+    ]
+}
+
+// Reads the two CDNSKEY answers of M18 with MessageReader, record header first
+// and record data second, and checks the fields of each.
+#[test]
+fn test_cdnskey_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M18[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::CDNSKEY);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Cdnskey>(header.marker())
+                .expect("failed to read CDNSKEY record data"),
+        );
+    }
+
+    // the first answer is a key signing key, the second is the delete form
+    assert_eq!(records, m18_cdnskey());
+    assert!(records[0].flags.secure_entry_point());
+}
+
+// Reads M18 through the records iterator of MessageIterator and checks that it
+// returns both CDNSKEY answers as RecordData::Cdnskey.
+#[test]
+fn test_cdnskey_records_iterator() {
+    let mi = MessageIterator::new(&M18[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the CDNSKEY answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::CDNSKEY);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m18_cdnskey().into_iter().map(RecordData::Cdnskey).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M18 as a RecordSet, which selects the answers by the type that Cdnskey
+// declares, and checks that it holds every CDNSKEY answer.
+#[test]
+fn test_cdnskey_record_set() {
+    // read the CDNSKEY answers of M18 into a RecordSet
+    let rrset = RecordSet::<Cdnskey>::from_msg(&M18[..]).expect("failed to read CDNSKEY records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m18_cdnskey());
+}
+
+// Simulates a malformed first CDNSKEY answer by shrinking its rdata length to
+// 4, which leaves no room for the public key, and checks that the records
+// iterator returns the error once and then stops.
+#[test]
+fn test_cdnskey_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M18;
     msg[39..41].copy_from_slice(&[0x00, 0x04]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");

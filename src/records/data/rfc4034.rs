@@ -141,7 +141,7 @@ impl DsDigestType {
 
 u8_registry!(DsDigestType);
 
-/// The flags of a DNSKEY record.
+/// The flags of a DNSKEY or CDNSKEY record.
 ///
 /// It holds any value. The constants name the flags that a published RFC assigns in the IANA
 /// [DNSKEY RR Flags](https://www.iana.org/assignments/dnskey-flags) registry. It displays as a
