@@ -44,6 +44,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 1035] - the foundation of DNS protocol: `A`, `NS`, `TXT`, `CNAME`, `SOA`, `MX`, `PTR` etc.
 * [RFC 2181] - RRSet definition, the lowest TTL of an RRSet and any byte in domain name labels
 * [RFC 2782] - `SRV`
+* [RFC 3225] - the DO flag of the OPT record
 * [RFC 3403] - `NAPTR`
 * [RFC 3596] - `AAAA`
 * [RFC 3597] - unknown types and classes: `TYPEnnn`, `CLASSnnn` and raw record data
@@ -60,11 +61,13 @@ especially on platforms where *dig* is not originally supported.
   and TCP after a truncated UDP reply; one query per connection
 * [RFC 8659] - `CAA`
 * [RFC 9460] - `SVCB` and `HTTPS`
+* [RFC 9824] - the CO flag of the OPT record
 
 [RFC 1034]: https://www.rfc-editor.org/rfc/rfc1034.html
 [RFC 1035]: https://www.rfc-editor.org/rfc/rfc1035.html
 [RFC 2181]: https://www.rfc-editor.org/rfc/rfc2181.html
 [RFC 2782]: https://www.rfc-editor.org/rfc/rfc2782.html
+[RFC 3225]: https://www.rfc-editor.org/rfc/rfc3225.html
 [RFC 3403]: https://www.rfc-editor.org/rfc/rfc3403.html
 [RFC 3596]: https://www.rfc-editor.org/rfc/rfc3596.html
 [RFC 3597]: https://www.rfc-editor.org/rfc/rfc3597.html
@@ -80,6 +83,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 7766]: https://www.rfc-editor.org/rfc/rfc7766.html
 [RFC 8659]: https://www.rfc-editor.org/rfc/rfc8659.html
 [RFC 9460]: https://www.rfc-editor.org/rfc/rfc9460.html
+[RFC 9824]: https://www.rfc-editor.org/rfc/rfc9824.html
 
 ## Changelog
 
