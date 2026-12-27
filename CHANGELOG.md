@@ -50,8 +50,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - (breaking) `Type::name()`, `Class::name()`, `OpCode::name()` and
   `RCode::name()` return `Option<&'static str>`, `None` for a value with no
-  named constant, instead of a string such as `"__UNKNOWN_TYPE__"`. Their
-  `Display` output is unchanged.
+  named constant, instead of a string such as `"__UNKNOWN_TYPE__"`. This
+  change leaves their `Display` output as it was.
+- `Type` displays the `DS`, `SSHFP`, `TLSA`, `NAPTR`, `SVCB` and `HTTPS` types
+  by name, such as `DS` instead of `TYPE43`, parses these names, and
+  `Type::is_defined()` returns `true` for them.
 
 ### Fixed
 
