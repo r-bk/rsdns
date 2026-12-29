@@ -1,6 +1,6 @@
 [package]
 name = "rsdns"
-version = "0.30.1"
+version = "0.31.0"
 authors = ["Rafael Buchbinder <rafi@rbk.io>"]
 edition = "2024"
 description = "DNS Client Library"
