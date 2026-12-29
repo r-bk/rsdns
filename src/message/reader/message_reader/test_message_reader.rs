@@ -1323,6 +1323,33 @@ const M40: [u8; 65] = [
     0x00, 0x14, 0x0a, 0x01, 0x04, 0x00,                                     // |......|       59
 ];
 
+// ; <<>> L64 query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     L64
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     L64    10 2001:db8:1140:1000
+// example.com.            300    IN     L64    20 2001:db8:2140:2000
+#[rustfmt::skip]
+const M41: [u8; 73] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. L64 IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x6a, 0x00, 0x01,                                           // |..j..|        24
+    // Answer 1 header: ptr->12, type=106, class=1, ttl=300, rdlen=10
+    0xc0, 0x0c, 0x00, 0x6a, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x0a, // |...j.....,..| 29
+    // Answer 1 RDATA: preference=10, 2001:0db8:1140:1000
+    0x00, 0x0a, 0x20, 0x01, 0x0d, 0xb8, 0x11, 0x40, 0x10, 0x00,             // |.. ....@..|   41
+    // Answer 2 header: ptr->12, type=106, class=1, ttl=300, rdlen=10
+    0xc0, 0x0c, 0x00, 0x6a, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x0a, // |...j.....,..| 51
+    // Answer 2 RDATA: preference=20, 2001:0db8:2140:2000
+    0x00, 0x14, 0x20, 0x01, 0x0d, 0xb8, 0x21, 0x40, 0x20, 0x00,             // |.. ...!@ .|   63
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -5937,6 +5964,114 @@ fn test_l32_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M40;
     msg[39..41].copy_from_slice(&[0x00, 0x05]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two L64 answers of M41, in message order.
+fn m41_l64() -> Vec<L64> {
+    vec![
+        L64 {
+            preference: 10,
+            locator64: 0x2001_0db8_1140_1000,
+        },
+        L64 {
+            preference: 20,
+            locator64: 0x2001_0db8_2140_2000,
+        },
+    ]
+}
+
+// Reads the two L64 answers of M41 with MessageReader, record header first
+// and record data second, and checks the fields of each.
+#[test]
+fn test_l64_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M41[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::L64);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<L64>(header.marker())
+                .expect("failed to read L64 record data"),
+        );
+    }
+
+    // both locators read as 64-bit values
+    assert_eq!(records, m41_l64());
+}
+
+// Reads M41 through the records iterator of MessageIterator and checks that it
+// returns both L64 answers as RecordData::L64.
+#[test]
+fn test_l64_records_iterator() {
+    let mi = MessageIterator::new(&M41[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the L64 answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::L64);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m41_l64().into_iter().map(RecordData::L64).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M41 as a RecordSet, which selects the answers by the type that L64
+// declares, and checks that it holds every L64 answer.
+#[test]
+fn test_l64_record_set() {
+    // read the L64 answers of M41 into a RecordSet
+    let rrset = RecordSet::<L64>::from_msg(&M41[..]).expect("failed to read L64 records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m41_l64());
+}
+
+// Simulates a malformed first L64 answer by shrinking its rdata length to 9,
+// which cuts the locator short, and checks that the records iterator returns
+// the error once and then stops.
+#[test]
+fn test_l64_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M41;
+    msg[39..41].copy_from_slice(&[0x00, 0x09]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();
