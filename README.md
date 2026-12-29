@@ -77,6 +77,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 7929] - `OPENPGPKEY`
 * [RFC 8162] - `SMIMEA`
 * [RFC 8659] - `CAA`
+* [RFC 8976] - `ZONEMD`
 * [RFC 9460] - `SVCB` and `HTTPS`
 * [RFC 9824] - the CO flag of the OPT record
 
@@ -116,6 +117,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 7929]: https://www.rfc-editor.org/rfc/rfc7929.html
 [RFC 8162]: https://www.rfc-editor.org/rfc/rfc8162.html
 [RFC 8659]: https://www.rfc-editor.org/rfc/rfc8659.html
+[RFC 8976]: https://www.rfc-editor.org/rfc/rfc8976.html
 [RFC 9460]: https://www.rfc-editor.org/rfc/rfc9460.html
 [RFC 9824]: https://www.rfc-editor.org/rfc/rfc9824.html
 
