@@ -22,16 +22,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CERT` records, which it skipped until now, and fails on a malformed one,
   such as a `CERT` record without a certificate. `Cert::cert_type` is a
   `CertType`, whose `name()` returns the mnemonic of the type, such as `PGP`.
+- implement `DNAME` record support [RFC 6672]. The records iterator returns
+  `DNAME` records, which it skipped until now, and fails on a malformed one,
+  such as a `DNAME` record without a target.
 
 ### Changed
 
-- `Type` displays the `RP`, `LOC` and `CERT` types by name, such as `RP`
-  instead of `TYPE17`, parses these names, and `Type::is_defined()` returns
-  `true` for them.
+- `Type` displays the `RP`, `LOC`, `CERT` and `DNAME` types by name, such as
+  `RP` instead of `TYPE17`, parses these names, and `Type::is_defined()`
+  returns `true` for them.
 
 [RFC 1183 section 2.2]: https://www.rfc-editor.org/rfc/rfc1183.html#section-2.2
 [RFC 1876]: https://www.rfc-editor.org/rfc/rfc1876.html#section-2
 [RFC 4398]: https://www.rfc-editor.org/rfc/rfc4398.html#section-2
+[RFC 6672]: https://www.rfc-editor.org/rfc/rfc6672.html#section-2.1
 
 ## [0.30.1] - 2026-12-27
 
