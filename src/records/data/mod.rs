@@ -69,6 +69,9 @@ pub use rfc6742::*;
 mod rfc6844;
 pub use rfc6844::*;
 
+mod rfc7043;
+pub use rfc7043::*;
+
 mod rfc7208;
 pub use rfc7208::*;
 
@@ -220,4 +223,6 @@ pub enum RecordData {
     L64(rfc6742::L64),
     /// Locator pointer.
     Lp(rfc6742::Lp),
+    /// EUI-48 address.
+    Eui48(rfc7043::Eui48),
 }

@@ -334,6 +334,15 @@ impl<'a> Records<'a> {
                     Type::L32 => rrr!(self, Type::L32, L32, domain_name_pos, rclass, ttl, rdlen),
                     Type::L64 => rrr!(self, Type::L64, L64, domain_name_pos, rclass, ttl, rdlen),
                     Type::LP => rrr!(self, Type::LP, Lp, domain_name_pos, rclass, ttl, rdlen),
+                    Type::EUI48 => rrr!(
+                        self,
+                        Type::EUI48,
+                        Eui48,
+                        domain_name_pos,
+                        rclass,
+                        ttl,
+                        rdlen
+                    ),
                     _ => {
                         return kind::UNEXPECTED_TYPE.into();
                     }
