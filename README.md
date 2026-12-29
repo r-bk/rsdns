@@ -45,6 +45,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 1183] - `AFSDB` and `RP`
 * [RFC 1706] - `NSAP`
 * [RFC 1876] - `LOC`
+* [RFC 2163] - `PX`
 * [RFC 2181] - RRSet definition, the lowest TTL of an RRSet and any byte in domain name labels
 * [RFC 2535] - `KEY`
 * [RFC 2782] - `SRV`
@@ -80,6 +81,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 1183]: https://www.rfc-editor.org/rfc/rfc1183.html
 [RFC 1706]: https://www.rfc-editor.org/rfc/rfc1706.html
 [RFC 1876]: https://www.rfc-editor.org/rfc/rfc1876.html
+[RFC 2163]: https://www.rfc-editor.org/rfc/rfc2163.html
 [RFC 2181]: https://www.rfc-editor.org/rfc/rfc2181.html
 [RFC 2535]: https://www.rfc-editor.org/rfc/rfc2535.html
 [RFC 2782]: https://www.rfc-editor.org/rfc/rfc2782.html
