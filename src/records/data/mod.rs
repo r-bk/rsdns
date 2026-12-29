@@ -54,6 +54,9 @@ pub use rfc7208::*;
 mod rfc7344;
 pub use rfc7344::*;
 
+mod rfc7929;
+pub use rfc7929::*;
+
 mod rfc8162;
 pub use rfc8162::*;
 
@@ -147,4 +150,6 @@ pub enum RecordData {
     Dhcid(rfc4701::Dhcid),
     /// S/MIME certificate association.
     Smimea(rfc8162::Smimea),
+    /// OpenPGP public key.
+    Openpgpkey(rfc7929::Openpgpkey),
 }
