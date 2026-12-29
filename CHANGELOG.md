@@ -71,13 +71,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CSYNC` records, which it skipped until now, and fails on a malformed one,
   such as a `CSYNC` record without its flags. `Csync::flags` is a `CsyncFlags`,
   which names the immediate and soaminimum flags.
+- implement `ZONEMD` record support [RFC 8976]. The records iterator returns
+  `ZONEMD` records, which it skipped until now, and fails on a malformed one,
+  such as a `ZONEMD` record whose SHA-384 digest is shorter than 48 octets.
+  `Zonemd::scheme` and `Zonemd::hash_algorithm` are a `ZonemdScheme` and a
+  `ZonemdHashAlgorithm`, whose `name()` returns the mnemonic of the value, such
+  as `SHA384`.
 
 ### Changed
 
 - `Type` displays the `RP`, `LOC`, `CERT`, `DNAME`, `IPSECKEY`, `DHCID`,
   `SMIMEA`, `OPENPGPKEY`, `URI`, `AFSDB`, `NSAP`, `KEY`, `PX`, `GPOS`, `KX`,
-  `APL` and `CSYNC` types by name, such as `RP` instead of `TYPE17`, parses
-  these names, and `Type::is_defined()` returns `true` for them.
+  `APL`, `CSYNC` and `ZONEMD` types by name, such as `RP` instead of `TYPE17`,
+  parses these names, and `Type::is_defined()` returns `true` for them.
 
 [RFC 1183 section 1]: https://www.rfc-editor.org/rfc/rfc1183.html#section-1
 [RFC 1183 section 2.2]: https://www.rfc-editor.org/rfc/rfc1183.html#section-2.2
@@ -96,6 +102,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [RFC 7553]: https://www.rfc-editor.org/rfc/rfc7553.html#section-4
 [RFC 7929]: https://www.rfc-editor.org/rfc/rfc7929.html#section-2
 [RFC 8162]: https://www.rfc-editor.org/rfc/rfc8162.html#section-2
+[RFC 8976]: https://www.rfc-editor.org/rfc/rfc8976.html#section-2
 
 ## [0.30.1] - 2026-12-27
 
