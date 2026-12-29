@@ -7,6 +7,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- implement `RP` record support [RFC 1183 section 2.2]. The records iterator
+  returns `RP` records, which it skipped until now, and fails on a malformed
+  one, such as an `RP` record without its second name.
+
+### Changed
+
+- `Type` displays the `RP` type by name, `RP` rather than `TYPE17`, parses
+  the name, and `Type::is_defined()` returns `true` for it.
+
+[RFC 1183 section 2.2]: https://www.rfc-editor.org/rfc/rfc1183.html#section-2.2
+
 ## [0.30.1] - 2026-12-27
 
 ### Fixed
@@ -699,3 +714,4 @@ the revamped `MessageReader`.
 [0.29.0]: https://github.com/r-bk/rsdns/compare/v0.28.0...v0.29.0
 [0.30.0]: https://github.com/r-bk/rsdns/compare/v0.29.0...v0.30.0
 [0.30.1]: https://github.com/r-bk/rsdns/compare/v0.30.0...v0.30.1
+[Unreleased]: https://github.com/r-bk/rsdns/compare/v0.30.1...HEAD
