@@ -14,13 +14,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - implement `RP` record support [RFC 1183 section 2.2]. The records iterator
   returns `RP` records, which it skipped until now, and fails on a malformed
   one, such as an `RP` record without its second name.
+- implement `LOC` record support [RFC 1876]. The records iterator returns
+  `LOC` records, which it skipped until now, and fails on a malformed one,
+  such as a `LOC` record with a latitude beyond 90 degrees. A `LOC` record of
+  a version other than 0 fails with the `BAD_RECORD_DATA` error kind.
 
 ### Changed
 
-- `Type` displays the `RP` type by name, `RP` rather than `TYPE17`, parses
-  the name, and `Type::is_defined()` returns `true` for it.
+- `Type` displays the `RP` and `LOC` types by name, such as `RP` instead of
+  `TYPE17`, parses these names, and `Type::is_defined()` returns `true` for
+  them.
 
 [RFC 1183 section 2.2]: https://www.rfc-editor.org/rfc/rfc1183.html#section-2.2
+[RFC 1876]: https://www.rfc-editor.org/rfc/rfc1876.html#section-2
 
 ## [0.30.1] - 2026-12-27
 
