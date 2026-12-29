@@ -53,18 +53,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   returns `KEY` records, which it skipped until now, and fails on a malformed
   one, such as a `KEY` record without a key whose flags do not say that it holds
   none. `Key::flags` is a `KeyFlags`, which names the zone key flag.
+- implement `PX` record support [RFC 2163]. The records iterator returns `PX`
+  records, which it skipped until now, and fails on a malformed one, such as a
+  `PX` record without its X.400 part.
 
 ### Changed
 
 - `Type` displays the `RP`, `LOC`, `CERT`, `DNAME`, `IPSECKEY`, `DHCID`,
-  `SMIMEA`, `OPENPGPKEY`, `URI`, `AFSDB`, `NSAP` and `KEY` types by name, such
-  as `RP` instead of `TYPE17`, parses these names, and `Type::is_defined()`
+  `SMIMEA`, `OPENPGPKEY`, `URI`, `AFSDB`, `NSAP`, `KEY` and `PX` types by name,
+  such as `RP` instead of `TYPE17`, parses these names, and `Type::is_defined()`
   returns `true` for them.
 
 [RFC 1183 section 1]: https://www.rfc-editor.org/rfc/rfc1183.html#section-1
 [RFC 1183 section 2.2]: https://www.rfc-editor.org/rfc/rfc1183.html#section-2.2
 [RFC 1706]: https://www.rfc-editor.org/rfc/rfc1706.html#section-5
 [RFC 1876]: https://www.rfc-editor.org/rfc/rfc1876.html#section-2
+[RFC 2163]: https://www.rfc-editor.org/rfc/rfc2163.html#section-4
 [RFC 2535 section 3.1]: https://www.rfc-editor.org/rfc/rfc2535.html#section-3.1
 [RFC 4025]: https://www.rfc-editor.org/rfc/rfc4025.html#section-2
 [RFC 4398]: https://www.rfc-editor.org/rfc/rfc4398.html#section-2
