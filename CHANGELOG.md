@@ -91,14 +91,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - implement `L32` record support [RFC 6742 section 2.2]. The records iterator
   returns `L32` records, which it skipped until now, and fails on a malformed
   one, such as an `L32` record whose locator is cut short.
+- implement `L64` record support [RFC 6742 section 2.3]. The records iterator
+  returns `L64` records, which it skipped until now, and fails on a malformed
+  one, such as an `L64` record whose locator is cut short.
 
 ### Changed
 
 - `Type` displays the `RP`, `LOC`, `CERT`, `DNAME`, `IPSECKEY`, `DHCID`,
   `SMIMEA`, `OPENPGPKEY`, `URI`, `AFSDB`, `NSAP`, `KEY`, `PX`, `GPOS`, `KX`,
-  `APL`, `CSYNC`, `ZONEMD`, `HIP`, `DSYNC`, `NID` and `L32` types by name, such
-  as `RP` instead of `TYPE17`, parses these names, and `Type::is_defined()`
-  returns `true` for them.
+  `APL`, `CSYNC`, `ZONEMD`, `HIP`, `DSYNC`, `NID`, `L32` and `L64` types by
+  name, such as `RP` instead of `TYPE17`, parses these names, and
+  `Type::is_defined()` returns `true` for them.
 
 [RFC 1183 section 1]: https://www.rfc-editor.org/rfc/rfc1183.html#section-1
 [RFC 1183 section 2.2]: https://www.rfc-editor.org/rfc/rfc1183.html#section-2.2
@@ -115,6 +118,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [RFC 6672]: https://www.rfc-editor.org/rfc/rfc6672.html#section-2.1
 [RFC 6742 section 2.1]: https://www.rfc-editor.org/rfc/rfc6742.html#section-2.1
 [RFC 6742 section 2.2]: https://www.rfc-editor.org/rfc/rfc6742.html#section-2.2
+[RFC 6742 section 2.3]: https://www.rfc-editor.org/rfc/rfc6742.html#section-2.3
 [RFC 7477]: https://www.rfc-editor.org/rfc/rfc7477.html#section-2.1.1
 [RFC 7553]: https://www.rfc-editor.org/rfc/rfc7553.html#section-4
 [RFC 7929]: https://www.rfc-editor.org/rfc/rfc7929.html#section-2
