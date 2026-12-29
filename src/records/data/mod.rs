@@ -27,6 +27,9 @@ pub use rfc4034::*;
 mod rfc4255;
 pub use rfc4255::*;
 
+mod rfc4398;
+pub use rfc4398::*;
+
 mod rfc5155;
 pub use rfc5155::*;
 
@@ -122,4 +125,6 @@ pub enum RecordData {
     Rp(rfc1183::Rp),
     /// Location information.
     Loc(rfc1876::Loc),
+    /// Certificate.
+    Cert(rfc4398::Cert),
 }
