@@ -69,6 +69,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 6698] - `TLSA`
 * [RFC 6742] - `NID`, `L32`, `L64` and `LP`
 * [RFC 6891] - EDNS0: the OPT record and its options
+* [RFC 7043] - `EUI48`
 * [RFC 7208] - `SPF`, the record type 99 that this RFC discontinued
 * [RFC 7344] - `CDS` and `CDNSKEY`
 * [RFC 7477] - `CSYNC`
@@ -113,6 +114,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 6698]: https://www.rfc-editor.org/rfc/rfc6698.html
 [RFC 6742]: https://www.rfc-editor.org/rfc/rfc6742.html
 [RFC 6891]: https://www.rfc-editor.org/rfc/rfc6891.html
+[RFC 7043]: https://www.rfc-editor.org/rfc/rfc7043.html
 [RFC 7208]: https://www.rfc-editor.org/rfc/rfc7208.html
 [RFC 7344]: https://www.rfc-editor.org/rfc/rfc7344.html
 [RFC 7477]: https://www.rfc-editor.org/rfc/rfc7477.html
