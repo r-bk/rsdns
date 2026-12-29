@@ -75,6 +75,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 7766] - DNS Transport over TCP: the message length field, matching a reply to its query,
   and TCP after a truncated UDP reply; one query per connection
 * [RFC 7929] - `OPENPGPKEY`
+* [RFC 8005] - `HIP`
 * [RFC 8162] - `SMIMEA`
 * [RFC 8659] - `CAA`
 * [RFC 8976] - `ZONEMD`
@@ -115,6 +116,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 7553]: https://www.rfc-editor.org/rfc/rfc7553.html
 [RFC 7766]: https://www.rfc-editor.org/rfc/rfc7766.html
 [RFC 7929]: https://www.rfc-editor.org/rfc/rfc7929.html
+[RFC 8005]: https://www.rfc-editor.org/rfc/rfc8005.html
 [RFC 8162]: https://www.rfc-editor.org/rfc/rfc8162.html
 [RFC 8659]: https://www.rfc-editor.org/rfc/rfc8659.html
 [RFC 8976]: https://www.rfc-editor.org/rfc/rfc8976.html
