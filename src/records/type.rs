@@ -16,7 +16,7 @@ static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
     /*  1 */ "TXT", "RP", "AFSDB", "", "", "", "NSAP", "", "", "KEY", "PX", "GPOS", "AAAA", "LOC", "", "",
     /*  2 */ "", "SRV", "", "NAPTR", "KX", "CERT", "", "DNAME", "", "OPT", "APL", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC",
-    /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "", "", "", "", "CDS", "CDNSKEY", "OPENPGPKEY", "", "",
+    /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "", "", "", "", "CDS", "CDNSKEY", "OPENPGPKEY", "CSYNC", "",
     /*  4 */ "SVCB", "HTTPS", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  6 */ "", "", "", "SPF", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -37,7 +37,7 @@ static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 0,
     0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1,
-    1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0,
+    1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0,
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -272,6 +272,10 @@ impl Type {
     /// [RFC 7929 section 2](https://www.rfc-editor.org/rfc/rfc7929.html#section-2)
     pub const OPENPGPKEY: Type = Type::new(61);
 
+    /// child-to-parent synchronization
+    /// [RFC 7477 section 2.1.1](https://www.rfc-editor.org/rfc/rfc7477.html#section-2.1.1)
+    pub const CSYNC: Type = Type::new(62);
+
     /// service binding
     /// [RFC 9460 section 2.2](https://www.rfc-editor.org/rfc/rfc9460.html#section-2.2)
     pub const SVCB: Type = Type::new(64);
@@ -306,7 +310,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 54] = [
+    pub const VALUES: [Type; 55] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -352,6 +356,7 @@ impl Type {
         Self::CDS,
         Self::CDNSKEY,
         Self::OPENPGPKEY,
+        Self::CSYNC,
         Self::SVCB,
         Self::HTTPS,
         Self::SPF,
@@ -522,6 +527,7 @@ impl Type {
                 "DNAME" => Ok(Type::DNAME),
                 "DHCID" => Ok(Type::DHCID),
                 "AFSDB" => Ok(Type::AFSDB),
+                "CSYNC" => Ok(Type::CSYNC),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             6 => match name {
@@ -721,6 +727,7 @@ mod tests {
         assert_eq!(Type::GPOS.name(), Some("GPOS"));
         assert_eq!(Type::KX.name(), Some("KX"));
         assert_eq!(Type::APL.name(), Some("APL"));
+        assert_eq!(Type::CSYNC.name(), Some("CSYNC"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -780,6 +787,7 @@ mod tests {
                 Type::GPOS => assert_eq!(Type::GPOS.name(), Some(*name)),
                 Type::KX => assert_eq!(Type::KX.name(), Some(*name)),
                 Type::APL => assert_eq!(Type::APL.name(), Some(*name)),
+                Type::CSYNC => assert_eq!(Type::CSYNC.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -879,6 +887,8 @@ mod tests {
         assert!(Type::from_name("kx").is_err());
         assert_eq!(Type::from_name("APL").unwrap(), Type::APL);
         assert!(Type::from_name("apl").is_err());
+        assert_eq!(Type::from_name("CSYNC").unwrap(), Type::CSYNC);
+        assert!(Type::from_name("csync").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -976,6 +986,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE36").unwrap(), Type::KX);
         assert_eq!(Type::from_str("APL").unwrap(), Type::APL);
         assert_eq!(Type::from_str("TYPE42").unwrap(), Type::APL);
+        assert_eq!(Type::from_str("CSYNC").unwrap(), Type::CSYNC);
+        assert_eq!(Type::from_str("TYPE62").unwrap(), Type::CSYNC);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1051,7 +1063,6 @@ mod tests {
         assert!(Type::SMIMEA.is_defined());
         assert!(!Type::from(54).is_defined());
         assert!(Type::OPENPGPKEY.is_defined());
-        assert!(!Type::from(62).is_defined());
         assert!(Type::URI.is_defined());
         assert!(Type::AFSDB.is_defined());
         assert!(!Type::from(19).is_defined());
@@ -1063,6 +1074,7 @@ mod tests {
         assert!(Type::GPOS.is_defined());
         assert!(Type::KX.is_defined());
         assert!(Type::APL.is_defined());
+        assert!(Type::CSYNC.is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());
