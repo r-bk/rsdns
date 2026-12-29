@@ -33,34 +33,13 @@ pub struct Records<'a> {
 }
 
 macro_rules! rrr {
-    ($self:ident, $rt:expr, $rr:ident, $pos:ident, $rclass:ident, $ttl:ident, $rdlen:ident) => {
-        rrr!(
-            $self,
-            $rt,
-            $rr,
-            $pos,
-            $rclass,
-            $ttl,
-            $rdlen,
-            core::convert::identity
-        )
-    };
-    (
-        $self:ident,
-        $rt:expr,
-        $rr:ident,
-        $pos:ident,
-        $rclass:ident,
-        $ttl:ident,
-        $rdlen:ident,
-        $wrap:path
-    ) => {{
+    ($self:ident, $rt:expr, $rr:ident, $pos:ident, $rclass:ident, $ttl:ident, $rdlen:ident) => {{
         ResourceRecord {
             name: $self.cursor.clone_with_pos($pos).read()?,
             rclass: $rclass,
             rtype: $rt,
             $ttl,
-            rdata: RecordData::$rr($wrap($self.cursor.read_rdata($rdlen)?)),
+            rdata: RecordData::$rr($self.cursor.read_rdata($rdlen)?),
         }
     }};
 }
@@ -235,8 +214,7 @@ impl<'a> Records<'a> {
                         domain_name_pos,
                         rclass,
                         ttl,
-                        rdlen,
-                        Box::new
+                        rdlen
                     ),
                     Type::RP => rrr!(self, Type::RP, Rp, domain_name_pos, rclass, ttl, rdlen),
                     Type::LOC => rrr!(self, Type::LOC, Loc, domain_name_pos, rclass, ttl, rdlen),

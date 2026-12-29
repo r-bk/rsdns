@@ -159,7 +159,7 @@ pub enum RecordData {
     /// TLS certificate association.
     Tlsa(rfc6698::Tlsa),
     /// Naming authority pointer.
-    Naptr(Box<rfc3403::Naptr>),
+    Naptr(rfc3403::Naptr),
     /// Service binding.
     Svcb(rfc9460::Svcb),
     /// HTTPS service binding.

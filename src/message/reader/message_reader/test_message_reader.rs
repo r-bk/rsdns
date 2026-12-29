@@ -2443,10 +2443,7 @@ fn test_naptr_records_iterator() {
 
     // their data is parsed in message order
     let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
-    let expected: Vec<_> = m9_naptr()
-        .into_iter()
-        .map(|naptr| RecordData::Naptr(Box::new(naptr)))
-        .collect();
+    let expected: Vec<_> = m9_naptr().into_iter().map(RecordData::Naptr).collect();
     assert_eq!(rdata, expected);
 }
 
