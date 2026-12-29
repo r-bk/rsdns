@@ -56,6 +56,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 4343] - case-insensitive domain names
 * [RFC 4398] - `CERT`
 * [RFC 5155] - `NSEC3` and `NSEC3PARAM`
+* [RFC 6672] - `DNAME`
 * [RFC 6698] - `TLSA`
 * [RFC 6891] - EDNS0: the OPT record and its options
 * [RFC 7208] - `SPF`, the record type 99 that this RFC discontinued
@@ -82,6 +83,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 4343]: https://www.rfc-editor.org/rfc/rfc4343.html
 [RFC 4398]: https://www.rfc-editor.org/rfc/rfc4398.html
 [RFC 5155]: https://www.rfc-editor.org/rfc/rfc5155.html
+[RFC 6672]: https://www.rfc-editor.org/rfc/rfc6672.html
 [RFC 6698]: https://www.rfc-editor.org/rfc/rfc6698.html
 [RFC 6891]: https://www.rfc-editor.org/rfc/rfc6891.html
 [RFC 7208]: https://www.rfc-editor.org/rfc/rfc7208.html
