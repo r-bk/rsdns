@@ -301,6 +301,7 @@ impl<'a> Records<'a> {
                     Type::PX => rrr!(self, Type::PX, Px, domain_name_pos, rclass, ttl, rdlen),
                     Type::GPOS => rrr!(self, Type::GPOS, Gpos, domain_name_pos, rclass, ttl, rdlen),
                     Type::KX => rrr!(self, Type::KX, Kx, domain_name_pos, rclass, ttl, rdlen),
+                    Type::APL => rrr!(self, Type::APL, Apl, domain_name_pos, rclass, ttl, rdlen),
                     _ => {
                         return kind::UNEXPECTED_TYPE.into();
                     }

@@ -1094,6 +1094,34 @@ const M33: [u8; 78] = [
     0x65, 0x03, 0x6e, 0x65, 0x74, 0x00,                                     // |e.net.|       72
 ];
 
+// ; <<>> APL query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     APL
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     APL    1:192.168.32.0/21 !1:192.168.38.0/28
+// example.com.            300    IN     APL    1:224.0.0.0/4 2:ff00::/8
+#[rustfmt::skip]
+const M34: [u8; 77] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. APL IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x2a, 0x00, 0x01,                                           // |..*..|        24
+    // Answer 1 header: ptr->12, type=42, class=1, ttl=300, rdlen=14
+    0xc0, 0x0c, 0x00, 0x2a, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x0e, // |...*.....,..| 29
+    // Answer 1 RDATA: 1:192.168.32.0/21 !1:192.168.38.0/28, from RFC 3123 section 8
+    0x00, 0x01, 0x15, 0x03, 0xc0, 0xa8, 0x20, 0x00, 0x01, 0x1c, 0x83, 0xc0, // |...... .....| 41
+    0xa8, 0x26,                                                             // |.&|           53
+    // Answer 2 header: ptr->12, type=42, class=1, ttl=300, rdlen=10
+    0xc0, 0x0c, 0x00, 0x2a, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x0a, // |...*.....,..| 55
+    // Answer 2 RDATA: 1:224.0.0.0/4 2:ff00::/8, from RFC 3123 section 8
+    0x00, 0x01, 0x04, 0x01, 0xe0, 0x00, 0x02, 0x08, 0x01, 0xff,             // |..........|   67
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -4893,6 +4921,127 @@ fn test_kx_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M33;
     msg[39..41].copy_from_slice(&[0x00, 0x01]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two APL answers of M34, in message order.
+fn m34_apl() -> Vec<Apl> {
+    let item = |negation, prefix, address| AplItem {
+        negation,
+        prefix,
+        address,
+    };
+    vec![
+        Apl {
+            items: vec![
+                item(false, 21, AplAddress::Ipv4(Ipv4Addr::new(192, 168, 32, 0))),
+                item(true, 28, AplAddress::Ipv4(Ipv4Addr::new(192, 168, 38, 0))),
+            ],
+        },
+        Apl {
+            items: vec![
+                item(false, 4, AplAddress::Ipv4(Ipv4Addr::new(224, 0, 0, 0))),
+                item(
+                    false,
+                    8,
+                    AplAddress::Ipv6(Ipv6Addr::from_str("ff00::").unwrap()),
+                ),
+            ],
+        },
+    ]
+}
+
+// Reads the two APL answers of M34 with MessageReader, record header first
+// and record data second, and checks the fields of each.
+#[test]
+fn test_apl_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M34[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::APL);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Apl>(header.marker())
+                .expect("failed to read APL record data"),
+        );
+    }
+
+    // the first answer holds two IPv4 prefixes, the second an IPv4 and an IPv6 prefix
+    assert_eq!(records, m34_apl());
+}
+
+// Reads M34 through the records iterator of MessageIterator and checks that it
+// returns both APL answers as RecordData::Apl.
+#[test]
+fn test_apl_records_iterator() {
+    let mi = MessageIterator::new(&M34[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the APL answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::APL);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m34_apl().into_iter().map(RecordData::Apl).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M34 as a RecordSet, which selects the answers by the type that Apl
+// declares, and checks that it holds every APL answer.
+#[test]
+fn test_apl_record_set() {
+    // read the APL answers of M34 into a RecordSet
+    let rrset = RecordSet::<Apl>::from_msg(&M34[..]).expect("failed to read APL records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m34_apl());
+}
+
+// Simulates a malformed first APL answer by shrinking its rdata length to 9,
+// which cuts the second item short, and checks that the records iterator
+// returns the error once and then stops.
+#[test]
+fn test_apl_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M34;
+    msg[39..41].copy_from_slice(&[0x00, 0x09]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();
