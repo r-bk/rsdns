@@ -46,9 +46,11 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 1706] - `NSAP`
 * [RFC 1876] - `LOC`
 * [RFC 2181] - RRSet definition, the lowest TTL of an RRSet and any byte in domain name labels
+* [RFC 2535] - `KEY`
 * [RFC 2782] - `SRV`
 * [RFC 3225] - the DO flag of the OPT record
 * [RFC 3403] - `NAPTR`
+* [RFC 3445] - the flags of `KEY`
 * [RFC 3596] - `AAAA`
 * [RFC 3597] - unknown types and classes: `TYPEnnn`, `CLASSnnn` and raw record data
 * [RFC 4025] - `IPSECKEY`
@@ -79,9 +81,11 @@ especially on platforms where *dig* is not originally supported.
 [RFC 1706]: https://www.rfc-editor.org/rfc/rfc1706.html
 [RFC 1876]: https://www.rfc-editor.org/rfc/rfc1876.html
 [RFC 2181]: https://www.rfc-editor.org/rfc/rfc2181.html
+[RFC 2535]: https://www.rfc-editor.org/rfc/rfc2535.html
 [RFC 2782]: https://www.rfc-editor.org/rfc/rfc2782.html
 [RFC 3225]: https://www.rfc-editor.org/rfc/rfc3225.html
 [RFC 3403]: https://www.rfc-editor.org/rfc/rfc3403.html
+[RFC 3445]: https://www.rfc-editor.org/rfc/rfc3445.html
 [RFC 3596]: https://www.rfc-editor.org/rfc/rfc3596.html
 [RFC 3597]: https://www.rfc-editor.org/rfc/rfc3597.html
 [RFC 4025]: https://www.rfc-editor.org/rfc/rfc4025.html
