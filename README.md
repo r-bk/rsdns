@@ -42,7 +42,7 @@ especially on platforms where *dig* is not originally supported.
 
 * [RFC 1034] - following a chain of `CNAME` records in a response
 * [RFC 1035] - the foundation of DNS protocol: `A`, `NS`, `TXT`, `CNAME`, `SOA`, `MX`, `PTR` etc.
-* [RFC 1183] - `RP`
+* [RFC 1183] - `AFSDB` and `RP`
 * [RFC 1876] - `LOC`
 * [RFC 2181] - RRSet definition, the lowest TTL of an RRSet and any byte in domain name labels
 * [RFC 2782] - `SRV`
