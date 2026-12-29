@@ -50,6 +50,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 3403] - `NAPTR`
 * [RFC 3596] - `AAAA`
 * [RFC 3597] - unknown types and classes: `TYPEnnn`, `CLASSnnn` and raw record data
+* [RFC 4025] - `IPSECKEY`
 * [RFC 4034] - `DNSKEY`, `RRSIG`, `NSEC` and `DS`
 * [RFC 4035] - the AD and CD header flags
 * [RFC 4255] - `SSHFP`
@@ -77,6 +78,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 3403]: https://www.rfc-editor.org/rfc/rfc3403.html
 [RFC 3596]: https://www.rfc-editor.org/rfc/rfc3596.html
 [RFC 3597]: https://www.rfc-editor.org/rfc/rfc3597.html
+[RFC 4025]: https://www.rfc-editor.org/rfc/rfc4025.html
 [RFC 4034]: https://www.rfc-editor.org/rfc/rfc4034.html
 [RFC 4035]: https://www.rfc-editor.org/rfc/rfc4035.html
 [RFC 4255]: https://www.rfc-editor.org/rfc/rfc4255.html
