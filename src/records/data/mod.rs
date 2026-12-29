@@ -21,6 +21,9 @@ pub use rfc1876::*;
 mod rfc2163;
 pub use rfc2163::*;
 
+mod rfc2230;
+pub use rfc2230::*;
+
 mod rfc2535;
 pub use rfc2535::*;
 
@@ -179,4 +182,6 @@ pub enum RecordData {
     Px(rfc2163::Px),
     /// Geographical position.
     Gpos(rfc1712::Gpos),
+    /// Key exchanger.
+    Kx(rfc2230::Kx),
 }
