@@ -216,4 +216,6 @@ pub enum RecordData {
     Nid(rfc6742::Nid),
     /// 32-bit locator.
     L32(rfc6742::L32),
+    /// 64-bit locator.
+    L64(rfc6742::L64),
 }

@@ -53,6 +53,30 @@ impl RrDataReader<L32> for Cursor<'_> {
     }
 }
 
+/// 64-bit locator.
+///
+/// [RFC 6742 section 2.3](https://www.rfc-editor.org/rfc/rfc6742.html#section-2.3)
+#[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
+pub struct L64 {
+    /// The preference of the record among the L64 records of its owner. Lower values are
+    /// preferred.
+    pub preference: u16,
+
+    /// The locator, with the syntax of a 64-bit IPv6 routing prefix.
+    pub locator64: u64,
+}
+
+rr_data!(L64, Type::L64);
+
+impl RrDataReader<L64> for Cursor<'_> {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<L64> {
+        Ok(L64 {
+            preference: self.u16_be()?,
+            locator64: self.u64_be()?,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,6 +172,53 @@ mod tests {
     fn test_l32_trailing_octet() {
         assert!(
             matches!(read_l32(L32_NEXT, L32_LEN + 1), Err(e) if e.kind() == kind::CURSOR_WINDOW)
+        );
+    }
+
+    // The L64 rdata of 10 2001:0DB8:1140:1000, the first example of RFC 6742
+    // section 2.3.3, followed by the bytes of a valid L64 record, standing for
+    // the record that follows in a message. A parser that ignores the rdata
+    // length would read them.
+    const L64_NEXT: &[u8] = b"\x00\x0a\x20\x01\x0d\xb8\x11\x40\x10\x00\
+        \x00\x14\x20\x01\x0d\xb8\x21\x40\x20\x00";
+
+    // The length of the L64 rdata at the start of L64_NEXT.
+    const L64_LEN: usize = 10;
+
+    // Parses the L64 data of the first rd_len bytes of buf.
+    fn read_l64(buf: &[u8], rd_len: usize) -> Result<L64> {
+        Cursor::new(buf).read_rdata(rd_len)
+    }
+
+    // The preference and the locator take the octets up to the rdata length,
+    // and none of the octets past it.
+    #[test]
+    fn test_l64() {
+        let l64 = read_l64(L64_NEXT, L64_LEN).expect("failed to read L64 record data");
+        assert_eq!(
+            l64,
+            L64 {
+                preference: 10,
+                locator64: 0x2001_0db8_1140_1000,
+            }
+        );
+    }
+
+    // An rdata that ends inside the preference or the locator fails.
+    #[test]
+    fn test_l64_truncated() {
+        for rd_len in [0, 1, 2, L64_LEN - 1] {
+            assert!(
+                matches!(read_l64(L64_NEXT, rd_len), Err(e) if e.kind() == kind::END_OF_WINDOW)
+            );
+        }
+    }
+
+    // An rdata that holds an octet past the locator fails.
+    #[test]
+    fn test_l64_trailing_octet() {
+        assert!(
+            matches!(read_l64(L64_NEXT, L64_LEN + 1), Err(e) if e.kind() == kind::CURSOR_WINDOW)
         );
     }
 }
