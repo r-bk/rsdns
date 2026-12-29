@@ -16,7 +16,7 @@ static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
     /*  1 */ "TXT", "RP", "AFSDB", "", "", "", "NSAP", "", "", "KEY", "PX", "GPOS", "AAAA", "LOC", "", "",
     /*  2 */ "", "SRV", "", "NAPTR", "KX", "CERT", "", "DNAME", "", "OPT", "APL", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC",
-    /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "", "", "", "", "CDS", "CDNSKEY", "OPENPGPKEY", "CSYNC", "",
+    /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "", "", "", "", "CDS", "CDNSKEY", "OPENPGPKEY", "CSYNC", "ZONEMD",
     /*  4 */ "SVCB", "HTTPS", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  6 */ "", "", "", "SPF", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -37,7 +37,7 @@ static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 0,
     0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1,
-    1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0,
+    1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1,
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -276,6 +276,10 @@ impl Type {
     /// [RFC 7477 section 2.1.1](https://www.rfc-editor.org/rfc/rfc7477.html#section-2.1.1)
     pub const CSYNC: Type = Type::new(62);
 
+    /// message digest over zone data
+    /// [RFC 8976 section 2](https://www.rfc-editor.org/rfc/rfc8976.html#section-2)
+    pub const ZONEMD: Type = Type::new(63);
+
     /// service binding
     /// [RFC 9460 section 2.2](https://www.rfc-editor.org/rfc/rfc9460.html#section-2.2)
     pub const SVCB: Type = Type::new(64);
@@ -310,7 +314,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 55] = [
+    pub const VALUES: [Type; 56] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -357,6 +361,7 @@ impl Type {
         Self::CDNSKEY,
         Self::OPENPGPKEY,
         Self::CSYNC,
+        Self::ZONEMD,
         Self::SVCB,
         Self::HTTPS,
         Self::SPF,
@@ -533,6 +538,7 @@ impl Type {
             6 => match name {
                 "DNSKEY" => Ok(Type::DNSKEY),
                 "SMIMEA" => Ok(Type::SMIMEA),
+                "ZONEMD" => Ok(Type::ZONEMD),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             7 => match name {
@@ -728,6 +734,7 @@ mod tests {
         assert_eq!(Type::KX.name(), Some("KX"));
         assert_eq!(Type::APL.name(), Some("APL"));
         assert_eq!(Type::CSYNC.name(), Some("CSYNC"));
+        assert_eq!(Type::ZONEMD.name(), Some("ZONEMD"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -788,6 +795,7 @@ mod tests {
                 Type::KX => assert_eq!(Type::KX.name(), Some(*name)),
                 Type::APL => assert_eq!(Type::APL.name(), Some(*name)),
                 Type::CSYNC => assert_eq!(Type::CSYNC.name(), Some(*name)),
+                Type::ZONEMD => assert_eq!(Type::ZONEMD.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -889,6 +897,8 @@ mod tests {
         assert!(Type::from_name("apl").is_err());
         assert_eq!(Type::from_name("CSYNC").unwrap(), Type::CSYNC);
         assert!(Type::from_name("csync").is_err());
+        assert_eq!(Type::from_name("ZONEMD").unwrap(), Type::ZONEMD);
+        assert!(Type::from_name("zonemd").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -988,6 +998,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE42").unwrap(), Type::APL);
         assert_eq!(Type::from_str("CSYNC").unwrap(), Type::CSYNC);
         assert_eq!(Type::from_str("TYPE62").unwrap(), Type::CSYNC);
+        assert_eq!(Type::from_str("ZONEMD").unwrap(), Type::ZONEMD);
+        assert_eq!(Type::from_str("TYPE63").unwrap(), Type::ZONEMD);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1040,7 +1052,6 @@ mod tests {
         assert!(Type::NAPTR.is_defined());
         assert!(!Type::from(34).is_defined());
         assert!(Type::SVCB.is_defined());
-        assert!(!Type::from(63).is_defined());
         assert!(Type::HTTPS.is_defined());
         assert!(!Type::from(66).is_defined());
         assert!(Type::DNSKEY.is_defined());
@@ -1075,6 +1086,7 @@ mod tests {
         assert!(Type::KX.is_defined());
         assert!(Type::APL.is_defined());
         assert!(Type::CSYNC.is_defined());
+        assert!(Type::ZONEMD.is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());

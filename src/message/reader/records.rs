@@ -311,6 +311,15 @@ impl<'a> Records<'a> {
                         ttl,
                         rdlen
                     ),
+                    Type::ZONEMD => rrr!(
+                        self,
+                        Type::ZONEMD,
+                        Zonemd,
+                        domain_name_pos,
+                        rclass,
+                        ttl,
+                        rdlen
+                    ),
                     _ => {
                         return kind::UNEXPECTED_TYPE.into();
                     }
