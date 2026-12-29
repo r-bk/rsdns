@@ -86,6 +86,7 @@ fn read_record_data(mr: &mut MessageReader, marker: &RecordMarker) -> Result<()>
         Type::ZONEMD => mr.record_data::<Zonemd>(marker).map(drop),
         Type::HIP => mr.record_data::<Hip>(marker).map(drop),
         Type::DSYNC => mr.record_data::<Dsync>(marker).map(drop),
+        Type::NID => mr.record_data::<Nid>(marker).map(drop),
         Type::OPT => {
             for option in mr.edns_options_at(marker)? {
                 option.ok();

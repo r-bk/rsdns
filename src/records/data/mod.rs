@@ -63,6 +63,9 @@ pub use rfc6672::*;
 mod rfc6698;
 pub use rfc6698::*;
 
+mod rfc6742;
+pub use rfc6742::*;
+
 mod rfc6844;
 pub use rfc6844::*;
 
@@ -209,4 +212,6 @@ pub enum RecordData {
     Hip(rfc8005::Hip),
     /// Location of a synchronization endpoint.
     Dsync(rfc9859::Dsync),
+    /// Node identifier.
+    Nid(rfc6742::Nid),
 }

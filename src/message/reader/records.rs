@@ -330,6 +330,7 @@ impl<'a> Records<'a> {
                         ttl,
                         rdlen
                     ),
+                    Type::NID => rrr!(self, Type::NID, Nid, domain_name_pos, rclass, ttl, rdlen),
                     _ => {
                         return kind::UNEXPECTED_TYPE.into();
                     }

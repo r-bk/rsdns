@@ -112,6 +112,10 @@ impl<'s, 'a: 's> Cursor<'a> {
         r_be!(self, u32)
     }
 
+    pub fn u64_be(&mut self) -> Result<u64> {
+        r_be!(self, u64)
+    }
+
     pub fn u128_be(&mut self) -> Result<u128> {
         r_be!(self, u128)
     }
