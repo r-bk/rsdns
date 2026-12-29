@@ -54,6 +54,9 @@ pub use rfc7208::*;
 mod rfc7344;
 pub use rfc7344::*;
 
+mod rfc8162;
+pub use rfc8162::*;
+
 mod rfc9460;
 pub use rfc9460::*;
 
@@ -142,4 +145,6 @@ pub enum RecordData {
     Ipseckey(rfc4025::Ipseckey),
     /// DHCP information.
     Dhcid(rfc4701::Dhcid),
+    /// S/MIME certificate association.
+    Smimea(rfc8162::Smimea),
 }

@@ -268,6 +268,15 @@ impl<'a> Records<'a> {
                         ttl,
                         rdlen
                     ),
+                    Type::SMIMEA => rrr!(
+                        self,
+                        Type::SMIMEA,
+                        Smimea,
+                        domain_name_pos,
+                        rclass,
+                        ttl,
+                        rdlen
+                    ),
                     _ => {
                         return kind::UNEXPECTED_TYPE.into();
                     }
