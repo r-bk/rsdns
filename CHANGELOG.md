@@ -111,6 +111,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- (breaking) `RecordData::Naptr` holds a `Naptr` rather than a `Box<Naptr>`, as
+  every other variant holds its record type: write `RecordData::Naptr(naptr)`
+  rather than `RecordData::Naptr(Box::new(naptr))`.
 - `Type` displays the `RP`, `LOC`, `CERT`, `DNAME`, `IPSECKEY`, `DHCID`,
   `SMIMEA`, `OPENPGPKEY`, `URI`, `AFSDB`, `NSAP`, `KEY`, `PX`, `GPOS`, `KX`,
   `APL`, `CSYNC`, `ZONEMD`, `HIP`, `DSYNC`, `NID`, `L32`, `L64`, `LP`, `EUI48`,
