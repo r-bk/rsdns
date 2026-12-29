@@ -46,7 +46,7 @@ impl SshfpAlgorithm {
     }
 }
 
-u8_registry!(SshfpAlgorithm);
+registry!(SshfpAlgorithm, u8);
 
 /// An SSHFP fingerprint type.
 ///
@@ -81,7 +81,7 @@ impl SshfpFingerprintType {
     }
 }
 
-u8_registry!(SshfpFingerprintType);
+registry!(SshfpFingerprintType, u8);
 
 /// SSH key fingerprint.
 ///

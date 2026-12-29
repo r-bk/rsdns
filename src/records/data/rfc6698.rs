@@ -49,7 +49,7 @@ impl TlsaCertificateUsage {
     }
 }
 
-u8_registry!(TlsaCertificateUsage);
+registry!(TlsaCertificateUsage, u8);
 
 /// A TLSA selector.
 ///
@@ -89,7 +89,7 @@ impl TlsaSelector {
     }
 }
 
-u8_registry!(TlsaSelector);
+registry!(TlsaSelector, u8);
 
 /// A TLSA matching type.
 ///
@@ -132,7 +132,7 @@ impl TlsaMatchingType {
     }
 }
 
-u8_registry!(TlsaMatchingType);
+registry!(TlsaMatchingType, u8);
 
 /// TLS certificate association.
 ///
