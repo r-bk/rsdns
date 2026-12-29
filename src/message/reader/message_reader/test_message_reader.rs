@@ -1434,6 +1434,39 @@ const M44: [u8; 69] = [
     0x00, 0x00, 0x5e, 0xef, 0x10, 0x00, 0x00, 0x2b,                         // |..^....+|     61
 ];
 
+// ; <<>> RESINFO query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     RESINFO
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     RESINFO "qnamemin" "exterr=15-17" "infourl=https://resolver.example.com/guide"
+// example.com.            300    IN     RESINFO "qnamemin" "temp-hint=1"
+#[rustfmt::skip]
+const M45: [u8; 139] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. RESINFO IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x01, 0x05, 0x00, 0x01,                                           // |.....|        24
+    // Answer 1 header: ptr->12, type=261, class=1, ttl=300, rdlen=65
+    0xc0, 0x0c, 0x01, 0x05, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x41, // |.........,.A| 29
+    // Answer 1 RDATA: qnamemin exterr=15-17 infourl=https://resolver.example.com/guide, the example of RFC 9606 section 6
+    0x08, 0x71, 0x6e, 0x61, 0x6d, 0x65, 0x6d, 0x69, 0x6e, 0x0c, 0x65, 0x78, // |.qnamemin.ex| 41
+    0x74, 0x65, 0x72, 0x72, 0x3d, 0x31, 0x35, 0x2d, 0x31, 0x37, 0x2a, 0x69, // |terr=15-17*i| 53
+    0x6e, 0x66, 0x6f, 0x75, 0x72, 0x6c, 0x3d, 0x68, 0x74, 0x74, 0x70, 0x73, // |nfourl=https| 65
+    0x3a, 0x2f, 0x2f, 0x72, 0x65, 0x73, 0x6f, 0x6c, 0x76, 0x65, 0x72, 0x2e, // |://resolver.| 77
+    0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, // |example.com/| 89
+    0x67, 0x75, 0x69, 0x64, 0x65,                                           // |guide|        101
+    // Answer 2 header: ptr->12, type=261, class=1, ttl=300, rdlen=21
+    0xc0, 0x0c, 0x01, 0x05, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x15, // |.........,..| 106
+    // Answer 2 RDATA: qnamemin temp-hint=1
+    0x08, 0x71, 0x6e, 0x61, 0x6d, 0x65, 0x6d, 0x69, 0x6e, 0x0b, 0x74, 0x65, // |.qnamemin.te| 118
+    0x6d, 0x70, 0x2d, 0x68, 0x69, 0x6e, 0x74, 0x3d, 0x31,                   // |mp-hint=1|    130
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -6476,6 +6509,127 @@ fn test_eui64_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M44;
     msg[39..41].copy_from_slice(&[0x00, 0x07]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// Builds the RESINFO pair of key and value.
+fn resinfo_pair(key: &[u8], value: Option<&[u8]>) -> ResinfoPair {
+    ResinfoPair {
+        key: key.to_vec(),
+        value: value.map(<[u8]>::to_vec),
+    }
+}
+
+// The two RESINFO answers of M45, in message order.
+fn m45_resinfo() -> Vec<Resinfo> {
+    vec![
+        Resinfo {
+            pairs: vec![
+                resinfo_pair(b"qnamemin", None),
+                resinfo_pair(b"exterr", Some(b"15-17")),
+                resinfo_pair(b"infourl", Some(b"https://resolver.example.com/guide")),
+            ],
+        },
+        Resinfo {
+            pairs: vec![
+                resinfo_pair(b"qnamemin", None),
+                resinfo_pair(b"temp-hint", Some(b"1")),
+            ],
+        },
+    ]
+}
+
+// Reads the two RESINFO answers of M45 with MessageReader, record header first
+// and record data second, and checks the fields of each.
+#[test]
+fn test_resinfo_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M45[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::RESINFO);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Resinfo>(header.marker())
+                .expect("failed to read RESINFO record data"),
+        );
+    }
+
+    // each string reads as one pair, split at its first "="
+    assert_eq!(records, m45_resinfo());
+}
+
+// Reads M45 through the records iterator of MessageIterator and checks that it
+// returns both RESINFO answers as RecordData::Resinfo.
+#[test]
+fn test_resinfo_records_iterator() {
+    let mi = MessageIterator::new(&M45[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the RESINFO answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::RESINFO);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m45_resinfo().into_iter().map(RecordData::Resinfo).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M45 as a RecordSet, which selects the answers by the type that Resinfo
+// declares, and checks that it holds every RESINFO answer.
+#[test]
+fn test_resinfo_record_set() {
+    // read the RESINFO answers of M45 into a RecordSet
+    let rrset = RecordSet::<Resinfo>::from_msg(&M45[..]).expect("failed to read RESINFO records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m45_resinfo());
+}
+
+// Simulates a malformed first RESINFO answer by shrinking its rdata length to 5,
+// which ends it inside its first string, and checks that the records iterator
+// returns the error once and then stops.
+#[test]
+fn test_resinfo_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M45;
+    msg[39..41].copy_from_slice(&[0x00, 0x05]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();

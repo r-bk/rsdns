@@ -99,6 +99,9 @@ pub use rfc8976::*;
 mod rfc9460;
 pub use rfc9460::*;
 
+mod rfc9606;
+pub use rfc9606::*;
+
 mod rfc9859;
 pub use rfc9859::*;
 
@@ -227,4 +230,6 @@ pub enum RecordData {
     Eui48(rfc7043::Eui48),
     /// EUI-64 address.
     Eui64(rfc7043::Eui64),
+    /// Resolver information.
+    Resinfo(rfc9606::Resinfo),
 }
