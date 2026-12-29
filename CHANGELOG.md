@@ -116,6 +116,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `APL`, `CSYNC`, `ZONEMD`, `HIP`, `DSYNC`, `NID`, `L32`, `L64`, `LP`, `EUI48`,
   `EUI64` and `RESINFO` types by name, such as `RP` instead of `TYPE17`, parses
   these names, and `Type::is_defined()` returns `true` for them.
+- `Type` displays the meta types `NXNAME`, `TKEY`, `TSIG` and `IXFR` by name,
+  such as `NXNAME` instead of `TYPE128`, parses these names, and
+  `Type::is_defined()` returns `true` for them. The records iterator skips
+  records of these types, as before.
 
 [RFC 1183 section 1]: https://www.rfc-editor.org/rfc/rfc1183.html#section-1
 [RFC 1183 section 2.2]: https://www.rfc-editor.org/rfc/rfc1183.html#section-2.2
