@@ -16,7 +16,7 @@ static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
     /*  1 */ "TXT", "RP", "", "", "", "", "", "", "", "", "", "", "AAAA", "LOC", "", "",
     /*  2 */ "", "SRV", "", "NAPTR", "", "CERT", "", "DNAME", "", "OPT", "", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC",
-    /*  3 */ "DNSKEY", "", "NSEC3", "NSEC3PARAM", "TLSA", "", "", "", "", "", "", "CDS", "CDNSKEY", "", "", "",
+    /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "", "", "", "", "", "", "CDS", "CDNSKEY", "", "", "",
     /*  4 */ "SVCB", "HTTPS", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  6 */ "", "", "", "SPF", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -37,7 +37,7 @@ static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0,
     0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1,
-    1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0,
+    1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0,
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -212,6 +212,10 @@ impl Type {
     /// [RFC 4034 section 2](https://www.rfc-editor.org/rfc/rfc4034.html#section-2)
     pub const DNSKEY: Type = Type::new(48);
 
+    /// DHCP information
+    /// [RFC 4701 section 3](https://www.rfc-editor.org/rfc/rfc4701.html#section-3)
+    pub const DHCID: Type = Type::new(49);
+
     /// hashed next secure record
     /// [RFC 5155 section 3](https://www.rfc-editor.org/rfc/rfc5155.html#section-3)
     pub const NSEC3: Type = Type::new(50);
@@ -262,7 +266,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 43] = [
+    pub const VALUES: [Type; 44] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -293,6 +297,7 @@ impl Type {
         Self::RRSIG,
         Self::NSEC,
         Self::DNSKEY,
+        Self::DHCID,
         Self::NSEC3,
         Self::NSEC3PARAM,
         Self::TLSA,
@@ -458,6 +463,7 @@ impl Type {
                 "RRSIG" => Ok(Type::RRSIG),
                 "NSEC3" => Ok(Type::NSEC3),
                 "DNAME" => Ok(Type::DNAME),
+                "DHCID" => Ok(Type::DHCID),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             6 => match name {
@@ -644,6 +650,7 @@ mod tests {
         assert_eq!(Type::CERT.name(), Some("CERT"));
         assert_eq!(Type::DNAME.name(), Some("DNAME"));
         assert_eq!(Type::IPSECKEY.name(), Some("IPSECKEY"));
+        assert_eq!(Type::DHCID.name(), Some("DHCID"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -692,6 +699,7 @@ mod tests {
                 Type::CERT => assert_eq!(Type::CERT.name(), Some(*name)),
                 Type::DNAME => assert_eq!(Type::DNAME.name(), Some(*name)),
                 Type::IPSECKEY => assert_eq!(Type::IPSECKEY.name(), Some(*name)),
+                Type::DHCID => assert_eq!(Type::DHCID.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -769,6 +777,8 @@ mod tests {
         assert!(Type::from_name("dname").is_err());
         assert_eq!(Type::from_name("IPSECKEY").unwrap(), Type::IPSECKEY);
         assert!(Type::from_name("ipseckey").is_err());
+        assert_eq!(Type::from_name("DHCID").unwrap(), Type::DHCID);
+        assert!(Type::from_name("dhcid").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -844,6 +854,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE39").unwrap(), Type::DNAME);
         assert_eq!(Type::from_str("IPSECKEY").unwrap(), Type::IPSECKEY);
         assert_eq!(Type::from_str("TYPE45").unwrap(), Type::IPSECKEY);
+        assert_eq!(Type::from_str("DHCID").unwrap(), Type::DHCID);
+        assert_eq!(Type::from_str("TYPE49").unwrap(), Type::DHCID);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -904,7 +916,6 @@ mod tests {
         assert!(Type::HTTPS.is_defined());
         assert!(!Type::from(66).is_defined());
         assert!(Type::DNSKEY.is_defined());
-        assert!(!Type::from(49).is_defined());
         assert!(Type::RRSIG.is_defined());
         assert!(Type::NSEC.is_defined());
         assert!(Type::NSEC3.is_defined());
@@ -922,6 +933,7 @@ mod tests {
         assert!(Type::DNAME.is_defined());
         assert!(!Type::from(40).is_defined());
         assert!(Type::IPSECKEY.is_defined());
+        assert!(Type::DHCID.is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());

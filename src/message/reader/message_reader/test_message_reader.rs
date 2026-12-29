@@ -800,6 +800,37 @@ const M23: [u8; 120] = [
     0x6d, 0x00,                                                             // |m.|           118
 ];
 
+// ; <<>> DHCID query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     DHCID
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     DHCID  AAIBY2/AuCccgoJbsaxcQc9TUapptP69lOjxfNuVAA2kjEA=
+// example.com.            300    IN     DHCID  AAEBOSD+XR3Os/0LozeXVqcNc7FwCfQdWL3b/NaiUDlW2No=
+#[rustfmt::skip]
+const M24: [u8; 123] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. DHCID IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x31, 0x00, 0x01,                                           // |..1..|        24
+    // Answer 1 header: ptr->12, type=49, class=1, ttl=300, rdlen=35
+    0xc0, 0x0c, 0x00, 0x31, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x23, // |...1.....,.#| 29
+    // Answer 1 RDATA: identifier_type=2 (DUID), digest_type=1 (SHA-256), digest
+    0x00, 0x02, 0x01, 0x63, 0x6f, 0xc0, 0xb8, 0x27, 0x1c, 0x82, 0x82, 0x5b, // |...co..'...[| 41
+    0xb1, 0xac, 0x5c, 0x41, 0xcf, 0x53, 0x51, 0xaa, 0x69, 0xb4, 0xfe, 0xbd, // |..\A.SQ.i...| 53
+    0x94, 0xe8, 0xf1, 0x7c, 0xdb, 0x95, 0x00, 0x0d, 0xa4, 0x8c, 0x40,       // |...|......@|  65
+    // Answer 2 header: ptr->12, type=49, class=1, ttl=300, rdlen=35
+    0xc0, 0x0c, 0x00, 0x31, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x23, // |...1.....,.#| 76
+    // Answer 2 RDATA: identifier_type=1 (client identifier), digest_type=1 (SHA-256), digest
+    0x00, 0x01, 0x01, 0x39, 0x20, 0xfe, 0x5d, 0x1d, 0xce, 0xb3, 0xfd, 0x0b, // |...9 .].....| 88
+    0xa3, 0x37, 0x97, 0x56, 0xa7, 0x0d, 0x73, 0xb1, 0x70, 0x09, 0xf4, 0x1d, // |.7.V..s.p...| 100
+    0x58, 0xbd, 0xdb, 0xfc, 0xd6, 0xa2, 0x50, 0x39, 0x56, 0xd8, 0xda,       // |X.....P9V..|  112
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -3482,6 +3513,120 @@ fn test_ipseckey_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M23;
     msg[39..41].copy_from_slice(&[0x00, 0x06]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two DHCID answers of M24, in message order.
+fn m24_dhcid() -> Vec<Dhcid> {
+    vec![
+        Dhcid {
+            data: vec![
+                0x00, 0x02, 0x01, 0x63, 0x6f, 0xc0, 0xb8, 0x27, 0x1c, 0x82, 0x82, 0x5b, 0xb1, 0xac,
+                0x5c, 0x41, 0xcf, 0x53, 0x51, 0xaa, 0x69, 0xb4, 0xfe, 0xbd, 0x94, 0xe8, 0xf1, 0x7c,
+                0xdb, 0x95, 0x00, 0x0d, 0xa4, 0x8c, 0x40,
+            ],
+        },
+        Dhcid {
+            data: vec![
+                0x00, 0x01, 0x01, 0x39, 0x20, 0xfe, 0x5d, 0x1d, 0xce, 0xb3, 0xfd, 0x0b, 0xa3, 0x37,
+                0x97, 0x56, 0xa7, 0x0d, 0x73, 0xb1, 0x70, 0x09, 0xf4, 0x1d, 0x58, 0xbd, 0xdb, 0xfc,
+                0xd6, 0xa2, 0x50, 0x39, 0x56, 0xd8, 0xda,
+            ],
+        },
+    ]
+}
+
+// Reads the two DHCID answers of M24 with MessageReader, record header first
+// and record data second, and checks the fields of each.
+#[test]
+fn test_dhcid_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M24[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::DHCID);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Dhcid>(header.marker())
+                .expect("failed to read DHCID record data"),
+        );
+    }
+
+    // the answers are the first two examples of RFC 4701 section 3.6
+    assert_eq!(records, m24_dhcid());
+}
+
+// Reads M24 through the records iterator of MessageIterator and checks that it
+// returns both DHCID answers as RecordData::Dhcid.
+#[test]
+fn test_dhcid_records_iterator() {
+    let mi = MessageIterator::new(&M24[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the DHCID answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::DHCID);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m24_dhcid().into_iter().map(RecordData::Dhcid).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M24 as a RecordSet, which selects the answers by the type that Dhcid
+// declares, and checks that it holds every DHCID answer.
+#[test]
+fn test_dhcid_record_set() {
+    // read the DHCID answers of M24 into a RecordSet
+    let rrset = RecordSet::<Dhcid>::from_msg(&M24[..]).expect("failed to read DHCID records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m24_dhcid());
+}
+
+// Simulates a malformed first DHCID answer by shrinking its rdata length to
+// 0, which leaves no data, and checks that the records iterator returns the
+// error once and then stops.
+#[test]
+fn test_dhcid_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M24;
+    msg[39..41].copy_from_slice(&[0x00, 0x00]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();
