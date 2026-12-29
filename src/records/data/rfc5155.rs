@@ -36,7 +36,7 @@ impl Nsec3HashAlgorithm {
     }
 }
 
-u8_registry!(Nsec3HashAlgorithm);
+registry!(Nsec3HashAlgorithm, u8);
 
 /// The flags of an NSEC3 record.
 ///

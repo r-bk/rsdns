@@ -90,7 +90,7 @@ impl DnssecAlgorithm {
     }
 }
 
-u8_registry!(DnssecAlgorithm);
+registry!(DnssecAlgorithm, u8);
 
 /// A DS digest type.
 ///
@@ -139,7 +139,7 @@ impl DsDigestType {
     }
 }
 
-u8_registry!(DsDigestType);
+registry!(DsDigestType, u8);
 
 /// The flags of a DNSKEY or CDNSKEY record.
 ///

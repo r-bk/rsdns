@@ -46,24 +46,24 @@ macro_rules! rr_dn_data {
     };
 }
 
-macro_rules! u8_registry {
-    ($T:ident) => {
+macro_rules! registry {
+    ($T:ident, $U:ty) => {
         impl $T {
             /// Returns the numerical value.
             #[inline]
-            pub const fn value(self) -> u8 {
+            pub const fn value(self) -> $U {
                 self.0
             }
         }
 
-        impl From<u8> for $T {
+        impl From<$U> for $T {
             #[inline]
-            fn from(v: u8) -> Self {
+            fn from(v: $U) -> Self {
                 Self(v)
             }
         }
 
-        impl From<$T> for u8 {
+        impl From<$T> for $U {
             #[inline]
             fn from(v: $T) -> Self {
                 v.0
