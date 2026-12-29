@@ -62,12 +62,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - implement `KX` record support [RFC 2230]. The records iterator returns `KX`
   records, which it skipped until now, and fails on a malformed one, such as a
   `KX` record without an exchanger.
+- implement `APL` record support [RFC 3123]. The records iterator returns `APL`
+  records, which it skipped until now, and fails on a malformed one, such as an
+  `APL` record with an IPv4 prefix longer than 32 bits. `AplItem::address` is an
+  `AplAddress`, which holds an IPv4 or an IPv6 address, or the octets of an
+  address of another family.
 
 ### Changed
 
 - `Type` displays the `RP`, `LOC`, `CERT`, `DNAME`, `IPSECKEY`, `DHCID`,
-  `SMIMEA`, `OPENPGPKEY`, `URI`, `AFSDB`, `NSAP`, `KEY`, `PX`, `GPOS` and `KX`
-  types by name, such as `RP` instead of `TYPE17`, parses these names, and
+  `SMIMEA`, `OPENPGPKEY`, `URI`, `AFSDB`, `NSAP`, `KEY`, `PX`, `GPOS`, `KX` and
+  `APL` types by name, such as `RP` instead of `TYPE17`, parses these names, and
   `Type::is_defined()` returns `true` for them.
 
 [RFC 1183 section 1]: https://www.rfc-editor.org/rfc/rfc1183.html#section-1
@@ -78,6 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [RFC 2163]: https://www.rfc-editor.org/rfc/rfc2163.html#section-4
 [RFC 2230]: https://www.rfc-editor.org/rfc/rfc2230.html#section-3.1
 [RFC 2535 section 3.1]: https://www.rfc-editor.org/rfc/rfc2535.html#section-3.1
+[RFC 3123]: https://www.rfc-editor.org/rfc/rfc3123.html#section-4
 [RFC 4025]: https://www.rfc-editor.org/rfc/rfc4025.html#section-2
 [RFC 4398]: https://www.rfc-editor.org/rfc/rfc4398.html#section-2
 [RFC 4701]: https://www.rfc-editor.org/rfc/rfc4701.html#section-3
