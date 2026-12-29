@@ -51,6 +51,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 2230] - `KX`
 * [RFC 2535] - `KEY`
 * [RFC 2782] - `SRV`
+* [RFC 3123] - `APL`
 * [RFC 3225] - the DO flag of the OPT record
 * [RFC 3403] - `NAPTR`
 * [RFC 3445] - the flags of `KEY`
@@ -89,6 +90,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 2230]: https://www.rfc-editor.org/rfc/rfc2230.html
 [RFC 2535]: https://www.rfc-editor.org/rfc/rfc2535.html
 [RFC 2782]: https://www.rfc-editor.org/rfc/rfc2782.html
+[RFC 3123]: https://www.rfc-editor.org/rfc/rfc3123.html
 [RFC 3225]: https://www.rfc-editor.org/rfc/rfc3225.html
 [RFC 3403]: https://www.rfc-editor.org/rfc/rfc3403.html
 [RFC 3445]: https://www.rfc-editor.org/rfc/rfc3445.html
