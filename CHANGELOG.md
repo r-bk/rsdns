@@ -34,12 +34,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - implement `DHCID` record support [RFC 4701]. The records iterator returns
   `DHCID` records, which it skipped until now, and fails on a malformed one,
   a `DHCID` record without data.
+- implement `SMIMEA` record support [RFC 8162]. The records iterator returns
+  `SMIMEA` records, which it skipped until now, and fails on a malformed one,
+  such as an `SMIMEA` record without association data.
 
 ### Changed
 
-- `Type` displays the `RP`, `LOC`, `CERT`, `DNAME`, `IPSECKEY` and `DHCID`
-  types by name, such as `RP` instead of `TYPE17`, parses these names, and
-  `Type::is_defined()` returns `true` for them.
+- `Type` displays the `RP`, `LOC`, `CERT`, `DNAME`, `IPSECKEY`, `DHCID` and
+  `SMIMEA` types by name, such as `RP` instead of `TYPE17`, parses these
+  names, and `Type::is_defined()` returns `true` for them.
 
 [RFC 1183 section 2.2]: https://www.rfc-editor.org/rfc/rfc1183.html#section-2.2
 [RFC 1876]: https://www.rfc-editor.org/rfc/rfc1876.html#section-2
@@ -47,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [RFC 4398]: https://www.rfc-editor.org/rfc/rfc4398.html#section-2
 [RFC 4701]: https://www.rfc-editor.org/rfc/rfc4701.html#section-3
 [RFC 6672]: https://www.rfc-editor.org/rfc/rfc6672.html#section-2.1
+[RFC 8162]: https://www.rfc-editor.org/rfc/rfc8162.html#section-2
 
 ## [0.30.1] - 2026-12-27
 
