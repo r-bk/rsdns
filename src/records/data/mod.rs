@@ -6,6 +6,9 @@ mod macros;
 mod rfc1035;
 pub use rfc1035::*;
 
+mod rfc1183;
+pub use rfc1183::*;
+
 mod rfc2782;
 pub use rfc2782::*;
 
@@ -112,4 +115,6 @@ pub enum RecordData {
     Cds(rfc7344::Cds),
     /// Child DNSKEY.
     Cdnskey(rfc7344::Cdnskey),
+    /// Responsible person.
+    Rp(rfc1183::Rp),
 }
