@@ -54,6 +54,9 @@ pub use rfc7208::*;
 mod rfc7344;
 pub use rfc7344::*;
 
+mod rfc7553;
+pub use rfc7553::*;
+
 mod rfc7929;
 pub use rfc7929::*;
 
@@ -152,4 +155,6 @@ pub enum RecordData {
     Smimea(rfc8162::Smimea),
     /// OpenPGP public key.
     Openpgpkey(rfc7929::Openpgpkey),
+    /// Uniform resource identifier.
+    Uri(rfc7553::Uri),
 }

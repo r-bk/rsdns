@@ -29,7 +29,7 @@ static NAMES: [&str; 272] = [
     /* 13 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /* 14 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /* 15 */ "", "", "", "", "", "", "", "", "", "", "", "", "AXFR", "MAILB", "MAILA", "ANY",
-    /* 16 */ "", "CAA", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+    /* 16 */ "URI", "CAA", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
 ];
 
 #[rustfmt::skip]
@@ -50,7 +50,7 @@ static KNOWN: [u8; 272] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1,
-    0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ];
 
 /// DNS record type.
@@ -268,13 +268,17 @@ impl Type {
     /// a request for all records
     pub const ANY: Type = Type::new(255);
 
+    /// uniform resource identifier
+    /// [RFC 7553 section 4](https://www.rfc-editor.org/rfc/rfc7553.html#section-4)
+    pub const URI: Type = Type::new(256);
+
     /// Certification Authority Authorization
     /// [RFC 8659](https://www.rfc-editor.org/rfc/rfc8659.html)
     pub const CAA: Type = Type::new(257);
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 46] = [
+    pub const VALUES: [Type; 47] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -320,6 +324,7 @@ impl Type {
         Self::MAILB,
         Self::MAILA,
         Self::ANY,
+        Self::URI,
         Self::CAA,
     ];
 
@@ -449,6 +454,7 @@ impl Type {
                 "SPF" => Ok(Type::SPF),
                 "CDS" => Ok(Type::CDS),
                 "LOC" => Ok(Type::LOC),
+                "URI" => Ok(Type::URI),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             4 => match name {
@@ -665,6 +671,7 @@ mod tests {
         assert_eq!(Type::DHCID.name(), Some("DHCID"));
         assert_eq!(Type::SMIMEA.name(), Some("SMIMEA"));
         assert_eq!(Type::OPENPGPKEY.name(), Some("OPENPGPKEY"));
+        assert_eq!(Type::URI.name(), Some("URI"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -716,6 +723,7 @@ mod tests {
                 Type::DHCID => assert_eq!(Type::DHCID.name(), Some(*name)),
                 Type::SMIMEA => assert_eq!(Type::SMIMEA.name(), Some(*name)),
                 Type::OPENPGPKEY => assert_eq!(Type::OPENPGPKEY.name(), Some(*name)),
+                Type::URI => assert_eq!(Type::URI.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -799,6 +807,8 @@ mod tests {
         assert!(Type::from_name("smimea").is_err());
         assert_eq!(Type::from_name("OPENPGPKEY").unwrap(), Type::OPENPGPKEY);
         assert!(Type::from_name("openpgpkey").is_err());
+        assert_eq!(Type::from_name("URI").unwrap(), Type::URI);
+        assert!(Type::from_name("uri").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -880,6 +890,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE53").unwrap(), Type::SMIMEA);
         assert_eq!(Type::from_str("OPENPGPKEY").unwrap(), Type::OPENPGPKEY);
         assert_eq!(Type::from_str("TYPE61").unwrap(), Type::OPENPGPKEY);
+        assert_eq!(Type::from_str("URI").unwrap(), Type::URI);
+        assert_eq!(Type::from_str("TYPE256").unwrap(), Type::URI);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -922,7 +934,6 @@ mod tests {
         assert!(Type::MAILA.is_defined());
         assert!(Type::ANY.is_defined());
         assert!(Type::CAA.is_defined());
-        assert!(!Type::from(256).is_defined());
         assert!(!Type::from(258).is_defined());
         assert!(Type::SPF.is_defined());
         assert!(!Type::from(98).is_defined());
@@ -960,6 +971,7 @@ mod tests {
         assert!(!Type::from(54).is_defined());
         assert!(Type::OPENPGPKEY.is_defined());
         assert!(!Type::from(62).is_defined());
+        assert!(Type::URI.is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());
