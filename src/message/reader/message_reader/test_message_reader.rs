@@ -976,6 +976,35 @@ const M29: [u8; 93] = [
     0x33, 0xff, 0xff, 0xff, 0x00, 0x01, 0x62, 0x00,                         // |3.....b.|     85
 ];
 
+// ; <<>> KEY query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     KEY
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     KEY    512 3 15 l02Woi0iS8Aa25FQkUd9RMzZHJpBoRQwAQEX1SxZJA4=
+// example.com.            300    IN     KEY    49664 3 15
+#[rustfmt::skip]
+const M30: [u8; 93] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. KEY IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x19, 0x00, 0x01,                                           // |.....|        24
+    // Answer 1 header: ptr->12, type=25, class=1, ttl=300, rdlen=36
+    0xc0, 0x0c, 0x00, 0x19, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x24, // |.........,.$| 29
+    // Answer 1 RDATA: flags=512, protocol=3, algorithm=15, the ED25519 key of RFC 8080 section 6.1
+    0x02, 0x00, 0x03, 0x0f, 0x97, 0x4d, 0x96, 0xa2, 0x2d, 0x22, 0x4b, 0xc0, // |.....M..-"K.| 41
+    0x1a, 0xdb, 0x91, 0x50, 0x91, 0x47, 0x7d, 0x44, 0xcc, 0xd9, 0x1c, 0x9a, // |...P.G}D....| 53
+    0x41, 0xa1, 0x14, 0x30, 0x01, 0x01, 0x17, 0xd5, 0x2c, 0x59, 0x24, 0x0e, // |A..0....,Y$.| 65
+    // Answer 2 header: ptr->12, type=25, class=1, ttl=300, rdlen=4
+    0xc0, 0x0c, 0x00, 0x19, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x04, // |.........,..| 77
+    // Answer 2 RDATA: flags=49664, protocol=3, algorithm=15, no key
+    0xc2, 0x00, 0x03, 0x0f,                                                 // |....|         89
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -4331,6 +4360,122 @@ fn test_nsap_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M29;
     msg[39..41].copy_from_slice(&[0x00, 0x00]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two KEY answers of M30, in message order.
+fn m30_key() -> Vec<Key> {
+    vec![
+        Key {
+            flags: KeyFlags::from(512),
+            protocol: 3,
+            algorithm: DnssecAlgorithm::ED25519,
+            public_key: vec![
+                0x97, 0x4d, 0x96, 0xa2, 0x2d, 0x22, 0x4b, 0xc0, 0x1a, 0xdb, 0x91, 0x50, 0x91, 0x47,
+                0x7d, 0x44, 0xcc, 0xd9, 0x1c, 0x9a, 0x41, 0xa1, 0x14, 0x30, 0x01, 0x01, 0x17, 0xd5,
+                0x2c, 0x59, 0x24, 0x0e,
+            ],
+        },
+        Key {
+            flags: KeyFlags::from(49664),
+            protocol: 3,
+            algorithm: DnssecAlgorithm::ED25519,
+            public_key: vec![],
+        },
+    ]
+}
+
+// Reads the two KEY answers of M30 with MessageReader, record header first
+// and record data second, and checks the fields of each.
+#[test]
+fn test_key_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M30[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::KEY);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Key>(header.marker())
+                .expect("failed to read KEY record data"),
+        );
+    }
+
+    // the first answer holds a key, the second the no-key flags and no key
+    assert_eq!(records, m30_key());
+}
+
+// Reads M30 through the records iterator of MessageIterator and checks that it
+// returns both KEY answers as RecordData::Key.
+#[test]
+fn test_key_records_iterator() {
+    let mi = MessageIterator::new(&M30[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the KEY answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::KEY);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m30_key().into_iter().map(RecordData::Key).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M30 as a RecordSet, which selects the answers by the type that Key
+// declares, and checks that it holds every KEY answer.
+#[test]
+fn test_key_record_set() {
+    // read the KEY answers of M30 into a RecordSet
+    let rrset = RecordSet::<Key>::from_msg(&M30[..]).expect("failed to read KEY records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m30_key());
+}
+
+// Simulates a malformed first KEY answer by shrinking its rdata length to 3,
+// which cuts the algorithm off, and checks that the records iterator returns
+// the error once and then stops.
+#[test]
+fn test_key_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M30;
+    msg[39..41].copy_from_slice(&[0x00, 0x03]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();

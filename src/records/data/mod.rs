@@ -15,6 +15,9 @@ pub use rfc1706::*;
 mod rfc1876;
 pub use rfc1876::*;
 
+mod rfc2535;
+pub use rfc2535::*;
+
 mod rfc2782;
 pub use rfc2782::*;
 
@@ -164,4 +167,6 @@ pub enum RecordData {
     Afsdb(rfc1183::Afsdb),
     /// NSAP address.
     Nsap(rfc1706::Nsap),
+    /// Security key.
+    Key(rfc2535::Key),
 }
