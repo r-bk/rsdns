@@ -259,6 +259,15 @@ impl<'a> Records<'a> {
                         ttl,
                         rdlen
                     ),
+                    Type::DHCID => rrr!(
+                        self,
+                        Type::DHCID,
+                        Dhcid,
+                        domain_name_pos,
+                        rclass,
+                        ttl,
+                        rdlen
+                    ),
                     _ => {
                         return kind::UNEXPECTED_TYPE.into();
                     }

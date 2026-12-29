@@ -33,6 +33,9 @@ pub use rfc4255::*;
 mod rfc4398;
 pub use rfc4398::*;
 
+mod rfc4701;
+pub use rfc4701::*;
+
 mod rfc5155;
 pub use rfc5155::*;
 
@@ -137,4 +140,6 @@ pub enum RecordData {
     Dname(rfc6672::Dname),
     /// IPsec keying material.
     Ipseckey(rfc4025::Ipseckey),
+    /// DHCP information.
+    Dhcid(rfc4701::Dhcid),
 }
