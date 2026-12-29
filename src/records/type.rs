@@ -21,14 +21,14 @@ static NAMES: [&str; 272] = [
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  6 */ "", "", "", "SPF", "", "", "", "", "NID", "L32", "L64", "LP", "EUI48", "EUI64", "", "",
     /*  7 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-    /*  8 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+    /*  8 */ "NXNAME", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  9 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /* 10 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /* 11 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /* 12 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /* 13 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /* 14 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-    /* 15 */ "", "", "", "", "", "", "", "", "", "", "", "", "AXFR", "MAILB", "MAILA", "ANY",
+    /* 15 */ "", "", "", "", "", "", "", "", "", "TKEY", "TSIG", "IXFR", "AXFR", "MAILB", "MAILA", "ANY",
     /* 16 */ "URI", "CAA", "", "", "", "RESINFO", "", "", "", "", "", "", "", "", "", "",
 ];
 
@@ -42,14 +42,14 @@ static KNOWN: [u8; 272] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ];
 
@@ -324,6 +324,22 @@ impl Type {
     /// [RFC 7043 section 4](https://www.rfc-editor.org/rfc/rfc7043.html#section-4)
     pub const EUI64: Type = Type::new(109);
 
+    /// a nonexistent name, in the type bitmap of an NSEC or NSEC3 record that denies it
+    /// [RFC 9824 section 2](https://www.rfc-editor.org/rfc/rfc9824.html#section-2)
+    pub const NXNAME: Type = Type::new(128);
+
+    /// transaction key
+    /// [RFC 2930 section 2](https://www.rfc-editor.org/rfc/rfc2930.html#section-2)
+    pub const TKEY: Type = Type::new(249);
+
+    /// transaction signature
+    /// [RFC 8945 section 4.1](https://www.rfc-editor.org/rfc/rfc8945.html#section-4.1)
+    pub const TSIG: Type = Type::new(250);
+
+    /// a request for an incremental transfer of a zone
+    /// [RFC 1995 section 3](https://www.rfc-editor.org/rfc/rfc1995.html#section-3)
+    pub const IXFR: Type = Type::new(251);
+
     /// a request for a transfer of an entire zone
     pub const AXFR: Type = Type::new(252);
 
@@ -350,7 +366,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 65] = [
+    pub const VALUES: [Type; 69] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -409,6 +425,10 @@ impl Type {
         Self::LP,
         Self::EUI48,
         Self::EUI64,
+        Self::NXNAME,
+        Self::TKEY,
+        Self::TSIG,
+        Self::IXFR,
         Self::AXFR,
         Self::MAILB,
         Self::MAILA,
@@ -566,6 +586,9 @@ impl Type {
                 "CERT" => Ok(Type::CERT),
                 "NSAP" => Ok(Type::NSAP),
                 "GPOS" => Ok(Type::GPOS),
+                "TKEY" => Ok(Type::TKEY),
+                "TSIG" => Ok(Type::TSIG),
+                "IXFR" => Ok(Type::IXFR),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             5 => match name {
@@ -592,6 +615,7 @@ impl Type {
                 "DNSKEY" => Ok(Type::DNSKEY),
                 "SMIMEA" => Ok(Type::SMIMEA),
                 "ZONEMD" => Ok(Type::ZONEMD),
+                "NXNAME" => Ok(Type::NXNAME),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             7 => match name {
@@ -798,6 +822,10 @@ mod tests {
         assert_eq!(Type::EUI48.name(), Some("EUI48"));
         assert_eq!(Type::EUI64.name(), Some("EUI64"));
         assert_eq!(Type::RESINFO.name(), Some("RESINFO"));
+        assert_eq!(Type::NXNAME.name(), Some("NXNAME"));
+        assert_eq!(Type::TKEY.name(), Some("TKEY"));
+        assert_eq!(Type::TSIG.name(), Some("TSIG"));
+        assert_eq!(Type::IXFR.name(), Some("IXFR"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -868,6 +896,10 @@ mod tests {
                 Type::EUI48 => assert_eq!(Type::EUI48.name(), Some(*name)),
                 Type::EUI64 => assert_eq!(Type::EUI64.name(), Some(*name)),
                 Type::RESINFO => assert_eq!(Type::RESINFO.name(), Some(*name)),
+                Type::NXNAME => assert_eq!(Type::NXNAME.name(), Some(*name)),
+                Type::TKEY => assert_eq!(Type::TKEY.name(), Some(*name)),
+                Type::TSIG => assert_eq!(Type::TSIG.name(), Some(*name)),
+                Type::IXFR => assert_eq!(Type::IXFR.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -989,6 +1021,14 @@ mod tests {
         assert!(Type::from_name("eui64").is_err());
         assert_eq!(Type::from_name("RESINFO").unwrap(), Type::RESINFO);
         assert!(Type::from_name("resinfo").is_err());
+        assert_eq!(Type::from_name("NXNAME").unwrap(), Type::NXNAME);
+        assert!(Type::from_name("nxname").is_err());
+        assert_eq!(Type::from_name("TKEY").unwrap(), Type::TKEY);
+        assert!(Type::from_name("tkey").is_err());
+        assert_eq!(Type::from_name("TSIG").unwrap(), Type::TSIG);
+        assert!(Type::from_name("tsig").is_err());
+        assert_eq!(Type::from_name("IXFR").unwrap(), Type::IXFR);
+        assert!(Type::from_name("ixfr").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1108,6 +1148,14 @@ mod tests {
         assert_eq!(Type::from_str("TYPE109").unwrap(), Type::EUI64);
         assert_eq!(Type::from_str("RESINFO").unwrap(), Type::RESINFO);
         assert_eq!(Type::from_str("TYPE261").unwrap(), Type::RESINFO);
+        assert_eq!(Type::from_str("NXNAME").unwrap(), Type::NXNAME);
+        assert_eq!(Type::from_str("TYPE128").unwrap(), Type::NXNAME);
+        assert_eq!(Type::from_str("TKEY").unwrap(), Type::TKEY);
+        assert_eq!(Type::from_str("TYPE249").unwrap(), Type::TKEY);
+        assert_eq!(Type::from_str("TSIG").unwrap(), Type::TSIG);
+        assert_eq!(Type::from_str("TYPE250").unwrap(), Type::TSIG);
+        assert_eq!(Type::from_str("IXFR").unwrap(), Type::IXFR);
+        assert_eq!(Type::from_str("TYPE251").unwrap(), Type::IXFR);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1207,6 +1255,12 @@ mod tests {
         assert!(!Type::from(110).is_defined());
         assert!(Type::RESINFO.is_defined());
         assert!(!Type::from(262).is_defined());
+        assert!(Type::NXNAME.is_defined());
+        assert!(!Type::from(129).is_defined());
+        assert!(Type::TKEY.is_defined());
+        assert!(!Type::from(248).is_defined());
+        assert!(Type::TSIG.is_defined());
+        assert!(Type::IXFR.is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());

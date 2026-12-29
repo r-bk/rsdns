@@ -3012,7 +3012,7 @@ fn m14_nsec() -> Vec<Nsec> {
         },
         Nsec {
             next_domain_name: Name::from_str("\\000.example.com.").unwrap(),
-            types: vec![Type::RRSIG, Type::NSEC, Type::from(128)],
+            types: vec![Type::RRSIG, Type::NSEC, Type::NXNAME],
         },
     ]
 }
@@ -6853,12 +6853,22 @@ fn test_records_iterator_skips_opt() {
 }
 
 // Walks a message that holds a record of each defined question or meta type,
-// AXFR, MAILB, MAILA and ANY, in each defined class, followed by an A record.
+// NXNAME, TKEY, TSIG, IXFR, AXFR, MAILB, MAILA and ANY, in each defined class,
+// followed by an A record.
 // The records iterator skips the record of the question or meta type, rather
 // than fail on its type, and reads the A record after it.
 #[test]
 fn test_records_iterator_skips_meta_types() {
-    for rtype in [Type::AXFR, Type::MAILB, Type::MAILA, Type::ANY] {
+    for rtype in [
+        Type::NXNAME,
+        Type::TKEY,
+        Type::TSIG,
+        Type::IXFR,
+        Type::AXFR,
+        Type::MAILB,
+        Type::MAILA,
+        Type::ANY,
+    ] {
         for rclass in Class::VALUES {
             // keep the header and the question of M_OPT, with two additional
             // records counted in ARCOUNT
