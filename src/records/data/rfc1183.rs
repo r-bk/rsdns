@@ -5,6 +5,30 @@ use crate::{
     records::Type,
 };
 
+/// AFS database location.
+///
+/// [RFC 1183 section 1](https://www.rfc-editor.org/rfc/rfc1183.html#section-1)
+#[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
+pub struct Afsdb {
+    /// The kind of server that the host runs for the cell named by the owner: 1 for an AFS
+    /// cell database server, 2 for a DCE authenticated name server.
+    pub subtype: u16,
+
+    /// The name of the host.
+    pub hostname: Name,
+}
+
+rr_data!(Afsdb, Type::AFSDB);
+
+impl RrDataReader<Afsdb> for Cursor<'_> {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Afsdb> {
+        Ok(Afsdb {
+            subtype: self.u16_be()?,
+            hostname: self.read()?,
+        })
+    }
+}
+
 /// Responsible person.
 ///
 /// [RFC 1183 section 2.2](https://www.rfc-editor.org/rfc/rfc1183.html#section-2.2)
@@ -35,6 +59,74 @@ mod tests {
     use super::*;
     use crate::errors::kind;
     use std::str::FromStr;
+
+    // The AFSDB rdata of 1 bigbird.toaster.com., the example of RFC 1183
+    // section 1, followed by the bytes of a valid AFSDB record with the root
+    // name, standing for the record that follows in a message. A parser that
+    // ignores the rdata length would read them.
+    const AFSDB_NEXT: &[u8] = b"\x00\x01\x07bigbird\x07toaster\x03com\x00\x00\x02\x00";
+
+    // The length of the AFSDB rdata at the start of AFSDB_NEXT.
+    const AFSDB_LEN: usize = 23;
+
+    // Parses the AFSDB data of the first rd_len bytes of buf.
+    fn read_afsdb(buf: &[u8], rd_len: usize) -> Result<Afsdb> {
+        Cursor::new(buf).read_rdata(rd_len)
+    }
+
+    // The subtype and the hostname take the octets up to the rdata length, and
+    // none of the octets past it.
+    #[test]
+    fn test_afsdb() {
+        let afsdb = read_afsdb(AFSDB_NEXT, AFSDB_LEN).expect("failed to read AFSDB record data");
+        assert_eq!(
+            afsdb,
+            Afsdb {
+                subtype: 1,
+                hostname: Name::from_str("bigbird.toaster.com.").unwrap(),
+            }
+        );
+    }
+
+    // An rdata that ends inside the subtype, before the hostname or inside
+    // it fails.
+    #[test]
+    fn test_afsdb_truncated() {
+        for rd_len in [0, 1, 2, AFSDB_LEN - 1] {
+            assert!(
+                matches!(read_afsdb(AFSDB_NEXT, rd_len), Err(e) if e.kind() == kind::END_OF_WINDOW)
+            );
+        }
+    }
+
+    // An rdata that holds an octet past the hostname fails.
+    #[test]
+    fn test_afsdb_trailing_octet() {
+        assert!(
+            matches!(read_afsdb(AFSDB_NEXT, AFSDB_LEN + 1), Err(e) if e.kind() == kind::CURSOR_WINDOW)
+        );
+    }
+
+    // A hostname compressed into a pointer to a name earlier in the message is
+    // read, as RFC 3597 section 4 asks a receiver to do for AFSDB.
+    #[test]
+    fn test_afsdb_compressed_hostname() {
+        // toaster.com. at offset 0, then an AFSDB rdata whose hostname ends
+        // with a pointer to it
+        let buf = b"\x07toaster\x03com\x00\x00\x02\x05ernie\xc0\x00";
+
+        // the rdata starts after toaster.com. and ends with the pointer
+        let afsdb: Afsdb = Cursor::with_pos(buf, 13)
+            .read_rdata(10)
+            .expect("failed to read AFSDB record data");
+        assert_eq!(
+            afsdb,
+            Afsdb {
+                subtype: 2,
+                hostname: Name::from_str("ernie.toaster.com.").unwrap(),
+            }
+        );
+    }
 
     // The RP rdata of louie.trantor.umd.edu. and LAM1.people.umd.edu., the
     // example of RFC 1183 section 2.2, followed by the bytes of a valid RP
