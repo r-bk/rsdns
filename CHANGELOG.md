@@ -103,14 +103,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - implement `EUI64` record support [RFC 7043 section 4]. The records iterator
   returns `EUI64` records, which it skipped until now, and fails on a malformed
   one, such as an `EUI64` record whose address is cut short.
+- implement `RESINFO` record support [RFC 9606]. The records iterator returns
+  `RESINFO` records, which it skipped until now, and fails on a malformed one,
+  such as a `RESINFO` record without strings. `Resinfo::pairs` holds a key and
+  an optional value for each string, and `Resinfo::pair()` looks a key up as RFC
+  6763 asks.
 
 ### Changed
 
 - `Type` displays the `RP`, `LOC`, `CERT`, `DNAME`, `IPSECKEY`, `DHCID`,
   `SMIMEA`, `OPENPGPKEY`, `URI`, `AFSDB`, `NSAP`, `KEY`, `PX`, `GPOS`, `KX`,
-  `APL`, `CSYNC`, `ZONEMD`, `HIP`, `DSYNC`, `NID`, `L32`, `L64`, `LP`, `EUI48`
-  and `EUI64` types by name, such as `RP` instead of `TYPE17`, parses these
-  names, and `Type::is_defined()` returns `true` for them.
+  `APL`, `CSYNC`, `ZONEMD`, `HIP`, `DSYNC`, `NID`, `L32`, `L64`, `LP`, `EUI48`,
+  `EUI64` and `RESINFO` types by name, such as `RP` instead of `TYPE17`, parses
+  these names, and `Type::is_defined()` returns `true` for them.
 
 [RFC 1183 section 1]: https://www.rfc-editor.org/rfc/rfc1183.html#section-1
 [RFC 1183 section 2.2]: https://www.rfc-editor.org/rfc/rfc1183.html#section-2.2
@@ -137,6 +142,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [RFC 8005]: https://www.rfc-editor.org/rfc/rfc8005.html#section-5
 [RFC 8162]: https://www.rfc-editor.org/rfc/rfc8162.html#section-2
 [RFC 8976]: https://www.rfc-editor.org/rfc/rfc8976.html#section-2
+[RFC 9606]: https://www.rfc-editor.org/rfc/rfc9606.html#section-4
 [RFC 9859]: https://www.rfc-editor.org/rfc/rfc9859.html#section-2.1
 
 ## [0.30.1] - 2026-12-27
