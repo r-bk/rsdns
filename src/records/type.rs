@@ -19,7 +19,7 @@ static NAMES: [&str; 272] = [
     /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "HIP", "", "", "", "CDS", "CDNSKEY", "OPENPGPKEY", "CSYNC", "ZONEMD",
     /*  4 */ "SVCB", "HTTPS", "DSYNC", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-    /*  6 */ "", "", "", "SPF", "", "", "", "", "", "", "", "", "", "", "", "",
+    /*  6 */ "", "", "", "SPF", "", "", "", "", "NID", "", "", "", "", "", "", "",
     /*  7 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  8 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  9 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -40,7 +40,7 @@ static KNOWN: [u8; 272] = [
     1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1,
     1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -300,6 +300,10 @@ impl Type {
     /// [RFC 7208](https://www.rfc-editor.org/rfc/rfc7208.html#section-14.1)
     pub const SPF: Type = Type::new(99);
 
+    /// node identifier
+    /// [RFC 6742 section 2.1](https://www.rfc-editor.org/rfc/rfc6742.html#section-2.1)
+    pub const NID: Type = Type::new(104);
+
     /// a request for a transfer of an entire zone
     pub const AXFR: Type = Type::new(252);
 
@@ -322,7 +326,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 58] = [
+    pub const VALUES: [Type; 59] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -375,6 +379,7 @@ impl Type {
         Self::HTTPS,
         Self::DSYNC,
         Self::SPF,
+        Self::NID,
         Self::AXFR,
         Self::MAILB,
         Self::MAILA,
@@ -515,6 +520,7 @@ impl Type {
                 "KEY" => Ok(Type::KEY),
                 "APL" => Ok(Type::APL),
                 "HIP" => Ok(Type::HIP),
+                "NID" => Ok(Type::NID),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             4 => match name {
@@ -749,6 +755,7 @@ mod tests {
         assert_eq!(Type::ZONEMD.name(), Some("ZONEMD"));
         assert_eq!(Type::HIP.name(), Some("HIP"));
         assert_eq!(Type::DSYNC.name(), Some("DSYNC"));
+        assert_eq!(Type::NID.name(), Some("NID"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -812,6 +819,7 @@ mod tests {
                 Type::ZONEMD => assert_eq!(Type::ZONEMD.name(), Some(*name)),
                 Type::HIP => assert_eq!(Type::HIP.name(), Some(*name)),
                 Type::DSYNC => assert_eq!(Type::DSYNC.name(), Some(*name)),
+                Type::NID => assert_eq!(Type::NID.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -919,6 +927,8 @@ mod tests {
         assert!(Type::from_name("hip").is_err());
         assert_eq!(Type::from_name("DSYNC").unwrap(), Type::DSYNC);
         assert!(Type::from_name("dsync").is_err());
+        assert_eq!(Type::from_name("NID").unwrap(), Type::NID);
+        assert!(Type::from_name("nid").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1024,6 +1034,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE55").unwrap(), Type::HIP);
         assert_eq!(Type::from_str("DSYNC").unwrap(), Type::DSYNC);
         assert_eq!(Type::from_str("TYPE66").unwrap(), Type::DSYNC);
+        assert_eq!(Type::from_str("NID").unwrap(), Type::NID);
+        assert_eq!(Type::from_str("TYPE104").unwrap(), Type::NID);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1114,6 +1126,7 @@ mod tests {
         assert!(!Type::from(56).is_defined());
         assert!(Type::DSYNC.is_defined());
         assert!(!Type::from(67).is_defined());
+        assert!(Type::NID.is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());
