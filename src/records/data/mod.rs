@@ -81,6 +81,9 @@ pub use rfc7553::*;
 mod rfc7929;
 pub use rfc7929::*;
 
+mod rfc8005;
+pub use rfc8005::*;
+
 mod rfc8162;
 pub use rfc8162::*;
 
@@ -199,4 +202,6 @@ pub enum RecordData {
     Csync(rfc7477::Csync),
     /// Message digest over zone data.
     Zonemd(rfc8976::Zonemd),
+    /// Host identity.
+    Hip(rfc8005::Hip),
 }
