@@ -768,6 +768,38 @@ const M22: [u8; 72] = [
     0x03, 0x73, 0x75, 0x62, 0xc0, 0x0c,                                     // |.sub..|       66
 ];
 
+// ; <<>> IPSECKEY query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     IPSECKEY
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     IPSECKEY 10 1 2 192.0.2.38 AQNRU3mG7TVTO2BkR47usntb102uFJtugbo6BSGvgqt4AQ==
+// example.com.            300    IN     IPSECKEY 10 3 0 mygateway.example.com.
+#[rustfmt::skip]
+const M23: [u8; 120] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. IPSECKEY IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x2d, 0x00, 0x01,                                           // |..-..|        24
+    // Answer 1 header: ptr->12, type=45, class=1, ttl=300, rdlen=41
+    0xc0, 0x0c, 0x00, 0x2d, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x29, // |...-.....,.)| 29
+    // Answer 1 RDATA: precedence=10, gateway_type=1, algorithm=2, 192.0.2.38, an RSA key
+    0x0a, 0x01, 0x02, 0xc0, 0x00, 0x02, 0x26, 0x01, 0x03, 0x51, 0x53, 0x79, // |......&..QSy| 41
+    0x86, 0xed, 0x35, 0x53, 0x3b, 0x60, 0x64, 0x47, 0x8e, 0xee, 0xb2, 0x7b, // |..5S;`dG...{| 53
+    0x5b, 0xd7, 0x4d, 0xae, 0x14, 0x9b, 0x6e, 0x81, 0xba, 0x3a, 0x05, 0x21, // |[.M...n..:.!| 65
+    0xaf, 0x82, 0xab, 0x78, 0x01,                                           // |...x.|        77
+    // Answer 2 header: ptr->12, type=45, class=1, ttl=300, rdlen=26
+    0xc0, 0x0c, 0x00, 0x2d, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x1a, // |...-.....,..| 82
+    // Answer 2 RDATA: precedence=10, gateway_type=3, algorithm=0, mygateway.example.com., no key
+    0x0a, 0x03, 0x00, 0x09, 0x6d, 0x79, 0x67, 0x61, 0x74, 0x65, 0x77, 0x61, // |....mygatewa| 94
+    0x79, 0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, // |y.example.co| 106
+    0x6d, 0x00,                                                             // |m.|           118
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -3331,6 +3363,125 @@ fn test_dname_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M22;
     msg[39..41].copy_from_slice(&[0x00, 0x0c]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two IPSECKEY answers of M23, in message order.
+fn m23_ipseckey() -> Vec<Ipseckey> {
+    vec![
+        Ipseckey {
+            precedence: 10,
+            gateway: IpseckeyGateway::Ipv4(Ipv4Addr::new(192, 0, 2, 38)),
+            algorithm: IpseckeyAlgorithm::RSA,
+            public_key: vec![
+                0x01, 0x03, 0x51, 0x53, 0x79, 0x86, 0xed, 0x35, 0x53, 0x3b, 0x60, 0x64, 0x47, 0x8e,
+                0xee, 0xb2, 0x7b, 0x5b, 0xd7, 0x4d, 0xae, 0x14, 0x9b, 0x6e, 0x81, 0xba, 0x3a, 0x05,
+                0x21, 0xaf, 0x82, 0xab, 0x78, 0x01,
+            ],
+        },
+        Ipseckey {
+            precedence: 10,
+            gateway: IpseckeyGateway::Name(Name::from_str("mygateway.example.com.").unwrap()),
+            algorithm: IpseckeyAlgorithm::NO_KEY,
+            public_key: vec![],
+        },
+    ]
+}
+
+// Reads the two IPSECKEY answers of M23 with MessageReader, record header first
+// and record data second, and checks the fields of each.
+#[test]
+fn test_ipseckey_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M23[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::IPSECKEY);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Ipseckey>(header.marker())
+                .expect("failed to read IPSECKEY record data"),
+        );
+    }
+
+    // the first answer names an IPv4 gateway and a key, the second a gateway by name and no key
+    assert_eq!(records, m23_ipseckey());
+}
+
+// Reads M23 through the records iterator of MessageIterator and checks that it
+// returns both IPSECKEY answers as RecordData::Ipseckey.
+#[test]
+fn test_ipseckey_records_iterator() {
+    let mi = MessageIterator::new(&M23[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the IPSECKEY answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::IPSECKEY);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m23_ipseckey()
+        .into_iter()
+        .map(RecordData::Ipseckey)
+        .collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M23 as a RecordSet, which selects the answers by the type that Ipseckey
+// declares, and checks that it holds every IPSECKEY answer.
+#[test]
+fn test_ipseckey_record_set() {
+    // read the IPSECKEY answers of M23 into a RecordSet
+    let rrset = RecordSet::<Ipseckey>::from_msg(&M23[..]).expect("failed to read IPSECKEY records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m23_ipseckey());
+}
+
+// Simulates a malformed first IPSECKEY answer by shrinking its rdata length to
+// 6, which cuts the last octet off its IPv4 gateway, and checks that the
+// records iterator returns the error once and then stops.
+#[test]
+fn test_ipseckey_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M23;
+    msg[39..41].copy_from_slice(&[0x00, 0x06]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();

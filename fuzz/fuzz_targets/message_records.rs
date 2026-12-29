@@ -70,6 +70,7 @@ fn read_record_data(mr: &mut MessageReader, marker: &RecordMarker) -> Result<()>
         Type::LOC => mr.record_data::<Loc>(marker).map(drop),
         Type::CERT => mr.record_data::<Cert>(marker).map(drop),
         Type::DNAME => mr.record_data::<Dname>(marker).map(drop),
+        Type::IPSECKEY => mr.record_data::<Ipseckey>(marker).map(drop),
         Type::OPT => {
             for option in mr.edns_options_at(marker)? {
                 option.ok();

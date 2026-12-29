@@ -15,7 +15,7 @@ const RFC3597_PFX: &str = "TYPE";
 static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
     /*  1 */ "TXT", "RP", "", "", "", "", "", "", "", "", "", "", "AAAA", "LOC", "", "",
-    /*  2 */ "", "SRV", "", "NAPTR", "", "CERT", "", "DNAME", "", "OPT", "", "DS", "SSHFP", "", "RRSIG", "NSEC",
+    /*  2 */ "", "SRV", "", "NAPTR", "", "CERT", "", "DNAME", "", "OPT", "", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC",
     /*  3 */ "DNSKEY", "", "NSEC3", "NSEC3PARAM", "TLSA", "", "", "", "", "", "", "CDS", "CDNSKEY", "", "", "",
     /*  4 */ "SVCB", "HTTPS", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -36,7 +36,7 @@ static NAMES: [&str; 272] = [
 static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0,
-    0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 1,
+    0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1,
     1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0,
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -196,6 +196,10 @@ impl Type {
     /// [RFC 4255 section 3.1](https://www.rfc-editor.org/rfc/rfc4255.html#section-3.1)
     pub const SSHFP: Type = Type::new(44);
 
+    /// IPsec keying material
+    /// [RFC 4025 section 2.1](https://www.rfc-editor.org/rfc/rfc4025.html#section-2.1)
+    pub const IPSECKEY: Type = Type::new(45);
+
     /// resource record signature
     /// [RFC 4034 section 3](https://www.rfc-editor.org/rfc/rfc4034.html#section-3)
     pub const RRSIG: Type = Type::new(46);
@@ -258,7 +262,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 42] = [
+    pub const VALUES: [Type; 43] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -285,6 +289,7 @@ impl Type {
         Self::OPT,
         Self::DS,
         Self::SSHFP,
+        Self::IPSECKEY,
         Self::RRSIG,
         Self::NSEC,
         Self::DNSKEY,
@@ -463,6 +468,10 @@ impl Type {
                 "CDNSKEY" => Ok(Type::CDNSKEY),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
+            8 => match name {
+                "IPSECKEY" => Ok(Type::IPSECKEY),
+                _ => kind::UNKNOWN_TYPE_NAME.into(),
+            },
             10 => match name {
                 "NSEC3PARAM" => Ok(Type::NSEC3PARAM),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
@@ -634,6 +643,7 @@ mod tests {
         assert_eq!(Type::LOC.name(), Some("LOC"));
         assert_eq!(Type::CERT.name(), Some("CERT"));
         assert_eq!(Type::DNAME.name(), Some("DNAME"));
+        assert_eq!(Type::IPSECKEY.name(), Some("IPSECKEY"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -681,6 +691,7 @@ mod tests {
                 Type::LOC => assert_eq!(Type::LOC.name(), Some(*name)),
                 Type::CERT => assert_eq!(Type::CERT.name(), Some(*name)),
                 Type::DNAME => assert_eq!(Type::DNAME.name(), Some(*name)),
+                Type::IPSECKEY => assert_eq!(Type::IPSECKEY.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -756,6 +767,8 @@ mod tests {
         assert!(Type::from_name("cert").is_err());
         assert_eq!(Type::from_name("DNAME").unwrap(), Type::DNAME);
         assert!(Type::from_name("dname").is_err());
+        assert_eq!(Type::from_name("IPSECKEY").unwrap(), Type::IPSECKEY);
+        assert!(Type::from_name("ipseckey").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -829,6 +842,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE37").unwrap(), Type::CERT);
         assert_eq!(Type::from_str("DNAME").unwrap(), Type::DNAME);
         assert_eq!(Type::from_str("TYPE39").unwrap(), Type::DNAME);
+        assert_eq!(Type::from_str("IPSECKEY").unwrap(), Type::IPSECKEY);
+        assert_eq!(Type::from_str("TYPE45").unwrap(), Type::IPSECKEY);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -879,7 +894,6 @@ mod tests {
         assert!(Type::DS.is_defined());
         assert!(!Type::from(42).is_defined());
         assert!(Type::SSHFP.is_defined());
-        assert!(!Type::from(45).is_defined());
         assert!(Type::TLSA.is_defined());
         assert!(!Type::from(53).is_defined());
         assert!(Type::NAPTR.is_defined());
@@ -907,6 +921,7 @@ mod tests {
         assert!(!Type::from(38).is_defined());
         assert!(Type::DNAME.is_defined());
         assert!(!Type::from(40).is_defined());
+        assert!(Type::IPSECKEY.is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());
