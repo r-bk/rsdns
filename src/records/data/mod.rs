@@ -33,6 +33,9 @@ pub use rfc4398::*;
 mod rfc5155;
 pub use rfc5155::*;
 
+mod rfc6672;
+pub use rfc6672::*;
+
 mod rfc6698;
 pub use rfc6698::*;
 
@@ -127,4 +130,6 @@ pub enum RecordData {
     Loc(rfc1876::Loc),
     /// Certificate.
     Cert(rfc4398::Cert),
+    /// Subtree redirection.
+    Dname(rfc6672::Dname),
 }
