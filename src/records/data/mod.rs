@@ -72,6 +72,9 @@ pub use rfc7208::*;
 mod rfc7344;
 pub use rfc7344::*;
 
+mod rfc7477;
+pub use rfc7477::*;
+
 mod rfc7553;
 pub use rfc7553::*;
 
@@ -189,4 +192,6 @@ pub enum RecordData {
     Kx(rfc2230::Kx),
     /// Address prefix list.
     Apl(rfc3123::Apl),
+    /// Child-to-parent synchronization.
+    Csync(rfc7477::Csync),
 }
