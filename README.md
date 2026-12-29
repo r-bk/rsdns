@@ -48,6 +48,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 1876] - `LOC`
 * [RFC 2163] - `PX`
 * [RFC 2181] - RRSet definition, the lowest TTL of an RRSet and any byte in domain name labels
+* [RFC 2230] - `KX`
 * [RFC 2535] - `KEY`
 * [RFC 2782] - `SRV`
 * [RFC 3225] - the DO flag of the OPT record
@@ -85,6 +86,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 1876]: https://www.rfc-editor.org/rfc/rfc1876.html
 [RFC 2163]: https://www.rfc-editor.org/rfc/rfc2163.html
 [RFC 2181]: https://www.rfc-editor.org/rfc/rfc2181.html
+[RFC 2230]: https://www.rfc-editor.org/rfc/rfc2230.html
 [RFC 2535]: https://www.rfc-editor.org/rfc/rfc2535.html
 [RFC 2782]: https://www.rfc-editor.org/rfc/rfc2782.html
 [RFC 3225]: https://www.rfc-editor.org/rfc/rfc3225.html
