@@ -12,6 +12,9 @@ pub use rfc1183::*;
 mod rfc1706;
 pub use rfc1706::*;
 
+mod rfc1712;
+pub use rfc1712::*;
+
 mod rfc1876;
 pub use rfc1876::*;
 
@@ -174,4 +177,6 @@ pub enum RecordData {
     Key(rfc2535::Key),
     /// X.400 mail mapping information.
     Px(rfc2163::Px),
+    /// Geographical position.
+    Gpos(rfc1712::Gpos),
 }
