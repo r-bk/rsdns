@@ -89,6 +89,7 @@ fn read_record_data(mr: &mut MessageReader, marker: &RecordMarker) -> Result<()>
         Type::NID => mr.record_data::<Nid>(marker).map(drop),
         Type::L32 => mr.record_data::<L32>(marker).map(drop),
         Type::L64 => mr.record_data::<L64>(marker).map(drop),
+        Type::LP => mr.record_data::<Lp>(marker).map(drop),
         Type::OPT => {
             for option in mr.edns_options_at(marker)? {
                 option.ok();

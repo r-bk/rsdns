@@ -1,6 +1,7 @@
 use crate::{
     Result,
     bytes::{Cursor, Reader, RrDataReader},
+    names::Name,
     records::Type,
 };
 use std::net::Ipv4Addr;
@@ -77,10 +78,35 @@ impl RrDataReader<L64> for Cursor<'_> {
     }
 }
 
+/// Locator pointer.
+///
+/// [RFC 6742 section 2.4](https://www.rfc-editor.org/rfc/rfc6742.html#section-2.4)
+#[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
+pub struct Lp {
+    /// The preference of the record among the LP records of its owner. Lower values are
+    /// preferred.
+    pub preference: u16,
+
+    /// The name of a subnetwork, whose L32 and L64 records hold its locators.
+    pub fqdn: Name,
+}
+
+rr_data!(Lp, Type::LP);
+
+impl RrDataReader<Lp> for Cursor<'_> {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Lp> {
+        Ok(Lp {
+            preference: self.u16_be()?,
+            fqdn: self.read()?,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::errors::kind;
+    use std::str::FromStr;
 
     // The NID rdata of 10 0014:4fff:ff20:ee64, the first example of RFC 6742
     // section 2.1.3, followed by the bytes of a valid NID record, standing for
@@ -219,6 +245,71 @@ mod tests {
     fn test_l64_trailing_octet() {
         assert!(
             matches!(read_l64(L64_NEXT, L64_LEN + 1), Err(e) if e.kind() == kind::CURSOR_WINDOW)
+        );
+    }
+
+    // The LP rdata of 10 l64-subnet1.example.com., the first example of RFC
+    // 6742 section 2.4.3, followed by the bytes of a valid LP record with the
+    // root name, standing for the record that follows in a message. A parser
+    // that ignores the rdata length would read them.
+    const LP_NEXT: &[u8] = b"\x00\x0a\x0bl64-subnet1\x07example\x03com\x00\x00\x14\x00";
+
+    // The length of the LP rdata at the start of LP_NEXT.
+    const LP_LEN: usize = 27;
+
+    // Parses the LP data of the first rd_len bytes of buf.
+    fn read_lp(buf: &[u8], rd_len: usize) -> Result<Lp> {
+        Cursor::new(buf).read_rdata(rd_len)
+    }
+
+    // The preference and the name take the octets up to the rdata length,
+    // and none of the octets past it.
+    #[test]
+    fn test_lp() {
+        let lp = read_lp(LP_NEXT, LP_LEN).expect("failed to read LP record data");
+        assert_eq!(
+            lp,
+            Lp {
+                preference: 10,
+                fqdn: Name::from_str("l64-subnet1.example.com.").unwrap(),
+            }
+        );
+    }
+
+    // An rdata that ends inside the preference, before the name or inside
+    // it fails.
+    #[test]
+    fn test_lp_truncated() {
+        for rd_len in [0, 1, 2, LP_LEN - 1] {
+            assert!(matches!(read_lp(LP_NEXT, rd_len), Err(e) if e.kind() == kind::END_OF_WINDOW));
+        }
+    }
+
+    // An rdata that holds an octet past the name fails.
+    #[test]
+    fn test_lp_trailing_octet() {
+        assert!(matches!(read_lp(LP_NEXT, LP_LEN + 1), Err(e) if e.kind() == kind::CURSOR_WINDOW));
+    }
+
+    // A name compressed into a pointer to a name earlier in the message is
+    // read, although RFC 6742 section 2.4.1.2 forbids a sender to compress
+    // it, as for the target of a DNAME record.
+    #[test]
+    fn test_lp_compressed_fqdn() {
+        // example.com. at offset 0, then an LP rdata whose name ends with a
+        // pointer to it
+        let buf = b"\x07example\x03com\x00\x00\x14\x0bl32-subnet1\xc0\x00";
+
+        // the rdata starts after example.com. and ends with the pointer
+        let lp: Lp = Cursor::with_pos(buf, 13)
+            .read_rdata(16)
+            .expect("failed to read LP record data");
+        assert_eq!(
+            lp,
+            Lp {
+                preference: 20,
+                fqdn: Name::from_str("l32-subnet1.example.com.").unwrap(),
+            }
         );
     }
 }
