@@ -30,6 +30,9 @@ pub use rfc2535::*;
 mod rfc2782;
 pub use rfc2782::*;
 
+mod rfc3123;
+pub use rfc3123::*;
+
 mod rfc3403;
 pub use rfc3403::*;
 
@@ -184,4 +187,6 @@ pub enum RecordData {
     Gpos(rfc1712::Gpos),
     /// Key exchanger.
     Kx(rfc2230::Kx),
+    /// Address prefix list.
+    Apl(rfc3123::Apl),
 }
