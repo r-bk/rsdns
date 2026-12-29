@@ -84,6 +84,9 @@ pub use rfc7929::*;
 mod rfc8162;
 pub use rfc8162::*;
 
+mod rfc8976;
+pub use rfc8976::*;
+
 mod rfc9460;
 pub use rfc9460::*;
 
@@ -194,4 +197,6 @@ pub enum RecordData {
     Apl(rfc3123::Apl),
     /// Child-to-parent synchronization.
     Csync(rfc7477::Csync),
+    /// Message digest over zone data.
+    Zonemd(rfc8976::Zonemd),
 }
