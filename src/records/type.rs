@@ -29,7 +29,7 @@ static NAMES: [&str; 272] = [
     /* 13 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /* 14 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /* 15 */ "", "", "", "", "", "", "", "", "", "", "", "", "AXFR", "MAILB", "MAILA", "ANY",
-    /* 16 */ "URI", "CAA", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+    /* 16 */ "URI", "CAA", "", "", "", "RESINFO", "", "", "", "", "", "", "", "", "", "",
 ];
 
 #[rustfmt::skip]
@@ -50,7 +50,7 @@ static KNOWN: [u8; 272] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1,
-    1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ];
 
 /// DNS record type.
@@ -344,9 +344,13 @@ impl Type {
     /// [RFC 8659](https://www.rfc-editor.org/rfc/rfc8659.html)
     pub const CAA: Type = Type::new(257);
 
+    /// resolver information
+    /// [RFC 9606 section 4](https://www.rfc-editor.org/rfc/rfc9606.html#section-4)
+    pub const RESINFO: Type = Type::new(261);
+
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 64] = [
+    pub const VALUES: [Type; 65] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -411,6 +415,7 @@ impl Type {
         Self::ANY,
         Self::URI,
         Self::CAA,
+        Self::RESINFO,
     ];
 
     #[inline]
@@ -591,6 +596,7 @@ impl Type {
             },
             7 => match name {
                 "CDNSKEY" => Ok(Type::CDNSKEY),
+                "RESINFO" => Ok(Type::RESINFO),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             8 => match name {
@@ -791,6 +797,7 @@ mod tests {
         assert_eq!(Type::LP.name(), Some("LP"));
         assert_eq!(Type::EUI48.name(), Some("EUI48"));
         assert_eq!(Type::EUI64.name(), Some("EUI64"));
+        assert_eq!(Type::RESINFO.name(), Some("RESINFO"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -860,6 +867,7 @@ mod tests {
                 Type::LP => assert_eq!(Type::LP.name(), Some(*name)),
                 Type::EUI48 => assert_eq!(Type::EUI48.name(), Some(*name)),
                 Type::EUI64 => assert_eq!(Type::EUI64.name(), Some(*name)),
+                Type::RESINFO => assert_eq!(Type::RESINFO.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -979,6 +987,8 @@ mod tests {
         assert!(Type::from_name("eui48").is_err());
         assert_eq!(Type::from_name("EUI64").unwrap(), Type::EUI64);
         assert!(Type::from_name("eui64").is_err());
+        assert_eq!(Type::from_name("RESINFO").unwrap(), Type::RESINFO);
+        assert!(Type::from_name("resinfo").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1096,6 +1106,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE108").unwrap(), Type::EUI48);
         assert_eq!(Type::from_str("EUI64").unwrap(), Type::EUI64);
         assert_eq!(Type::from_str("TYPE109").unwrap(), Type::EUI64);
+        assert_eq!(Type::from_str("RESINFO").unwrap(), Type::RESINFO);
+        assert_eq!(Type::from_str("TYPE261").unwrap(), Type::RESINFO);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1193,6 +1205,8 @@ mod tests {
         assert!(Type::EUI48.is_defined());
         assert!(Type::EUI64.is_defined());
         assert!(!Type::from(110).is_defined());
+        assert!(Type::RESINFO.is_defined());
+        assert!(!Type::from(262).is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());
