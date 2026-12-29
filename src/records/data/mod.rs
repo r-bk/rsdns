@@ -9,6 +9,9 @@ pub use rfc1035::*;
 mod rfc1183;
 pub use rfc1183::*;
 
+mod rfc1706;
+pub use rfc1706::*;
+
 mod rfc1876;
 pub use rfc1876::*;
 
@@ -159,4 +162,6 @@ pub enum RecordData {
     Uri(rfc7553::Uri),
     /// AFS database location.
     Afsdb(rfc1183::Afsdb),
+    /// NSAP address.
+    Nsap(rfc1706::Nsap),
 }
