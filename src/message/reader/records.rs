@@ -321,6 +321,15 @@ impl<'a> Records<'a> {
                         rdlen
                     ),
                     Type::HIP => rrr!(self, Type::HIP, Hip, domain_name_pos, rclass, ttl, rdlen),
+                    Type::DSYNC => rrr!(
+                        self,
+                        Type::DSYNC,
+                        Dsync,
+                        domain_name_pos,
+                        rclass,
+                        ttl,
+                        rdlen
+                    ),
                     _ => {
                         return kind::UNEXPECTED_TYPE.into();
                     }

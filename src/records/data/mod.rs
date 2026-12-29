@@ -93,6 +93,9 @@ pub use rfc8976::*;
 mod rfc9460;
 pub use rfc9460::*;
 
+mod rfc9859;
+pub use rfc9859::*;
+
 mod rdata;
 pub use rdata::*;
 
@@ -204,4 +207,6 @@ pub enum RecordData {
     Zonemd(rfc8976::Zonemd),
     /// Host identity.
     Hip(rfc8005::Hip),
+    /// Location of a synchronization endpoint.
+    Dsync(rfc9859::Dsync),
 }
