@@ -15,6 +15,9 @@ pub use rfc1706::*;
 mod rfc1876;
 pub use rfc1876::*;
 
+mod rfc2163;
+pub use rfc2163::*;
+
 mod rfc2535;
 pub use rfc2535::*;
 
@@ -169,4 +172,6 @@ pub enum RecordData {
     Nsap(rfc1706::Nsap),
     /// Security key.
     Key(rfc2535::Key),
+    /// X.400 mail mapping information.
+    Px(rfc2163::Px),
 }
