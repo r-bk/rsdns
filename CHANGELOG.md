@@ -80,14 +80,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - implement `HIP` record support [RFC 8005]. The records iterator returns `HIP`
   records, which it skipped until now, and fails on a malformed one, such as a
   `HIP` record without a key.
+- implement `DSYNC` record support [RFC 9859]. The records iterator returns
+  `DSYNC` records, which it skipped until now, and fails on a malformed one,
+  such as a `DSYNC` record without its target. `Dsync::scheme` is a
+  `DsyncScheme`, whose `name()` returns the mnemonic of the scheme, such as
+  `NOTIFY`.
 
 ### Changed
 
 - `Type` displays the `RP`, `LOC`, `CERT`, `DNAME`, `IPSECKEY`, `DHCID`,
   `SMIMEA`, `OPENPGPKEY`, `URI`, `AFSDB`, `NSAP`, `KEY`, `PX`, `GPOS`, `KX`,
-  `APL`, `CSYNC`, `ZONEMD` and `HIP` types by name, such as `RP` instead of
-  `TYPE17`, parses these names, and `Type::is_defined()` returns `true` for
-  them.
+  `APL`, `CSYNC`, `ZONEMD`, `HIP` and `DSYNC` types by name, such as `RP`
+  instead of `TYPE17`, parses these names, and `Type::is_defined()` returns
+  `true` for them.
 
 [RFC 1183 section 1]: https://www.rfc-editor.org/rfc/rfc1183.html#section-1
 [RFC 1183 section 2.2]: https://www.rfc-editor.org/rfc/rfc1183.html#section-2.2
@@ -108,6 +113,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [RFC 8005]: https://www.rfc-editor.org/rfc/rfc8005.html#section-5
 [RFC 8162]: https://www.rfc-editor.org/rfc/rfc8162.html#section-2
 [RFC 8976]: https://www.rfc-editor.org/rfc/rfc8976.html#section-2
+[RFC 9859]: https://www.rfc-editor.org/rfc/rfc9859.html#section-2.1
 
 ## [0.30.1] - 2026-12-27
 
