@@ -80,6 +80,7 @@ fn read_record_data(mr: &mut MessageReader, marker: &RecordMarker) -> Result<()>
         Type::KEY => mr.record_data::<Key>(marker).map(drop),
         Type::PX => mr.record_data::<Px>(marker).map(drop),
         Type::GPOS => mr.record_data::<Gpos>(marker).map(drop),
+        Type::KX => mr.record_data::<Kx>(marker).map(drop),
         Type::OPT => {
             for option in mr.edns_options_at(marker)? {
                 option.ok();
