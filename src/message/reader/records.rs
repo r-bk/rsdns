@@ -241,6 +241,15 @@ impl<'a> Records<'a> {
                     Type::RP => rrr!(self, Type::RP, Rp, domain_name_pos, rclass, ttl, rdlen),
                     Type::LOC => rrr!(self, Type::LOC, Loc, domain_name_pos, rclass, ttl, rdlen),
                     Type::CERT => rrr!(self, Type::CERT, Cert, domain_name_pos, rclass, ttl, rdlen),
+                    Type::DNAME => rrr!(
+                        self,
+                        Type::DNAME,
+                        Dname,
+                        domain_name_pos,
+                        rclass,
+                        ttl,
+                        rdlen
+                    ),
                     _ => {
                         return kind::UNEXPECTED_TYPE.into();
                     }
