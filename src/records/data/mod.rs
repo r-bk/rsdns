@@ -157,4 +157,6 @@ pub enum RecordData {
     Openpgpkey(rfc7929::Openpgpkey),
     /// Uniform resource identifier.
     Uri(rfc7553::Uri),
+    /// AFS database location.
+    Afsdb(rfc1183::Afsdb),
 }

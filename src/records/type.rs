@@ -14,7 +14,7 @@ const RFC3597_PFX: &str = "TYPE";
 #[rustfmt::skip]
 static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
-    /*  1 */ "TXT", "RP", "", "", "", "", "", "", "", "", "", "", "AAAA", "LOC", "", "",
+    /*  1 */ "TXT", "RP", "AFSDB", "", "", "", "", "", "", "", "", "", "AAAA", "LOC", "", "",
     /*  2 */ "", "SRV", "", "NAPTR", "", "CERT", "", "DNAME", "", "OPT", "", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC",
     /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "", "", "", "", "CDS", "CDNSKEY", "OPENPGPKEY", "", "",
     /*  4 */ "SVCB", "HTTPS", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -35,7 +35,7 @@ static NAMES: [&str; 272] = [
 #[rustfmt::skip]
 static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-    1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0,
+    1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0,
     0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0,
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -161,6 +161,10 @@ impl Type {
     /// [RFC 1183 section 2.2](https://www.rfc-editor.org/rfc/rfc1183.html#section-2.2)
     pub const RP: Type = Type::new(17);
 
+    /// AFS database location
+    /// [RFC 1183 section 1](https://www.rfc-editor.org/rfc/rfc1183.html#section-1)
+    pub const AFSDB: Type = Type::new(18);
+
     /// a host address (IPv6)
     /// [RFC 3596 section 2.1](https://www.rfc-editor.org/rfc/rfc3596.html#section-2.1)
     pub const AAAA: Type = Type::new(28);
@@ -278,7 +282,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 47] = [
+    pub const VALUES: [Type; 48] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -296,6 +300,7 @@ impl Type {
         Self::MX,
         Self::TXT,
         Self::RP,
+        Self::AFSDB,
         Self::AAAA,
         Self::LOC,
         Self::SRV,
@@ -480,6 +485,7 @@ impl Type {
                 "NSEC3" => Ok(Type::NSEC3),
                 "DNAME" => Ok(Type::DNAME),
                 "DHCID" => Ok(Type::DHCID),
+                "AFSDB" => Ok(Type::AFSDB),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             6 => match name {
@@ -672,6 +678,7 @@ mod tests {
         assert_eq!(Type::SMIMEA.name(), Some("SMIMEA"));
         assert_eq!(Type::OPENPGPKEY.name(), Some("OPENPGPKEY"));
         assert_eq!(Type::URI.name(), Some("URI"));
+        assert_eq!(Type::AFSDB.name(), Some("AFSDB"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -724,6 +731,7 @@ mod tests {
                 Type::SMIMEA => assert_eq!(Type::SMIMEA.name(), Some(*name)),
                 Type::OPENPGPKEY => assert_eq!(Type::OPENPGPKEY.name(), Some(*name)),
                 Type::URI => assert_eq!(Type::URI.name(), Some(*name)),
+                Type::AFSDB => assert_eq!(Type::AFSDB.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -809,6 +817,8 @@ mod tests {
         assert!(Type::from_name("openpgpkey").is_err());
         assert_eq!(Type::from_name("URI").unwrap(), Type::URI);
         assert!(Type::from_name("uri").is_err());
+        assert_eq!(Type::from_name("AFSDB").unwrap(), Type::AFSDB);
+        assert!(Type::from_name("afsdb").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -892,6 +902,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE61").unwrap(), Type::OPENPGPKEY);
         assert_eq!(Type::from_str("URI").unwrap(), Type::URI);
         assert_eq!(Type::from_str("TYPE256").unwrap(), Type::URI);
+        assert_eq!(Type::from_str("AFSDB").unwrap(), Type::AFSDB);
+        assert_eq!(Type::from_str("TYPE18").unwrap(), Type::AFSDB);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -958,7 +970,6 @@ mod tests {
         assert!(!Type::from(58).is_defined());
         assert!(Type::CDNSKEY.is_defined());
         assert!(Type::RP.is_defined());
-        assert!(!Type::from(18).is_defined());
         assert!(Type::LOC.is_defined());
         assert!(!Type::from(30).is_defined());
         assert!(Type::CERT.is_defined());
@@ -972,6 +983,8 @@ mod tests {
         assert!(Type::OPENPGPKEY.is_defined());
         assert!(!Type::from(62).is_defined());
         assert!(Type::URI.is_defined());
+        assert!(Type::AFSDB.is_defined());
+        assert!(!Type::from(19).is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());

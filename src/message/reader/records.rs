@@ -287,6 +287,15 @@ impl<'a> Records<'a> {
                         rdlen
                     ),
                     Type::URI => rrr!(self, Type::URI, Uri, domain_name_pos, rclass, ttl, rdlen),
+                    Type::AFSDB => rrr!(
+                        self,
+                        Type::AFSDB,
+                        Afsdb,
+                        domain_name_pos,
+                        rclass,
+                        ttl,
+                        rdlen
+                    ),
                     _ => {
                         return kind::UNEXPECTED_TYPE.into();
                     }
