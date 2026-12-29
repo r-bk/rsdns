@@ -56,6 +56,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 4255] - `SSHFP`
 * [RFC 4343] - case-insensitive domain names
 * [RFC 4398] - `CERT`
+* [RFC 4701] - `DHCID`
 * [RFC 5155] - `NSEC3` and `NSEC3PARAM`
 * [RFC 6672] - `DNAME`
 * [RFC 6698] - `TLSA`
@@ -84,6 +85,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 4255]: https://www.rfc-editor.org/rfc/rfc4255.html
 [RFC 4343]: https://www.rfc-editor.org/rfc/rfc4343.html
 [RFC 4398]: https://www.rfc-editor.org/rfc/rfc4398.html
+[RFC 4701]: https://www.rfc-editor.org/rfc/rfc4701.html
 [RFC 5155]: https://www.rfc-editor.org/rfc/rfc5155.html
 [RFC 6672]: https://www.rfc-editor.org/rfc/rfc6672.html
 [RFC 6698]: https://www.rfc-editor.org/rfc/rfc6698.html
