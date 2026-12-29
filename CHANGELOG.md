@@ -59,12 +59,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - implement `GPOS` record support [RFC 1712]. The records iterator returns
   `GPOS` records, which it skipped until now, and fails on a malformed one, such
   as a `GPOS` record without its altitude.
+- implement `KX` record support [RFC 2230]. The records iterator returns `KX`
+  records, which it skipped until now, and fails on a malformed one, such as a
+  `KX` record without an exchanger.
 
 ### Changed
 
 - `Type` displays the `RP`, `LOC`, `CERT`, `DNAME`, `IPSECKEY`, `DHCID`,
-  `SMIMEA`, `OPENPGPKEY`, `URI`, `AFSDB`, `NSAP`, `KEY`, `PX` and `GPOS` types
-  by name, such as `RP` instead of `TYPE17`, parses these names, and
+  `SMIMEA`, `OPENPGPKEY`, `URI`, `AFSDB`, `NSAP`, `KEY`, `PX`, `GPOS` and `KX`
+  types by name, such as `RP` instead of `TYPE17`, parses these names, and
   `Type::is_defined()` returns `true` for them.
 
 [RFC 1183 section 1]: https://www.rfc-editor.org/rfc/rfc1183.html#section-1
@@ -73,6 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [RFC 1712]: https://www.rfc-editor.org/rfc/rfc1712.html#section-3
 [RFC 1876]: https://www.rfc-editor.org/rfc/rfc1876.html#section-2
 [RFC 2163]: https://www.rfc-editor.org/rfc/rfc2163.html#section-4
+[RFC 2230]: https://www.rfc-editor.org/rfc/rfc2230.html#section-3.1
 [RFC 2535 section 3.1]: https://www.rfc-editor.org/rfc/rfc2535.html#section-3.1
 [RFC 4025]: https://www.rfc-editor.org/rfc/rfc4025.html#section-2
 [RFC 4398]: https://www.rfc-editor.org/rfc/rfc4398.html#section-2
