@@ -14,7 +14,7 @@ const RFC3597_PFX: &str = "TYPE";
 #[rustfmt::skip]
 static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
-    /*  1 */ "TXT", "", "", "", "", "", "", "", "", "", "", "", "AAAA", "", "", "",
+    /*  1 */ "TXT", "RP", "", "", "", "", "", "", "", "", "", "", "AAAA", "", "", "",
     /*  2 */ "", "SRV", "", "NAPTR", "", "", "", "", "", "OPT", "", "DS", "SSHFP", "", "RRSIG", "NSEC",
     /*  3 */ "DNSKEY", "", "NSEC3", "NSEC3PARAM", "TLSA", "", "", "", "", "", "", "CDS", "CDNSKEY", "", "", "",
     /*  4 */ "SVCB", "HTTPS", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -35,7 +35,7 @@ static NAMES: [&str; 272] = [
 #[rustfmt::skip]
 static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-    1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
+    1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
     0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 1,
     1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0,
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -157,6 +157,10 @@ impl Type {
     /// text strings
     pub const TXT: Type = Type::new(16);
 
+    /// responsible person
+    /// [RFC 1183 section 2.2](https://www.rfc-editor.org/rfc/rfc1183.html#section-2.2)
+    pub const RP: Type = Type::new(17);
+
     /// a host address (IPv6)
     /// [RFC 3596 section 2.1](https://www.rfc-editor.org/rfc/rfc3596.html#section-2.1)
     pub const AAAA: Type = Type::new(28);
@@ -242,7 +246,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 38] = [
+    pub const VALUES: [Type; 39] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -259,6 +263,7 @@ impl Type {
         Self::MINFO,
         Self::MX,
         Self::TXT,
+        Self::RP,
         Self::AAAA,
         Self::SRV,
         Self::NAPTR,
@@ -394,6 +399,7 @@ impl Type {
                 "MG" => Ok(Type::MG),
                 "MR" => Ok(Type::MR),
                 "DS" => Ok(Type::DS),
+                "RP" => Ok(Type::RP),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             3 => match name {
@@ -606,6 +612,7 @@ mod tests {
         assert_eq!(Type::NSEC3PARAM.name(), Some("NSEC3PARAM"));
         assert_eq!(Type::CDS.name(), Some("CDS"));
         assert_eq!(Type::CDNSKEY.name(), Some("CDNSKEY"));
+        assert_eq!(Type::RP.name(), Some("RP"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -649,6 +656,7 @@ mod tests {
                 Type::NSEC3PARAM => assert_eq!(Type::NSEC3PARAM.name(), Some(*name)),
                 Type::CDS => assert_eq!(Type::CDS.name(), Some(*name)),
                 Type::CDNSKEY => assert_eq!(Type::CDNSKEY.name(), Some(*name)),
+                Type::RP => assert_eq!(Type::RP.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -716,6 +724,8 @@ mod tests {
         assert!(Type::from_name("cds").is_err());
         assert_eq!(Type::from_name("CDNSKEY").unwrap(), Type::CDNSKEY);
         assert!(Type::from_name("cdnskey").is_err());
+        assert_eq!(Type::from_name("RP").unwrap(), Type::RP);
+        assert!(Type::from_name("rp").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -781,6 +791,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE59").unwrap(), Type::CDS);
         assert_eq!(Type::from_str("CDNSKEY").unwrap(), Type::CDNSKEY);
         assert_eq!(Type::from_str("TYPE60").unwrap(), Type::CDNSKEY);
+        assert_eq!(Type::from_str("RP").unwrap(), Type::RP);
+        assert_eq!(Type::from_str("TYPE17").unwrap(), Type::RP);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -851,6 +863,8 @@ mod tests {
         assert!(!Type::from(58).is_defined());
         assert!(Type::CDNSKEY.is_defined());
         assert!(!Type::from(61).is_defined());
+        assert!(Type::RP.is_defined());
+        assert!(!Type::from(18).is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());
