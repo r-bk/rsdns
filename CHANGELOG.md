@@ -43,14 +43,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - implement `URI` record support [RFC 7553]. The records iterator returns
   `URI` records, which it skipped until now, and fails on a malformed one,
   such as a `URI` record without a target.
+- implement `AFSDB` record support [RFC 1183 section 1]. The records iterator
+  returns `AFSDB` records, which it skipped until now, and fails on a malformed
+  one, such as an `AFSDB` record without a hostname.
 
 ### Changed
 
 - `Type` displays the `RP`, `LOC`, `CERT`, `DNAME`, `IPSECKEY`, `DHCID`,
-  `SMIMEA`, `OPENPGPKEY` and `URI` types by name, such as `RP` instead of
-  `TYPE17`, parses these names, and `Type::is_defined()` returns `true` for
+  `SMIMEA`, `OPENPGPKEY`, `URI` and `AFSDB` types by name, such as `RP` instead
+  of `TYPE17`, parses these names, and `Type::is_defined()` returns `true` for
   them.
 
+[RFC 1183 section 1]: https://www.rfc-editor.org/rfc/rfc1183.html#section-1
 [RFC 1183 section 2.2]: https://www.rfc-editor.org/rfc/rfc1183.html#section-2.2
 [RFC 1876]: https://www.rfc-editor.org/rfc/rfc1876.html#section-2
 [RFC 4025]: https://www.rfc-editor.org/rfc/rfc4025.html#section-2
