@@ -277,6 +277,15 @@ impl<'a> Records<'a> {
                         ttl,
                         rdlen
                     ),
+                    Type::OPENPGPKEY => rrr!(
+                        self,
+                        Type::OPENPGPKEY,
+                        Openpgpkey,
+                        domain_name_pos,
+                        rclass,
+                        ttl,
+                        rdlen
+                    ),
                     _ => {
                         return kind::UNEXPECTED_TYPE.into();
                     }

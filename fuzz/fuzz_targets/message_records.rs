@@ -73,6 +73,7 @@ fn read_record_data(mr: &mut MessageReader, marker: &RecordMarker) -> Result<()>
         Type::IPSECKEY => mr.record_data::<Ipseckey>(marker).map(drop),
         Type::DHCID => mr.record_data::<Dhcid>(marker).map(drop),
         Type::SMIMEA => mr.record_data::<Smimea>(marker).map(drop),
+        Type::OPENPGPKEY => mr.record_data::<Openpgpkey>(marker).map(drop),
         Type::OPT => {
             for option in mr.edns_options_at(marker)? {
                 option.ok();

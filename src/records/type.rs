@@ -16,7 +16,7 @@ static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
     /*  1 */ "TXT", "RP", "", "", "", "", "", "", "", "", "", "", "AAAA", "LOC", "", "",
     /*  2 */ "", "SRV", "", "NAPTR", "", "CERT", "", "DNAME", "", "OPT", "", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC",
-    /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "", "", "", "", "CDS", "CDNSKEY", "", "", "",
+    /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "", "", "", "", "CDS", "CDNSKEY", "OPENPGPKEY", "", "",
     /*  4 */ "SVCB", "HTTPS", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  6 */ "", "", "", "SPF", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -37,7 +37,7 @@ static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0,
     0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1,
-    1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0,
+    1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0,
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -240,6 +240,10 @@ impl Type {
     /// [RFC 7344 section 3.2](https://www.rfc-editor.org/rfc/rfc7344.html#section-3.2)
     pub const CDNSKEY: Type = Type::new(60);
 
+    /// OpenPGP public key
+    /// [RFC 7929 section 2](https://www.rfc-editor.org/rfc/rfc7929.html#section-2)
+    pub const OPENPGPKEY: Type = Type::new(61);
+
     /// service binding
     /// [RFC 9460 section 2.2](https://www.rfc-editor.org/rfc/rfc9460.html#section-2.2)
     pub const SVCB: Type = Type::new(64);
@@ -270,7 +274,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 45] = [
+    pub const VALUES: [Type; 46] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -308,6 +312,7 @@ impl Type {
         Self::SMIMEA,
         Self::CDS,
         Self::CDNSKEY,
+        Self::OPENPGPKEY,
         Self::SVCB,
         Self::HTTPS,
         Self::SPF,
@@ -486,6 +491,7 @@ impl Type {
             },
             10 => match name {
                 "NSEC3PARAM" => Ok(Type::NSEC3PARAM),
+                "OPENPGPKEY" => Ok(Type::OPENPGPKEY),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             _ => kind::UNKNOWN_TYPE_NAME.into(),
@@ -658,6 +664,7 @@ mod tests {
         assert_eq!(Type::IPSECKEY.name(), Some("IPSECKEY"));
         assert_eq!(Type::DHCID.name(), Some("DHCID"));
         assert_eq!(Type::SMIMEA.name(), Some("SMIMEA"));
+        assert_eq!(Type::OPENPGPKEY.name(), Some("OPENPGPKEY"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -708,6 +715,7 @@ mod tests {
                 Type::IPSECKEY => assert_eq!(Type::IPSECKEY.name(), Some(*name)),
                 Type::DHCID => assert_eq!(Type::DHCID.name(), Some(*name)),
                 Type::SMIMEA => assert_eq!(Type::SMIMEA.name(), Some(*name)),
+                Type::OPENPGPKEY => assert_eq!(Type::OPENPGPKEY.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -789,6 +797,8 @@ mod tests {
         assert!(Type::from_name("dhcid").is_err());
         assert_eq!(Type::from_name("SMIMEA").unwrap(), Type::SMIMEA);
         assert!(Type::from_name("smimea").is_err());
+        assert_eq!(Type::from_name("OPENPGPKEY").unwrap(), Type::OPENPGPKEY);
+        assert!(Type::from_name("openpgpkey").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -868,6 +878,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE49").unwrap(), Type::DHCID);
         assert_eq!(Type::from_str("SMIMEA").unwrap(), Type::SMIMEA);
         assert_eq!(Type::from_str("TYPE53").unwrap(), Type::SMIMEA);
+        assert_eq!(Type::from_str("OPENPGPKEY").unwrap(), Type::OPENPGPKEY);
+        assert_eq!(Type::from_str("TYPE61").unwrap(), Type::OPENPGPKEY);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -934,7 +946,6 @@ mod tests {
         assert!(Type::CDS.is_defined());
         assert!(!Type::from(58).is_defined());
         assert!(Type::CDNSKEY.is_defined());
-        assert!(!Type::from(61).is_defined());
         assert!(Type::RP.is_defined());
         assert!(!Type::from(18).is_defined());
         assert!(Type::LOC.is_defined());
@@ -947,6 +958,8 @@ mod tests {
         assert!(Type::DHCID.is_defined());
         assert!(Type::SMIMEA.is_defined());
         assert!(!Type::from(54).is_defined());
+        assert!(Type::OPENPGPKEY.is_defined());
+        assert!(!Type::from(62).is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());

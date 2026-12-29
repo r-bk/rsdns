@@ -860,6 +860,34 @@ const M25: [u8; 95] = [
     0x03, 0x00, 0x00, 0x30, 0x82, 0x01, 0x0a,                               // |...0...|      88
 ];
 
+// ; <<>> OPENPGPKEY query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     OPENPGPKEY
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     OPENPGPKEY mDMEYbG16RYJKwYBBAHaRw8BAQdASA==
+// example.com.            300    IN     OPENPGPKEY AA==
+#[rustfmt::skip]
+const M26: [u8; 76] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. OPENPGPKEY IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x3d, 0x00, 0x01,                                           // |..=..|        24
+    // Answer 1 header: ptr->12, type=61, class=1, ttl=300, rdlen=22
+    0xc0, 0x0c, 0x00, 0x3d, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x16, // |...=.....,..| 29
+    // Answer 1 RDATA: the start of an OpenPGP public key packet
+    0x98, 0x33, 0x04, 0x61, 0xb1, 0xb5, 0xe9, 0x16, 0x09, 0x2b, 0x06, 0x01, // |.3.a.....+..| 41
+    0x04, 0x01, 0xda, 0x47, 0x0f, 0x01, 0x01, 0x07, 0x40, 0x48,             // |...G....@H|   53
+    // Answer 2 header: ptr->12, type=61, class=1, ttl=300, rdlen=1
+    0xc0, 0x0c, 0x00, 0x3d, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x01, // |...=.....,..| 63
+    // Answer 2 RDATA: a single octet, the shortest key
+    0x00,                                                                   // |.|            75
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -3772,6 +3800,119 @@ fn test_smimea_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M25;
     msg[39..41].copy_from_slice(&[0x00, 0x03]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two OPENPGPKEY answers of M26, in message order.
+fn m26_openpgpkey() -> Vec<Openpgpkey> {
+    vec![
+        Openpgpkey {
+            public_key: vec![
+                0x98, 0x33, 0x04, 0x61, 0xb1, 0xb5, 0xe9, 0x16, 0x09, 0x2b, 0x06, 0x01, 0x04, 0x01,
+                0xda, 0x47, 0x0f, 0x01, 0x01, 0x07, 0x40, 0x48,
+            ],
+        },
+        Openpgpkey {
+            public_key: vec![0x00],
+        },
+    ]
+}
+
+// Reads the two OPENPGPKEY answers of M26 with MessageReader, record header first
+// and record data second, and checks the fields of each.
+#[test]
+fn test_openpgpkey_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M26[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::OPENPGPKEY);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Openpgpkey>(header.marker())
+                .expect("failed to read OPENPGPKEY record data"),
+        );
+    }
+
+    // the first answer starts a key packet, the second holds one octet
+    assert_eq!(records, m26_openpgpkey());
+}
+
+// Reads M26 through the records iterator of MessageIterator and checks that it
+// returns both OPENPGPKEY answers as RecordData::Openpgpkey.
+#[test]
+fn test_openpgpkey_records_iterator() {
+    let mi = MessageIterator::new(&M26[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the OPENPGPKEY answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::OPENPGPKEY);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m26_openpgpkey()
+        .into_iter()
+        .map(RecordData::Openpgpkey)
+        .collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M26 as a RecordSet, which selects the answers by the type that Openpgpkey
+// declares, and checks that it holds every OPENPGPKEY answer.
+#[test]
+fn test_openpgpkey_record_set() {
+    // read the OPENPGPKEY answers of M26 into a RecordSet
+    let rrset =
+        RecordSet::<Openpgpkey>::from_msg(&M26[..]).expect("failed to read OPENPGPKEY records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m26_openpgpkey());
+}
+
+// Simulates a malformed first OPENPGPKEY answer by shrinking its rdata length
+// to 0, which leaves no key, and checks that the records iterator returns the
+// error once and then stops.
+#[test]
+fn test_openpgpkey_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M26;
+    msg[39..41].copy_from_slice(&[0x00, 0x00]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();
