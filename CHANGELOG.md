@@ -49,18 +49,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - implement `NSAP` record support [RFC 1706]. The records iterator returns
   `NSAP` records, which it skipped until now, and fails on a malformed one, an
   `NSAP` record without an address.
+- implement `KEY` record support [RFC 2535 section 3.1]. The records iterator
+  returns `KEY` records, which it skipped until now, and fails on a malformed
+  one, such as a `KEY` record without a key whose flags do not say that it holds
+  none. `Key::flags` is a `KeyFlags`, which names the zone key flag.
 
 ### Changed
 
 - `Type` displays the `RP`, `LOC`, `CERT`, `DNAME`, `IPSECKEY`, `DHCID`,
-  `SMIMEA`, `OPENPGPKEY`, `URI`, `AFSDB` and `NSAP` types by name, such as `RP`
-  instead of `TYPE17`, parses these names, and `Type::is_defined()` returns
-  `true` for them.
+  `SMIMEA`, `OPENPGPKEY`, `URI`, `AFSDB`, `NSAP` and `KEY` types by name, such
+  as `RP` instead of `TYPE17`, parses these names, and `Type::is_defined()`
+  returns `true` for them.
 
 [RFC 1183 section 1]: https://www.rfc-editor.org/rfc/rfc1183.html#section-1
 [RFC 1183 section 2.2]: https://www.rfc-editor.org/rfc/rfc1183.html#section-2.2
 [RFC 1706]: https://www.rfc-editor.org/rfc/rfc1706.html#section-5
 [RFC 1876]: https://www.rfc-editor.org/rfc/rfc1876.html#section-2
+[RFC 2535 section 3.1]: https://www.rfc-editor.org/rfc/rfc2535.html#section-3.1
 [RFC 4025]: https://www.rfc-editor.org/rfc/rfc4025.html#section-2
 [RFC 4398]: https://www.rfc-editor.org/rfc/rfc4398.html#section-2
 [RFC 4701]: https://www.rfc-editor.org/rfc/rfc4701.html#section-3
