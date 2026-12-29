@@ -67,6 +67,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 5155] - `NSEC3` and `NSEC3PARAM`
 * [RFC 6672] - `DNAME`
 * [RFC 6698] - `TLSA`
+* [RFC 6742] - `NID`
 * [RFC 6891] - EDNS0: the OPT record and its options
 * [RFC 7208] - `SPF`, the record type 99 that this RFC discontinued
 * [RFC 7344] - `CDS` and `CDNSKEY`
@@ -110,6 +111,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 5155]: https://www.rfc-editor.org/rfc/rfc5155.html
 [RFC 6672]: https://www.rfc-editor.org/rfc/rfc6672.html
 [RFC 6698]: https://www.rfc-editor.org/rfc/rfc6698.html
+[RFC 6742]: https://www.rfc-editor.org/rfc/rfc6742.html
 [RFC 6891]: https://www.rfc-editor.org/rfc/rfc6891.html
 [RFC 7208]: https://www.rfc-editor.org/rfc/rfc7208.html
 [RFC 7344]: https://www.rfc-editor.org/rfc/rfc7344.html
