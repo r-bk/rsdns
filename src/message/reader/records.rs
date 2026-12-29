@@ -299,6 +299,7 @@ impl<'a> Records<'a> {
                     Type::NSAP => rrr!(self, Type::NSAP, Nsap, domain_name_pos, rclass, ttl, rdlen),
                     Type::KEY => rrr!(self, Type::KEY, Key, domain_name_pos, rclass, ttl, rdlen),
                     Type::PX => rrr!(self, Type::PX, Px, domain_name_pos, rclass, ttl, rdlen),
+                    Type::GPOS => rrr!(self, Type::GPOS, Gpos, domain_name_pos, rclass, ttl, rdlen),
                     _ => {
                         return kind::UNEXPECTED_TYPE.into();
                     }
