@@ -1,8 +1,9 @@
 use crate::{
     Result,
-    bytes::{Cursor, RrDataReader},
+    bytes::{Cursor, Reader, RrDataReader},
     records::Type,
 };
+use std::net::Ipv4Addr;
 
 /// Node identifier.
 ///
@@ -24,6 +25,30 @@ impl RrDataReader<Nid> for Cursor<'_> {
         Ok(Nid {
             preference: self.u16_be()?,
             node_id: self.u64_be()?,
+        })
+    }
+}
+
+/// 32-bit locator.
+///
+/// [RFC 6742 section 2.2](https://www.rfc-editor.org/rfc/rfc6742.html#section-2.2)
+#[derive(Clone, Eq, PartialEq, Hash, Debug, Ord, PartialOrd)]
+pub struct L32 {
+    /// The preference of the record among the L32 records of its owner. Lower values are
+    /// preferred.
+    pub preference: u16,
+
+    /// The locator, written as the address of an A record.
+    pub locator32: Ipv4Addr,
+}
+
+rr_data!(L32, Type::L32);
+
+impl RrDataReader<L32> for Cursor<'_> {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<L32> {
+        Ok(L32 {
+            preference: self.u16_be()?,
+            locator32: self.read()?,
         })
     }
 }
@@ -77,6 +102,52 @@ mod tests {
     fn test_nid_trailing_octet() {
         assert!(
             matches!(read_nid(NID_NEXT, NID_LEN + 1), Err(e) if e.kind() == kind::CURSOR_WINDOW)
+        );
+    }
+
+    // The L32 rdata of 10 10.1.2.0, the first example of RFC 6742 section
+    // 2.2.3, followed by the bytes of a valid L32 record, standing for the
+    // record that follows in a message. A parser that ignores the rdata
+    // length would read them.
+    const L32_NEXT: &[u8] = b"\x00\x0a\x0a\x01\x02\x00\x00\x14\x0a\x01\x04\x00";
+
+    // The length of the L32 rdata at the start of L32_NEXT.
+    const L32_LEN: usize = 6;
+
+    // Parses the L32 data of the first rd_len bytes of buf.
+    fn read_l32(buf: &[u8], rd_len: usize) -> Result<L32> {
+        Cursor::new(buf).read_rdata(rd_len)
+    }
+
+    // The preference and the locator take the octets up to the rdata length,
+    // and none of the octets past it.
+    #[test]
+    fn test_l32() {
+        let l32 = read_l32(L32_NEXT, L32_LEN).expect("failed to read L32 record data");
+        assert_eq!(
+            l32,
+            L32 {
+                preference: 10,
+                locator32: Ipv4Addr::new(10, 1, 2, 0),
+            }
+        );
+    }
+
+    // An rdata that ends inside the preference or the locator fails.
+    #[test]
+    fn test_l32_truncated() {
+        for rd_len in [0, 1, 2, L32_LEN - 1] {
+            assert!(
+                matches!(read_l32(L32_NEXT, rd_len), Err(e) if e.kind() == kind::END_OF_WINDOW)
+            );
+        }
+    }
+
+    // An rdata that holds an octet past the locator fails.
+    #[test]
+    fn test_l32_trailing_octet() {
+        assert!(
+            matches!(read_l32(L32_NEXT, L32_LEN + 1), Err(e) if e.kind() == kind::CURSOR_WINDOW)
         );
     }
 }
