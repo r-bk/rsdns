@@ -214,4 +214,6 @@ pub enum RecordData {
     Dsync(rfc9859::Dsync),
     /// Node identifier.
     Nid(rfc6742::Nid),
+    /// 32-bit locator.
+    L32(rfc6742::L32),
 }
