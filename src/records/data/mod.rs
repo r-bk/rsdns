@@ -9,6 +9,9 @@ pub use rfc1035::*;
 mod rfc1183;
 pub use rfc1183::*;
 
+mod rfc1876;
+pub use rfc1876::*;
+
 mod rfc2782;
 pub use rfc2782::*;
 
@@ -117,4 +120,6 @@ pub enum RecordData {
     Cdnskey(rfc7344::Cdnskey),
     /// Responsible person.
     Rp(rfc1183::Rp),
+    /// Location information.
+    Loc(rfc1876::Loc),
 }

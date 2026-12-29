@@ -681,6 +681,35 @@ const M19: [u8; 75] = [
     0x00, 0x00,                                                             // |..|           73
 ];
 
+// ; <<>> LOC query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     LOC
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     LOC    42 21 54.000 N 71 6 18.000 W -24.00m 30m 10000m 10m
+// example.com.            300    IN     LOC    90 0 0.000 S 180 0 0.000 W -100000.00m 0.00m 0.00m 0.00m
+#[rustfmt::skip]
+const M20: [u8; 85] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. LOC IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x1d, 0x00, 0x01,                                           // |.....|        24
+    // Answer 1 header: ptr->12, type=29, class=1, ttl=300, rdlen=16
+    0xc0, 0x0c, 0x00, 0x1d, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x10, // |.........,..| 29
+    // Answer 1 RDATA: version=0, size=0x33, horiz_pre=0x16, vert_pre=0x13, latitude, longitude, altitude
+    0x00, 0x33, 0x16, 0x13, 0x89, 0x17, 0x2d, 0xd0, 0x70, 0xbe, 0x15, 0xf0, // |.3....-.p...| 41
+    0x00, 0x98, 0x8d, 0x20,                                                 // |... |         53
+    // Answer 2 header: ptr->12, type=29, class=1, ttl=300, rdlen=16
+    0xc0, 0x0c, 0x00, 0x1d, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x10, // |.........,..| 57
+    // Answer 2 RDATA: version=0, size, horiz_pre and vert_pre 0, the south pole, 180 W, the lowest altitude
+    0x00, 0x00, 0x00, 0x00, 0x6c, 0xb0, 0x27, 0x00, 0x59, 0x60, 0x4e, 0x00, // |....l.'.Y`N.| 69
+    0x00, 0x00, 0x00, 0x00,                                                 // |....|         81
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -2908,6 +2937,122 @@ fn test_rp_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M19;
     msg[39..41].copy_from_slice(&[0x00, 0x0d]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two LOC answers of M20, in message order.
+fn m20_loc() -> Vec<Loc> {
+    vec![
+        Loc {
+            size: 0x33,
+            horizontal_precision: 0x16,
+            vertical_precision: 0x13,
+            latitude: 0x8917_2dd0,
+            longitude: 0x70be_15f0,
+            altitude: 0x0098_8d20,
+        },
+        Loc {
+            size: 0,
+            horizontal_precision: 0,
+            vertical_precision: 0,
+            latitude: (1 << 31) - 90 * 3_600_000,
+            longitude: (1 << 31) - 180 * 3_600_000,
+            altitude: 0,
+        },
+    ]
+}
+
+// Reads the two LOC answers of M20 with MessageReader, record header first
+// and record data second, and checks the fields of each.
+#[test]
+fn test_loc_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M20[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::LOC);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Loc>(header.marker())
+                .expect("failed to read LOC record data"),
+        );
+    }
+
+    // the first answer is the example of RFC 1876, the second the lowest corner
+    assert_eq!(records, m20_loc());
+}
+
+// Reads M20 through the records iterator of MessageIterator and checks that it
+// returns both LOC answers as RecordData::Loc.
+#[test]
+fn test_loc_records_iterator() {
+    let mi = MessageIterator::new(&M20[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the LOC answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::LOC);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m20_loc().into_iter().map(RecordData::Loc).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M20 as a RecordSet, which selects the answers by the type that Loc
+// declares, and checks that it holds every LOC answer.
+#[test]
+fn test_loc_record_set() {
+    // read the LOC answers of M20 into a RecordSet
+    let rrset = RecordSet::<Loc>::from_msg(&M20[..]).expect("failed to read LOC records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m20_loc());
+}
+
+// Simulates a malformed first LOC answer by shrinking its rdata length to 15,
+// which leaves no room for the last octet of the altitude, and checks that the
+// records iterator returns the error once and then stops.
+#[test]
+fn test_loc_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M20;
+    msg[39..41].copy_from_slice(&[0x00, 0x0f]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();

@@ -239,6 +239,7 @@ impl<'a> Records<'a> {
                         Box::new
                     ),
                     Type::RP => rrr!(self, Type::RP, Rp, domain_name_pos, rclass, ttl, rdlen),
+                    Type::LOC => rrr!(self, Type::LOC, Loc, domain_name_pos, rclass, ttl, rdlen),
                     _ => {
                         return kind::UNEXPECTED_TYPE.into();
                     }
