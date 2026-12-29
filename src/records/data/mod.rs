@@ -21,6 +21,9 @@ pub use rfc3403::*;
 mod rfc3596;
 pub use rfc3596::*;
 
+mod rfc4025;
+pub use rfc4025::*;
+
 mod rfc4034;
 pub use rfc4034::*;
 
@@ -132,4 +135,6 @@ pub enum RecordData {
     Cert(rfc4398::Cert),
     /// Subtree redirection.
     Dname(rfc6672::Dname),
+    /// IPsec keying material.
+    Ipseckey(rfc4025::Ipseckey),
 }

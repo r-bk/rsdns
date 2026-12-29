@@ -250,6 +250,15 @@ impl<'a> Records<'a> {
                         ttl,
                         rdlen
                     ),
+                    Type::IPSECKEY => rrr!(
+                        self,
+                        Type::IPSECKEY,
+                        Ipseckey,
+                        domain_name_pos,
+                        rclass,
+                        ttl,
+                        rdlen
+                    ),
                     _ => {
                         return kind::UNEXPECTED_TYPE.into();
                     }
