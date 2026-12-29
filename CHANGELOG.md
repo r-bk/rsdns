@@ -85,12 +85,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such as a `DSYNC` record without its target. `Dsync::scheme` is a
   `DsyncScheme`, whose `name()` returns the mnemonic of the scheme, such as
   `NOTIFY`.
+- implement `NID` record support [RFC 6742 section 2.1]. The records iterator
+  returns `NID` records, which it skipped until now, and fails on a malformed
+  one, such as an `NID` record whose node identifier is cut short.
 
 ### Changed
 
 - `Type` displays the `RP`, `LOC`, `CERT`, `DNAME`, `IPSECKEY`, `DHCID`,
   `SMIMEA`, `OPENPGPKEY`, `URI`, `AFSDB`, `NSAP`, `KEY`, `PX`, `GPOS`, `KX`,
-  `APL`, `CSYNC`, `ZONEMD`, `HIP` and `DSYNC` types by name, such as `RP`
+  `APL`, `CSYNC`, `ZONEMD`, `HIP`, `DSYNC` and `NID` types by name, such as `RP`
   instead of `TYPE17`, parses these names, and `Type::is_defined()` returns
   `true` for them.
 
@@ -107,6 +110,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [RFC 4398]: https://www.rfc-editor.org/rfc/rfc4398.html#section-2
 [RFC 4701]: https://www.rfc-editor.org/rfc/rfc4701.html#section-3
 [RFC 6672]: https://www.rfc-editor.org/rfc/rfc6672.html#section-2.1
+[RFC 6742 section 2.1]: https://www.rfc-editor.org/rfc/rfc6742.html#section-2.1
 [RFC 7477]: https://www.rfc-editor.org/rfc/rfc7477.html#section-2.1.1
 [RFC 7553]: https://www.rfc-editor.org/rfc/rfc7553.html#section-4
 [RFC 7929]: https://www.rfc-editor.org/rfc/rfc7929.html#section-2
