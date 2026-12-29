@@ -218,4 +218,6 @@ pub enum RecordData {
     L32(rfc6742::L32),
     /// 64-bit locator.
     L64(rfc6742::L64),
+    /// Locator pointer.
+    Lp(rfc6742::Lp),
 }
