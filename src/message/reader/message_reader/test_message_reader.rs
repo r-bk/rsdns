@@ -1407,6 +1407,33 @@ const M43: [u8; 65] = [
     0x00, 0x00, 0x5e, 0x00, 0x53, 0x2b,                                     // |..^.S+|       59
 ];
 
+// ; <<>> EUI64 query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     EUI64
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     EUI64  00-00-5e-ef-10-00-00-2a
+// example.com.            300    IN     EUI64  00-00-5e-ef-10-00-00-2b
+#[rustfmt::skip]
+const M44: [u8; 69] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. EUI64 IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x6d, 0x00, 0x01,                                           // |..m..|        24
+    // Answer 1 header: ptr->12, type=109, class=1, ttl=300, rdlen=8
+    0xc0, 0x0c, 0x00, 0x6d, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x08, // |...m.....,..| 29
+    // Answer 1 RDATA: 00-00-5e-ef-10-00-00-2a
+    0x00, 0x00, 0x5e, 0xef, 0x10, 0x00, 0x00, 0x2a,                         // |..^....*|     41
+    // Answer 2 header: ptr->12, type=109, class=1, ttl=300, rdlen=8
+    0xc0, 0x0c, 0x00, 0x6d, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x08, // |...m.....,..| 49
+    // Answer 2 RDATA: 00-00-5e-ef-10-00-00-2b
+    0x00, 0x00, 0x5e, 0xef, 0x10, 0x00, 0x00, 0x2b,                         // |..^....+|     61
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -6343,6 +6370,112 @@ fn test_eui48_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M43;
     msg[39..41].copy_from_slice(&[0x00, 0x05]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two EUI64 answers of M44, in message order.
+fn m44_eui64() -> Vec<Eui64> {
+    vec![
+        Eui64 {
+            address: [0x00, 0x00, 0x5e, 0xef, 0x10, 0x00, 0x00, 0x2a],
+        },
+        Eui64 {
+            address: [0x00, 0x00, 0x5e, 0xef, 0x10, 0x00, 0x00, 0x2b],
+        },
+    ]
+}
+
+// Reads the two EUI64 answers of M44 with MessageReader, record header first
+// and record data second, and checks the fields of each.
+#[test]
+fn test_eui64_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M44[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::EUI64);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Eui64>(header.marker())
+                .expect("failed to read EUI64 record data"),
+        );
+    }
+
+    // both addresses keep their octets in message order
+    assert_eq!(records, m44_eui64());
+}
+
+// Reads M44 through the records iterator of MessageIterator and checks that it
+// returns both EUI64 answers as RecordData::Eui64.
+#[test]
+fn test_eui64_records_iterator() {
+    let mi = MessageIterator::new(&M44[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the two records are the EUI64 answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::EUI64);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m44_eui64().into_iter().map(RecordData::Eui64).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M44 as a RecordSet, which selects the answers by the type that Eui64
+// declares, and checks that it holds every EUI64 answer.
+#[test]
+fn test_eui64_record_set() {
+    // read the EUI64 answers of M44 into a RecordSet
+    let rrset = RecordSet::<Eui64>::from_msg(&M44[..]).expect("failed to read EUI64 records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m44_eui64());
+}
+
+// Simulates a malformed first EUI64 answer by shrinking its rdata length to 7,
+// which cuts the address short, and checks that the records iterator
+// returns the error once and then stops.
+#[test]
+fn test_eui64_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M44;
+    msg[39..41].copy_from_slice(&[0x00, 0x07]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();

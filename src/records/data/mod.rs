@@ -225,4 +225,6 @@ pub enum RecordData {
     Lp(rfc6742::Lp),
     /// EUI-48 address.
     Eui48(rfc7043::Eui48),
+    /// EUI-64 address.
+    Eui64(rfc7043::Eui64),
 }
