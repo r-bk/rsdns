@@ -15,7 +15,7 @@ const RFC3597_PFX: &str = "TYPE";
 static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
     /*  1 */ "TXT", "RP", "", "", "", "", "", "", "", "", "", "", "AAAA", "LOC", "", "",
-    /*  2 */ "", "SRV", "", "NAPTR", "", "", "", "", "", "OPT", "", "DS", "SSHFP", "", "RRSIG", "NSEC",
+    /*  2 */ "", "SRV", "", "NAPTR", "", "CERT", "", "", "", "OPT", "", "DS", "SSHFP", "", "RRSIG", "NSEC",
     /*  3 */ "DNSKEY", "", "NSEC3", "NSEC3PARAM", "TLSA", "", "", "", "", "", "", "CDS", "CDNSKEY", "", "", "",
     /*  4 */ "SVCB", "HTTPS", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -36,7 +36,7 @@ static NAMES: [&str; 272] = [
 static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0,
-    0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 1,
+    0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 1, 1,
     1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0,
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -177,6 +177,10 @@ impl Type {
     /// [RFC 3403 section 4.1](https://www.rfc-editor.org/rfc/rfc3403.html#section-4.1)
     pub const NAPTR: Type = Type::new(35);
 
+    /// certificate
+    /// [RFC 4398 section 2](https://www.rfc-editor.org/rfc/rfc4398.html#section-2)
+    pub const CERT: Type = Type::new(37);
+
     /// EDNS(0) OPT pseudo-record [RFC 6891](https://www.rfc-editor.org/rfc/rfc6891.html#section-6)
     pub const OPT: Type = Type::new(41);
 
@@ -250,7 +254,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 40] = [
+    pub const VALUES: [Type; 41] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -272,6 +276,7 @@ impl Type {
         Self::LOC,
         Self::SRV,
         Self::NAPTR,
+        Self::CERT,
         Self::OPT,
         Self::DS,
         Self::SSHFP,
@@ -428,6 +433,7 @@ impl Type {
                 "TLSA" => Ok(Type::TLSA),
                 "SVCB" => Ok(Type::SVCB),
                 "NSEC" => Ok(Type::NSEC),
+                "CERT" => Ok(Type::CERT),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             5 => match name {
@@ -620,6 +626,7 @@ mod tests {
         assert_eq!(Type::CDNSKEY.name(), Some("CDNSKEY"));
         assert_eq!(Type::RP.name(), Some("RP"));
         assert_eq!(Type::LOC.name(), Some("LOC"));
+        assert_eq!(Type::CERT.name(), Some("CERT"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -665,6 +672,7 @@ mod tests {
                 Type::CDNSKEY => assert_eq!(Type::CDNSKEY.name(), Some(*name)),
                 Type::RP => assert_eq!(Type::RP.name(), Some(*name)),
                 Type::LOC => assert_eq!(Type::LOC.name(), Some(*name)),
+                Type::CERT => assert_eq!(Type::CERT.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -736,6 +744,8 @@ mod tests {
         assert!(Type::from_name("rp").is_err());
         assert_eq!(Type::from_name("LOC").unwrap(), Type::LOC);
         assert!(Type::from_name("loc").is_err());
+        assert_eq!(Type::from_name("CERT").unwrap(), Type::CERT);
+        assert!(Type::from_name("cert").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -805,6 +815,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE17").unwrap(), Type::RP);
         assert_eq!(Type::from_str("LOC").unwrap(), Type::LOC);
         assert_eq!(Type::from_str("TYPE29").unwrap(), Type::LOC);
+        assert_eq!(Type::from_str("CERT").unwrap(), Type::CERT);
+        assert_eq!(Type::from_str("TYPE37").unwrap(), Type::CERT);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -879,6 +891,8 @@ mod tests {
         assert!(!Type::from(18).is_defined());
         assert!(Type::LOC.is_defined());
         assert!(!Type::from(30).is_defined());
+        assert!(Type::CERT.is_defined());
+        assert!(!Type::from(38).is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
             assert_eq!(Type::from(i as u16).is_defined(), !name.is_empty());

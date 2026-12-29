@@ -68,6 +68,7 @@ fn read_record_data(mr: &mut MessageReader, marker: &RecordMarker) -> Result<()>
         Type::CDNSKEY => mr.record_data::<Cdnskey>(marker).map(drop),
         Type::RP => mr.record_data::<Rp>(marker).map(drop),
         Type::LOC => mr.record_data::<Loc>(marker).map(drop),
+        Type::CERT => mr.record_data::<Cert>(marker).map(drop),
         Type::OPT => {
             for option in mr.edns_options_at(marker)? {
                 option.ok();
