@@ -82,6 +82,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 8659] - `CAA`
 * [RFC 8976] - `ZONEMD`
 * [RFC 9460] - `SVCB` and `HTTPS`
+* [RFC 9606] - `RESINFO`
 * [RFC 9824] - the CO flag of the OPT record
 * [RFC 9859] - `DSYNC`
 
@@ -126,6 +127,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 8659]: https://www.rfc-editor.org/rfc/rfc8659.html
 [RFC 8976]: https://www.rfc-editor.org/rfc/rfc8976.html
 [RFC 9460]: https://www.rfc-editor.org/rfc/rfc9460.html
+[RFC 9606]: https://www.rfc-editor.org/rfc/rfc9606.html
 [RFC 9824]: https://www.rfc-editor.org/rfc/rfc9824.html
 [RFC 9859]: https://www.rfc-editor.org/rfc/rfc9859.html
 
