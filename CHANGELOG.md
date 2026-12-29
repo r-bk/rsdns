@@ -67,13 +67,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `APL` record with an IPv4 prefix longer than 32 bits. `AplItem::address` is an
   `AplAddress`, which holds an IPv4 or an IPv6 address, or the octets of an
   address of another family.
+- implement `CSYNC` record support [RFC 7477]. The records iterator returns
+  `CSYNC` records, which it skipped until now, and fails on a malformed one,
+  such as a `CSYNC` record without its flags. `Csync::flags` is a `CsyncFlags`,
+  which names the immediate and soaminimum flags.
 
 ### Changed
 
 - `Type` displays the `RP`, `LOC`, `CERT`, `DNAME`, `IPSECKEY`, `DHCID`,
-  `SMIMEA`, `OPENPGPKEY`, `URI`, `AFSDB`, `NSAP`, `KEY`, `PX`, `GPOS`, `KX` and
-  `APL` types by name, such as `RP` instead of `TYPE17`, parses these names, and
-  `Type::is_defined()` returns `true` for them.
+  `SMIMEA`, `OPENPGPKEY`, `URI`, `AFSDB`, `NSAP`, `KEY`, `PX`, `GPOS`, `KX`,
+  `APL` and `CSYNC` types by name, such as `RP` instead of `TYPE17`, parses
+  these names, and `Type::is_defined()` returns `true` for them.
 
 [RFC 1183 section 1]: https://www.rfc-editor.org/rfc/rfc1183.html#section-1
 [RFC 1183 section 2.2]: https://www.rfc-editor.org/rfc/rfc1183.html#section-2.2
@@ -88,6 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [RFC 4398]: https://www.rfc-editor.org/rfc/rfc4398.html#section-2
 [RFC 4701]: https://www.rfc-editor.org/rfc/rfc4701.html#section-3
 [RFC 6672]: https://www.rfc-editor.org/rfc/rfc6672.html#section-2.1
+[RFC 7477]: https://www.rfc-editor.org/rfc/rfc7477.html#section-2.1.1
 [RFC 7553]: https://www.rfc-editor.org/rfc/rfc7553.html#section-4
 [RFC 7929]: https://www.rfc-editor.org/rfc/rfc7929.html#section-2
 [RFC 8162]: https://www.rfc-editor.org/rfc/rfc8162.html#section-2
