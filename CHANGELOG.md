@@ -7,6 +7,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- `Txt`, `Spf`, `Ninfo` and `Avc` keep the character-strings of a record apart
+  in `strings`, as `Wallet` does. `strings` replaces the `text` field, and
+  `text()` returns the character-strings concatenated, as `text` held them.
+  Records whose text is split into other character-strings are no longer equal,
+  and records sort string by string.
+- the records iterator, `RecordSet::from_msg`, `MessageReader::record_data` and
+  `MessageReader::record_data_at` fail on a `TXT`, `SPF`, `NINFO` or `AVC`
+  record without a character-string with the `END_OF_WINDOW` error kind, as
+  RFC 1035 asks for one or more. Until now such a record read as empty text,
+  the same as a record of one empty string.
+
 ## [0.32.0] - 2026-12-30
 
 ### Added
