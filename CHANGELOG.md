@@ -45,6 +45,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - implement `DLV` record support [RFC 4431], with the format of `DS`. The
   records iterator returns `DLV` records, which it skipped until now, and fails
   on a malformed one, such as a `DLV` record without a digest.
+- implement record support for eleven types that no RFC defines, from the
+  documents that IANA cites: `EID` and `NIMLOC` [draft-ietf-nimrod-dns-01],
+  `ATMA` [AF-DANS-0152.000], `SINK` [draft-eastlake-kitchen-sink-02], `NINFO`
+  [NINFO template], `RKEY` [RKEY template], `TALINK` [TALINK template], `AVC`
+  [AVC template], `DOA` [draft-durand-doa-over-dns-02], `WALLET` [WALLET
+  template] and `TA` [Deploying DNSSEC Without a Signed Root]. The records
+  iterator returns these records, which it skipped until now, and fails on a
+  malformed one, such as an `RKEY` record without a key. It reads `EID`,
+  `NIMLOC` and `ATMA` in class `IN` alone, the class that their documents give
+  them. An `ATMA` record of a format other than 0 and 1 fails with the
+  `BAD_RECORD_DATA` error kind.
+- `Wallet::strings` keeps the strings of a `WALLET` record apart, the currency
+  and the address, while `Ninfo::text` and `Avc::text` concatenate them as
+  `Txt::text` does.
 
 ### Changed
 
@@ -52,6 +66,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `AMTRELAY`, `HHIT`, `BRID` and `DLV` types by name, such as `SIG` instead of
   `TYPE24`, parses these names, and `Type::is_defined()` returns `true` for
   them.
+- `Type` displays the `EID`, `NIMLOC`, `ATMA`, `SINK`, `NINFO`, `RKEY`,
+  `TALINK`, `AVC`, `DOA`, `WALLET` and `TA` types by name, such as `SINK`
+  instead of `TYPE40`, parses these names, and `Type::is_defined()` returns
+  `true` for them.
 - `Type` displays the types 100 to 103, which IANA reserves, by name: `UINFO`,
   `UID`, `GID` and `UNSPEC`. It parses these names, and `Type::is_defined()`
   returns `true` for them. The records iterator skips records of these types,
@@ -84,6 +102,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [RFC 4431]: https://www.rfc-editor.org/rfc/rfc4431.html#section-2
 [RFC 8777]: https://www.rfc-editor.org/rfc/rfc8777.html#section-4
 [RFC 9886]: https://www.rfc-editor.org/rfc/rfc9886.html#section-5
+[draft-ietf-nimrod-dns-01]: http://ana-3.lcs.mit.edu/~jnc/nimrod/dns.txt
+[AF-DANS-0152.000]: https://www.broadband-forum.org/download/af-dans-0152.000.pdf
+[draft-eastlake-kitchen-sink-02]: https://datatracker.ietf.org/doc/html/draft-eastlake-kitchen-sink-02
+[NINFO template]: https://www.iana.org/assignments/dns-parameters/NINFO/ninfo-completed-template
+[RKEY template]: https://www.iana.org/assignments/dns-parameters/RKEY/rkey-completed-template
+[TALINK template]: https://www.iana.org/assignments/dns-parameters/TALINK/talink-completed-template
+[AVC template]: https://www.iana.org/assignments/dns-parameters/AVC/avc-completed-template
+[draft-durand-doa-over-dns-02]: https://datatracker.ietf.org/doc/html/draft-durand-doa-over-dns-02
+[WALLET template]: https://www.iana.org/assignments/dns-parameters/WALLET/wallet-completed-template
+[Deploying DNSSEC Without a Signed Root]: http://www.watson.org/~weiler/INI1999-19.pdf
 
 ## [0.31.0] - 2026-12-30
 
