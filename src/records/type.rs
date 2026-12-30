@@ -2,6 +2,7 @@ use crate::{
     Result,
     bytes::{Cursor, Reader},
     errors::{Error, kind},
+    records::Class,
 };
 use core::{
     cmp::Ordering,
@@ -655,6 +656,51 @@ impl Type {
             false
         }
     }
+
+    /// Checks if the data of a record of this type in class `rclass` has the
+    /// format that *rsdns* reads for the type.
+    ///
+    /// The data of a few types depends on the class of the record. `A` holds
+    /// an internet address in the classes `IN` and `HS`, and a Chaosnet
+    /// address in class `CH`. `AAAA`, `APL`, `DHCID`, `HTTPS`, `KX`, `NSAP`,
+    /// `PX`, `SRV`, `SVCB` and `WKS` are defined in class `IN` alone. This
+    /// method returns `false` for these types in other classes, and `true`
+    /// otherwise, also for a type whose records *rsdns* skips for another
+    /// reason, such as an unknown type.
+    ///
+    /// The records iterator skips the records for which this method returns
+    /// `false`, and [`RecordSet::from_msg`] fails on them.
+    /// [`MessageReader::record_data`] reads the data type that the caller
+    /// asks for, in any class.
+    ///
+    /// [`RecordSet::from_msg`]: crate::records::RecordSet::from_msg
+    /// [`MessageReader::record_data`]: crate::message::reader::MessageReader::record_data
+    ///
+    /// # Examples
+    /// ```rust
+    /// # use rsdns::records::{Class, Type};
+    /// assert!(Type::A.is_read_in(Class::HS));
+    /// assert!(!Type::A.is_read_in(Class::CH));
+    /// assert!(!Type::AAAA.is_read_in(Class::CH));
+    /// assert!(Type::TXT.is_read_in(Class::CH));
+    /// ```
+    #[inline]
+    pub fn is_read_in(self, rclass: Class) -> bool {
+        match self {
+            Type::A => rclass == Class::IN || rclass == Class::HS,
+            Type::AAAA
+            | Type::APL
+            | Type::DHCID
+            | Type::HTTPS
+            | Type::KX
+            | Type::NSAP
+            | Type::PX
+            | Type::SRV
+            | Type::SVCB
+            | Type::WKS => rclass == Class::IN,
+            _ => true,
+        }
+    }
 }
 
 impl From<u16> for Type {
@@ -752,6 +798,41 @@ impl FromStr for Type {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Exercises the classes in which rsdns reads each type. Simulates every
+    // defined type in the classes IN, CH, HS, NONE and ANY.
+    #[test]
+    fn test_is_read_in() {
+        let in_only = [
+            Type::AAAA,
+            Type::APL,
+            Type::DHCID,
+            Type::HTTPS,
+            Type::KX,
+            Type::NSAP,
+            Type::PX,
+            Type::SRV,
+            Type::SVCB,
+            Type::WKS,
+        ];
+        for i in 0..=u16::MAX {
+            let t = Type::from(i);
+            if !t.is_defined() {
+                continue;
+            }
+            for c in [Class::IN, Class::CH, Class::HS, Class::NONE, Class::ANY] {
+                // A in IN and HS, the IN-only types in IN, the others anywhere
+                let expected = if t == Type::A {
+                    c == Class::IN || c == Class::HS
+                } else if in_only.contains(&t) {
+                    c == Class::IN
+                } else {
+                    true
+                };
+                assert_eq!(t.is_read_in(c), expected, "{t} {c}");
+            }
+        }
+    }
 
     // Every constant has its name, and a value without a constant has none.
     #[test]

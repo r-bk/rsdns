@@ -91,7 +91,7 @@ impl ClientImpl {
         if self.config.buffer_size() == 0 {
             return kind::ZERO_BUFFER_SIZE.into();
         }
-        if !qclass.is_data_class() {
+        if !qclass.is_data_class() || !D::RTYPE.is_read_in(qclass) {
             return kind::UNSUPPORTED_CLASS.into();
         }
         let mut buf = std::mem::take(&mut self.buf);
@@ -276,5 +276,35 @@ impl ClientCtx<'_, '_, '_, '_> {
         }
 
         Ok((timeout - elapsed).min(lifetime_left))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        clients::{ClientConfig, std::Client},
+        errors::kind,
+        records::{
+            Class,
+            data::{A, Aaaa},
+        },
+    };
+
+    // Exercises query_rrset on types whose data depends on the class.
+    // Simulates queries of AAAA and A in class CH, which fail before a query
+    // is sent: the nameserver is a closed port of the loopback, so a sent
+    // query would fail with another error.
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    fn test_query_rrset_class_specific_type() {
+        // a client of a nameserver that does not answer
+        let config = ClientConfig::with_nameserver("127.0.0.1:9".parse().unwrap());
+        let mut client = Client::new(config).unwrap();
+
+        // AAAA and A of class CH fail with UNSUPPORTED_CLASS
+        let res = client.query_rrset::<Aaaa>("example.com", Class::CH);
+        assert!(matches!(res, Err(e) if e.kind() == kind::UNSUPPORTED_CLASS));
+        let res = client.query_rrset::<A>("example.com", Class::CH);
+        assert!(matches!(res, Err(e) if e.kind() == kind::UNSUPPORTED_CLASS));
     }
 }

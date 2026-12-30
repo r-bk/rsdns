@@ -48,7 +48,11 @@ impl<D: RData> RecordSet<D> {
     /// creating a *chain*. The record set belongs to the last name in the *chain*,
     /// which is reflected in the returned record set's [`name`](RecordSet::name) attribute.
     ///
+    /// Fails with [`UNSUPPORTED_CLASS`] if *rsdns* does not read the data of
+    /// the record type in the class of the question, see [`Type::is_read_in`].
+    ///
     /// [`CNAME`]: crate::records::Type::CNAME
+    /// [`UNSUPPORTED_CLASS`]: crate::errors::kind::UNSUPPORTED_CLASS
     pub fn from_msg(msg: &[u8]) -> Result<Self> {
         let mut mr = MessageReader::new(msg)?;
         let header = mr.header()?;
@@ -91,6 +95,9 @@ impl<D: RData> RecordSet<D> {
 
         let question = question.ok_or(kind::BAD_QUESTIONS_COUNT)?;
         let rclass = question.qclass;
+        if !D::RTYPE.is_read_in(rclass) {
+            return kind::UNSUPPORTED_CLASS.into();
+        }
         let mut name = question.qname;
 
         let mut rrset = loop {
@@ -252,6 +259,27 @@ mod tests {
         msg[3] = 0x80;
         let res = RecordSet::<A>::from_msg(&msg);
         assert!(matches!(res, Err(e) if e.kind() == kind::BAD_QUESTIONS_COUNT));
+    }
+
+    // Checks that a record set of a type whose data depends on the class
+    // fails in another class, simulating a response to "example.com CH AAAA"
+    // and to "example.com HS A".
+    #[test]
+    fn test_class_specific_type() {
+        // the header: QR and RD, RA, one question, no answer
+        let header = [0x12, 0x34, 0x81, 0x80, 0, 1, 0, 0, 0, 0, 0, 0];
+
+        // the question "example.com CH AAAA"
+        let mut msg = header.to_vec();
+        msg.extend_from_slice(b"\x07example\x03com\x00\x00\x1c\x00\x03");
+        let res = RecordSet::<crate::records::data::Aaaa>::from_msg(&msg);
+        assert!(matches!(res, Err(e) if e.kind() == kind::UNSUPPORTED_CLASS));
+
+        // the question "example.com HS A", which has no answer
+        let mut msg = header.to_vec();
+        msg.extend_from_slice(b"\x07example\x03com\x00\x00\x01\x00\x04");
+        let res = RecordSet::<A>::from_msg(&msg);
+        assert!(matches!(res, Err(e) if e.kind() == kind::NO_ANSWER));
     }
 
     // Builds a response to "example.com A" that answers with a CNAME record
