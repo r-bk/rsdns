@@ -141,6 +141,9 @@ pub use rkey::*;
 mod sink;
 pub use sink::*;
 
+mod ta;
+pub use ta::*;
+
 mod talink;
 pub use talink::*;
 
@@ -316,4 +319,6 @@ pub enum RecordData {
     Talink(talink::Talink),
     /// Digital object architecture, a digital object or where to get it.
     Doa(doa::Doa),
+    /// DNSSEC trust authority.
+    Ta(ta::Ta),
 }
