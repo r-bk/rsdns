@@ -57,6 +57,9 @@ pub use rfc4255::*;
 mod rfc4398;
 pub use rfc4398::*;
 
+mod rfc4431;
+pub use rfc4431::*;
+
 mod rfc4701;
 pub use rfc4701::*;
 
@@ -264,4 +267,6 @@ pub enum RecordData {
     Hhit(rfc9886::Hhit),
     /// UAS broadcast remote identification.
     Brid(rfc9886::Brid),
+    /// DNSSEC lookaside validation.
+    Dlv(rfc4431::Dlv),
 }

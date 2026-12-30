@@ -421,9 +421,13 @@ impl Type {
     /// [RFC 9606 section 4](https://www.rfc-editor.org/rfc/rfc9606.html#section-4)
     pub const RESINFO: Type = Type::new(261);
 
+    /// DNSSEC lookaside validation (obsolete)
+    /// [RFC 4431 section 2](https://www.rfc-editor.org/rfc/rfc4431.html#section-2)
+    pub const DLV: Type = Type::new(32769);
+
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 83] = [
+    pub const VALUES: [Type; 84] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -507,6 +511,7 @@ impl Type {
         Self::CAA,
         Self::AMTRELAY,
         Self::RESINFO,
+        Self::DLV,
     ];
 
     #[inline]
@@ -531,10 +536,13 @@ impl Type {
     /// [RFC3597 section 5]: https://www.rfc-editor.org/rfc/rfc3597.html#section-5
     #[inline]
     pub fn name(self) -> Option<&'static str> {
-        NAMES
-            .get(self.value() as usize)
-            .copied()
-            .filter(|name| !name.is_empty())
+        match self {
+            Type::DLV => Some("DLV"),
+            _ => NAMES
+                .get(self.value() as usize)
+                .copied()
+                .filter(|name| !name.is_empty()),
+        }
     }
 
     /// Returns the Type numerical value as `u16`.
@@ -652,6 +660,7 @@ impl Type {
                 "X25" => Ok(Type::X25),
                 "SIG" => Ok(Type::SIG),
                 "NXT" => Ok(Type::NXT),
+                "DLV" => Ok(Type::DLV),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             4 => match name {
@@ -737,7 +746,7 @@ impl Type {
         if val < KNOWN.len() {
             KNOWN[val] != 0
         } else {
-            false
+            self == Type::DLV
         }
     }
 
@@ -1001,6 +1010,8 @@ mod tests {
         assert_eq!(Type::AMTRELAY.name(), Some("AMTRELAY"));
         assert_eq!(Type::HHIT.name(), Some("HHIT"));
         assert_eq!(Type::BRID.name(), Some("BRID"));
+        assert_eq!(Type::DLV.name(), Some("DLV"));
+        assert_eq!(Type::from(32770).name(), None);
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -1246,6 +1257,8 @@ mod tests {
         assert!(Type::from_name("hhit").is_err());
         assert_eq!(Type::from_name("BRID").unwrap(), Type::BRID);
         assert!(Type::from_name("brid").is_err());
+        assert_eq!(Type::from_name("DLV").unwrap(), Type::DLV);
+        assert!(Type::from_name("dlv").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1401,6 +1414,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE67").unwrap(), Type::HHIT);
         assert_eq!(Type::from_str("BRID").unwrap(), Type::BRID);
         assert_eq!(Type::from_str("TYPE68").unwrap(), Type::BRID);
+        assert_eq!(Type::from_str("DLV").unwrap(), Type::DLV);
+        assert_eq!(Type::from_str("TYPE32769").unwrap(), Type::DLV);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1506,6 +1521,8 @@ mod tests {
         assert!(Type::EUI64.is_defined());
         assert!(!Type::from(110).is_defined());
         assert!(Type::RESINFO.is_defined());
+        assert!(Type::DLV.is_defined());
+        assert!(!Type::from(32770).is_defined());
         assert!(!Type::from(262).is_defined());
         assert!(Type::NXNAME.is_defined());
         assert!(!Type::from(129).is_defined());
