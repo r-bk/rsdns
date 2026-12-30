@@ -1,7 +1,6 @@
 use crate::{
     Result,
     bytes::{Cursor, Reader},
-    errors::kind,
     message::{Header, RecordsSection, reader::SectionTracker},
     records::{Class, ResourceRecord, Type, data::RecordData},
 };
@@ -13,9 +12,10 @@ use crate::{
 /// message sections sequentially in this order. On every iteration a single resource record
 /// is read and returned together with its corresponding section type.
 /// Records of an unknown type or class, of a meta class such as ANY, of a type
-/// that *rsdns* does not read in the class of the record (see
-/// [`Type::is_read_in`]), of a question or meta type such as ANY, and the OPT
-/// pseudo-record, are silently skipped.
+/// that *rsdns* names but does not read, such as UINFO, of a type that *rsdns*
+/// does not read in the class of the record (see [`Type::is_read_in`]), of a
+/// question or meta type such as ANY, and the OPT pseudo-record, are silently
+/// skipped.
 ///
 /// # Returns
 ///
@@ -344,7 +344,10 @@ impl<'a> Records<'a> {
                         rdlen
                     ),
                     _ => {
-                        return kind::UNEXPECTED_TYPE.into();
+                        self.cursor.skip(rdlen)?;
+                        self.section_tracker
+                            .section_read(section, self.cursor.pos());
+                        continue;
                     }
                 };
 
@@ -469,5 +472,27 @@ mod tests {
             (records[1].rtype, records[1].rclass),
             (Type::TXT, Class::CH)
         );
+    }
+
+    // Exercises the records iterator on records of types that rsdns names
+    // but does not read. Simulates a UINFO, a UID, a GID and an UNSPEC record
+    // followed by an A record: the iterator skips the first four and returns
+    // the A record.
+    #[test]
+    fn test_named_types_without_data() {
+        // UINFO, UID, GID and UNSPEC of class IN, then A of class IN
+        let msg = message(&[
+            (100, 1, b"user"),
+            (101, 1, &[0, 0, 0, 1]),
+            (102, 1, &[0, 0, 0, 2]),
+            (103, 1, &[]),
+            (1, 1, &[192, 0, 2, 1]),
+        ]);
+
+        // the A record alone is returned
+        let mi = MessageIterator::new(&msg).unwrap();
+        let records: Vec<_> = mi.records().map(|r| r.unwrap().1).collect();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].rtype, Type::A);
     }
 }
