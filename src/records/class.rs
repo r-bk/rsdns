@@ -340,8 +340,9 @@ impl FromStr for Class {
 
     /// Creates a Class from a string.
     ///
-    /// The string `s` is expected to be a class name or a class display value
-    /// as returned from [`Class::fmt`] for unknown classes.
+    /// The string `s` is expected to be a class name, one of the names CHAOS
+    /// and HESIOD that BIND reads too, or a class display value as returned
+    /// from [`Class::fmt`] for unknown classes.
     ///
     /// # Examples
     /// ```rust
@@ -349,6 +350,7 @@ impl FromStr for Class {
     /// # use core::str::FromStr;
     /// # fn foo() -> Result<(), Error> {
     /// assert_eq!(Class::from_str("IN")?, Class::IN);
+    /// assert_eq!(Class::from_str("CHAOS")?, Class::CH);
     /// assert_eq!(Class::from_str("CLASS1")?, Class::IN);
     /// assert_eq!(Class::from_str("CLASS100")?, Class::from(100));
     ///
@@ -364,6 +366,11 @@ impl FromStr for Class {
     fn from_str(s: &str) -> core::result::Result<Self, Error> {
         if let Ok(c) = Self::from_name(s) {
             return Ok(c);
+        }
+        match s {
+            "CHAOS" => return Ok(Self::CH),
+            "HESIOD" => return Ok(Self::HS),
+            _ => {}
         }
         if let Some(sfx) = s.strip_prefix(RFC3597_PFX) {
             match sfx.parse::<u16>() {
@@ -419,6 +426,26 @@ mod test {
         assert_eq!(Class::from_str("CLASS0").unwrap(), Class::from(0));
         assert_eq!(Class::from_str("NONE").unwrap(), Class::from(254));
         assert_eq!(Class::from_str("CLASS254").unwrap(), Class::from(254));
+    }
+
+    // Exercises the names CHAOS and HESIOD, which BIND reads as the classes
+    // CH and HS. Simulates reading them in capitals and in lowercase.
+    #[test]
+    fn test_from_str_chaos_and_hesiod() {
+        // the capital names read as the classes
+        assert_eq!(Class::from_str("CHAOS").unwrap(), Class::CH);
+        assert_eq!(Class::from_str("HESIOD").unwrap(), Class::HS);
+
+        // the comparison is case sensitive, as for the other names
+        assert!(Class::from_str("chaos").is_err());
+        assert!(Class::from_str("hesiod").is_err());
+
+        // the names stay readable by from_str alone, and the classes keep
+        // their short names
+        assert!(Class::from_name("CHAOS").is_err());
+        assert!(Class::from_name("HESIOD").is_err());
+        assert_eq!(Class::CH.to_string(), "CH");
+        assert_eq!(Class::HS.to_string(), "HS");
     }
 
     // Exercises class 2, which IANA lists as unassigned and BIND does not
