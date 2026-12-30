@@ -12,9 +12,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `Class::RESERVED0` and `Class::NONE`, the classes 0 and 254.
+- `Type::is_read_in`, which tells whether the data of a type in a class has
+  the format that rsdns reads for the type.
 
 ### Changed
 
+- the records iterator skips the records whose data depends on the class when
+  they come in another class: `A` records outside the classes `IN` and `HS`,
+  and `AAAA`, `APL`, `DHCID`, `HTTPS`, `KX`, `NSAP`, `PX`, `SRV`, `SVCB` and
+  `WKS` records outside class `IN`. Until now it read them as in class `IN`,
+  so that an `A` record of class `CH`, which holds a Chaosnet address, read
+  as a wrong IPv4 address. `RecordSet::from_msg` and `query_rrset` fail on
+  these types in another class with the `UNSUPPORTED_CLASS` error kind.
 - the records iterator skips the records of the meta classes `ANY` and `NONE`,
   which mark the prerequisites and the deletions of an update. Until now it
   read the records of class `ANY`, and failed on one without data.
