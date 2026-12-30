@@ -15,7 +15,7 @@ const RFC3597_PFX: &str = "TYPE";
 #[rustfmt::skip]
 static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
-    /*  1 */ "TXT", "RP", "AFSDB", "X25", "", "", "NSAP", "", "", "KEY", "PX", "GPOS", "AAAA", "LOC", "", "",
+    /*  1 */ "TXT", "RP", "AFSDB", "X25", "ISDN", "", "NSAP", "", "", "KEY", "PX", "GPOS", "AAAA", "LOC", "", "",
     /*  2 */ "", "SRV", "", "NAPTR", "KX", "CERT", "", "DNAME", "", "OPT", "APL", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC",
     /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "HIP", "", "", "", "CDS", "CDNSKEY", "OPENPGPKEY", "CSYNC", "ZONEMD",
     /*  4 */ "SVCB", "HTTPS", "DSYNC", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -36,7 +36,7 @@ static NAMES: [&str; 272] = [
 #[rustfmt::skip]
 static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-    1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 0,
+    1, 1, 1, 1, 1, 0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 0,
     0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1,
     1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -169,6 +169,10 @@ impl Type {
     /// X.25 PSDN address
     /// [RFC 1183 section 3.1](https://www.rfc-editor.org/rfc/rfc1183.html#section-3.1)
     pub const X25: Type = Type::new(19);
+
+    /// ISDN address
+    /// [RFC 1183 section 3.2](https://www.rfc-editor.org/rfc/rfc1183.html#section-3.2)
+    pub const ISDN: Type = Type::new(20);
 
     /// NSAP address
     /// [RFC 1706 section 5](https://www.rfc-editor.org/rfc/rfc1706.html#section-5)
@@ -387,7 +391,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 74] = [
+    pub const VALUES: [Type; 75] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -407,6 +411,7 @@ impl Type {
         Self::RP,
         Self::AFSDB,
         Self::X25,
+        Self::ISDN,
         Self::NSAP,
         Self::KEY,
         Self::PX,
@@ -618,6 +623,7 @@ impl Type {
                 "TKEY" => Ok(Type::TKEY),
                 "TSIG" => Ok(Type::TSIG),
                 "IXFR" => Ok(Type::IXFR),
+                "ISDN" => Ok(Type::ISDN),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             5 => match name {
@@ -935,6 +941,7 @@ mod tests {
         assert_eq!(Type::GID.name(), Some("GID"));
         assert_eq!(Type::UNSPEC.name(), Some("UNSPEC"));
         assert_eq!(Type::X25.name(), Some("X25"));
+        assert_eq!(Type::ISDN.name(), Some("ISDN"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -1014,6 +1021,7 @@ mod tests {
                 Type::GID => assert_eq!(Type::GID.name(), Some(*name)),
                 Type::UNSPEC => assert_eq!(Type::UNSPEC.name(), Some(*name)),
                 Type::X25 => assert_eq!(Type::X25.name(), Some(*name)),
+                Type::ISDN => assert_eq!(Type::ISDN.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -1153,6 +1161,8 @@ mod tests {
         assert!(Type::from_name("unspec").is_err());
         assert_eq!(Type::from_name("X25").unwrap(), Type::X25);
         assert!(Type::from_name("x25").is_err());
+        assert_eq!(Type::from_name("ISDN").unwrap(), Type::ISDN);
+        assert!(Type::from_name("isdn").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1290,6 +1300,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE103").unwrap(), Type::UNSPEC);
         assert_eq!(Type::from_str("X25").unwrap(), Type::X25);
         assert_eq!(Type::from_str("TYPE19").unwrap(), Type::X25);
+        assert_eq!(Type::from_str("ISDN").unwrap(), Type::ISDN);
+        assert_eq!(Type::from_str("TYPE20").unwrap(), Type::ISDN);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1369,6 +1381,7 @@ mod tests {
         assert!(Type::URI.is_defined());
         assert!(Type::AFSDB.is_defined());
         assert!(Type::X25.is_defined());
+        assert!(Type::ISDN.is_defined());
         assert!(Type::NSAP.is_defined());
         assert!(!Type::from(23).is_defined());
         assert!(Type::KEY.is_defined());

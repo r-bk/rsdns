@@ -344,6 +344,7 @@ impl<'a> Records<'a> {
                         rdlen
                     ),
                     Type::X25 => rrr!(self, Type::X25, X25, domain_name_pos, rclass, ttl, rdlen),
+                    Type::ISDN => rrr!(self, Type::ISDN, Isdn, domain_name_pos, rclass, ttl, rdlen),
                     _ => {
                         self.cursor.skip(rdlen)?;
                         self.section_tracker

@@ -234,4 +234,6 @@ pub enum RecordData {
     Resinfo(rfc9606::Resinfo),
     /// X.25 PSDN address.
     X25(rfc1183::X25),
+    /// ISDN address.
+    Isdn(rfc1183::Isdn),
 }
