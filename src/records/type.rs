@@ -20,7 +20,7 @@ static NAMES: [&str; 272] = [
     /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "HIP", "", "", "", "CDS", "CDNSKEY", "OPENPGPKEY", "CSYNC", "ZONEMD",
     /*  4 */ "SVCB", "HTTPS", "DSYNC", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-    /*  6 */ "", "", "", "SPF", "", "", "", "", "NID", "L32", "L64", "LP", "EUI48", "EUI64", "", "",
+    /*  6 */ "", "", "", "SPF", "UINFO", "UID", "GID", "UNSPEC", "NID", "L32", "L64", "LP", "EUI48", "EUI64", "", "",
     /*  7 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  8 */ "NXNAME", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  9 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -41,7 +41,7 @@ static KNOWN: [u8; 272] = [
     1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1,
     1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0,
+    0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -301,6 +301,22 @@ impl Type {
     /// [RFC 7208](https://www.rfc-editor.org/rfc/rfc7208.html#section-14.1)
     pub const SPF: Type = Type::new(99);
 
+    /// reserved by IANA
+    /// [IANA](https://www.iana.org/assignments/dns-parameters/dns-parameters.xhtml#dns-parameters-4)
+    pub const UINFO: Type = Type::new(100);
+
+    /// reserved by IANA
+    /// [IANA](https://www.iana.org/assignments/dns-parameters/dns-parameters.xhtml#dns-parameters-4)
+    pub const UID: Type = Type::new(101);
+
+    /// reserved by IANA
+    /// [IANA](https://www.iana.org/assignments/dns-parameters/dns-parameters.xhtml#dns-parameters-4)
+    pub const GID: Type = Type::new(102);
+
+    /// reserved by IANA
+    /// [IANA](https://www.iana.org/assignments/dns-parameters/dns-parameters.xhtml#dns-parameters-4)
+    pub const UNSPEC: Type = Type::new(103);
+
     /// node identifier
     /// [RFC 6742 section 2.1](https://www.rfc-editor.org/rfc/rfc6742.html#section-2.1)
     pub const NID: Type = Type::new(104);
@@ -367,7 +383,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 69] = [
+    pub const VALUES: [Type; 73] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -420,6 +436,10 @@ impl Type {
         Self::HTTPS,
         Self::DSYNC,
         Self::SPF,
+        Self::UINFO,
+        Self::UID,
+        Self::GID,
+        Self::UNSPEC,
         Self::NID,
         Self::L32,
         Self::L64,
@@ -575,6 +595,8 @@ impl Type {
                 "NID" => Ok(Type::NID),
                 "L32" => Ok(Type::L32),
                 "L64" => Ok(Type::L64),
+                "UID" => Ok(Type::UID),
+                "GID" => Ok(Type::GID),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             4 => match name {
@@ -610,6 +632,7 @@ impl Type {
                 "DSYNC" => Ok(Type::DSYNC),
                 "EUI48" => Ok(Type::EUI48),
                 "EUI64" => Ok(Type::EUI64),
+                "UINFO" => Ok(Type::UINFO),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             6 => match name {
@@ -617,6 +640,7 @@ impl Type {
                 "SMIMEA" => Ok(Type::SMIMEA),
                 "ZONEMD" => Ok(Type::ZONEMD),
                 "NXNAME" => Ok(Type::NXNAME),
+                "UNSPEC" => Ok(Type::UNSPEC),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             7 => match name {
@@ -900,6 +924,10 @@ mod tests {
         assert_eq!(Type::TKEY.name(), Some("TKEY"));
         assert_eq!(Type::TSIG.name(), Some("TSIG"));
         assert_eq!(Type::IXFR.name(), Some("IXFR"));
+        assert_eq!(Type::UINFO.name(), Some("UINFO"));
+        assert_eq!(Type::UID.name(), Some("UID"));
+        assert_eq!(Type::GID.name(), Some("GID"));
+        assert_eq!(Type::UNSPEC.name(), Some("UNSPEC"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -974,6 +1002,10 @@ mod tests {
                 Type::TKEY => assert_eq!(Type::TKEY.name(), Some(*name)),
                 Type::TSIG => assert_eq!(Type::TSIG.name(), Some(*name)),
                 Type::IXFR => assert_eq!(Type::IXFR.name(), Some(*name)),
+                Type::UINFO => assert_eq!(Type::UINFO.name(), Some(*name)),
+                Type::UID => assert_eq!(Type::UID.name(), Some(*name)),
+                Type::GID => assert_eq!(Type::GID.name(), Some(*name)),
+                Type::UNSPEC => assert_eq!(Type::UNSPEC.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -1103,6 +1135,14 @@ mod tests {
         assert!(Type::from_name("tsig").is_err());
         assert_eq!(Type::from_name("IXFR").unwrap(), Type::IXFR);
         assert!(Type::from_name("ixfr").is_err());
+        assert_eq!(Type::from_name("UINFO").unwrap(), Type::UINFO);
+        assert!(Type::from_name("uinfo").is_err());
+        assert_eq!(Type::from_name("UID").unwrap(), Type::UID);
+        assert!(Type::from_name("uid").is_err());
+        assert_eq!(Type::from_name("GID").unwrap(), Type::GID);
+        assert!(Type::from_name("gid").is_err());
+        assert_eq!(Type::from_name("UNSPEC").unwrap(), Type::UNSPEC);
+        assert!(Type::from_name("unspec").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1230,6 +1270,14 @@ mod tests {
         assert_eq!(Type::from_str("TYPE250").unwrap(), Type::TSIG);
         assert_eq!(Type::from_str("IXFR").unwrap(), Type::IXFR);
         assert_eq!(Type::from_str("TYPE251").unwrap(), Type::IXFR);
+        assert_eq!(Type::from_str("UINFO").unwrap(), Type::UINFO);
+        assert_eq!(Type::from_str("TYPE100").unwrap(), Type::UINFO);
+        assert_eq!(Type::from_str("UID").unwrap(), Type::UID);
+        assert_eq!(Type::from_str("TYPE101").unwrap(), Type::UID);
+        assert_eq!(Type::from_str("GID").unwrap(), Type::GID);
+        assert_eq!(Type::from_str("TYPE102").unwrap(), Type::GID);
+        assert_eq!(Type::from_str("UNSPEC").unwrap(), Type::UNSPEC);
+        assert_eq!(Type::from_str("TYPE103").unwrap(), Type::UNSPEC);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1275,7 +1323,10 @@ mod tests {
         assert!(!Type::from(258).is_defined());
         assert!(Type::SPF.is_defined());
         assert!(!Type::from(98).is_defined());
-        assert!(!Type::from(100).is_defined());
+        assert!(Type::UINFO.is_defined());
+        assert!(Type::UID.is_defined());
+        assert!(Type::GID.is_defined());
+        assert!(Type::UNSPEC.is_defined());
         assert!(Type::DS.is_defined());
         assert!(Type::SSHFP.is_defined());
         assert!(Type::TLSA.is_defined());
