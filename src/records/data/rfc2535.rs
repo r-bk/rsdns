@@ -1,6 +1,6 @@
 use crate::{
     Result,
-    bytes::{Cursor, RrDataReader},
+    bytes::{Cursor, Reader, RrDataReader},
     errors::kind,
     names::Name,
     records::{
@@ -149,6 +149,55 @@ impl RrDataReader<Sig> for Cursor<'_> {
     }
 }
 
+const MAX_NXT_BITMAP_LEN: usize = 16;
+
+/// Next domain.
+///
+/// IANA marks the type obsolete: [`Nsec`](crate::records::data::Nsec) replaced it
+/// ([RFC 3755](https://www.rfc-editor.org/rfc/rfc3755.html)).
+///
+/// [RFC 2535 section 5](https://www.rfc-editor.org/rfc/rfc2535.html#section-5)
+#[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
+pub struct Nxt {
+    /// The next owner name of the zone in the canonical order. The last NXT record of a zone
+    /// holds the name of the zone.
+    pub next_domain_name: Name,
+
+    /// The types of the records at the owner name, in increasing order, as the type bit map
+    /// lists them. The bit map lists the types up to 127 in at least 4 and at most 16 octets,
+    /// with bit 0 clear, the bit of NXT set, and a last octet that is not zero.
+    pub types: Vec<Type>,
+}
+
+rr_data!(Nxt, Type::NXT);
+
+impl RrDataReader<Nxt> for Cursor<'_> {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Nxt> {
+        let next_domain_name = self.read()?;
+        let bitmap_len = self.len();
+        let bitmap = self.slice(bitmap_len)?;
+        if bitmap_len > MAX_NXT_BITMAP_LEN
+            || bitmap.first().is_some_and(|&octet| octet & 0x80 != 0)
+            || bitmap.get(3).is_none_or(|&octet| octet & 0x02 == 0)
+            || bitmap.last() == Some(&0)
+        {
+            return kind::BAD_RECORD_DATA.into();
+        }
+        let mut types = Vec::new();
+        for (i, &octet) in bitmap.iter().enumerate() {
+            for bit in 0..8 {
+                if octet & (0x80 >> bit) != 0 {
+                    types.push(Type::from((i * 8 + bit) as u16));
+                }
+            }
+        }
+        Ok(Nxt {
+            next_domain_name,
+            types,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -291,5 +340,108 @@ mod tests {
     fn test_sig_signature_to_the_end() {
         let sig = read_sig(SIG_NEXT, SIG_LEN + 1).expect("failed to read SIG record data");
         assert_eq!(sig.signature, vec![1, 2, 3, 0]);
+    }
+
+    // The NXT rdata of medium.foo.nil. A MX SIG NXT, the example of RFC 2535
+    // section 5.4, followed by the bytes of a valid NXT record with the root
+    // name and the bit of NXT alone, standing for the record that follows in a
+    // message. A parser that ignores the rdata length would read them.
+    const NXT_NEXT: &[u8] = b"\x06medium\x03foo\x03nil\x00\x40\x01\x00\x82\
+        \x00\x00\x00\x00\x02";
+
+    // The length of the NXT rdata at the start of NXT_NEXT.
+    const NXT_LEN: usize = 20;
+
+    // Parses the NXT data of the first rd_len bytes of buf.
+    fn read_nxt(buf: &[u8], rd_len: usize) -> Result<Nxt> {
+        Cursor::new(buf).read_rdata(rd_len)
+    }
+
+    // The next domain name and the types take the octets up to the rdata
+    // length, and none of the octets past it.
+    #[test]
+    fn test_nxt() {
+        let nxt = read_nxt(NXT_NEXT, NXT_LEN).expect("failed to read NXT record data");
+        assert_eq!(
+            nxt,
+            Nxt {
+                next_domain_name: Name::from_str("medium.foo.nil.").unwrap(),
+                types: vec![Type::A, Type::MX, Type::SIG, Type::NXT],
+            }
+        );
+    }
+
+    // An rdata that ends before the next domain name or inside it fails.
+    #[test]
+    fn test_nxt_truncated() {
+        for rd_len in [0, 1, 15] {
+            assert!(
+                matches!(read_nxt(NXT_NEXT, rd_len), Err(e) if e.kind() == kind::END_OF_WINDOW)
+            );
+        }
+    }
+
+    // A bit map of 4 octets lists the bit of NXT alone, and one of 16 octets
+    // lists the types up to 127.
+    #[test]
+    fn test_nxt_bitmap_length() {
+        // the root name and the bit of NXT
+        let nxt = read_nxt(b"\x00\x00\x00\x00\x02", 5).expect("failed to read NXT record data");
+        assert_eq!(nxt.types, vec![Type::NXT]);
+
+        // the root name and a bit map of 16 octets with the bits of NXT and of
+        // type 127
+        let mut rdata = [0; 17];
+        rdata[4] = 0x02;
+        rdata[16] = 0x01;
+        let nxt = read_nxt(&rdata, 17).expect("failed to read NXT record data");
+        assert_eq!(nxt.types, vec![Type::NXT, Type::from(127)]);
+    }
+
+    // A bit map that RFC 2535 section 5.2 does not allow fails: one longer
+    // than 16 octets, one with bit 0 set, which marks another format, one
+    // without the bit of NXT, which leaves out the NXT record itself, and one
+    // that ends in a zero octet.
+    #[test]
+    fn test_nxt_bad_bitmap() {
+        // the root name and a bit map of 17 octets with the bits of NXT and of
+        // type 128
+        let mut long = [0; 18];
+        long[4] = 0x02;
+        long[17] = 0x80;
+
+        for rdata in [
+            &long[..],
+            b"\x00\x80\x00\x00\x02",
+            b"\x00",
+            b"\x00\x40\x00\x01",
+            b"\x00\x40\x00\x00\x01",
+            b"\x00\x40\x00\x00\x02\x00",
+        ] {
+            assert!(
+                matches!(read_nxt(rdata, rdata.len()), Err(e) if e.kind() == kind::BAD_RECORD_DATA)
+            );
+        }
+    }
+
+    // A next domain name compressed into a pointer to a name earlier in the
+    // message is read, as RFC 3597 section 4 asks a receiver to do for NXT.
+    #[test]
+    fn test_nxt_compressed_next_domain_name() {
+        // foo.nil. at offset 0, then an NXT rdata whose next domain name ends
+        // with a pointer to it, and the bits of A and NXT
+        let buf = b"\x03foo\x03nil\x00\x03big\xc0\x00\x40\x00\x00\x02";
+
+        // the rdata starts after foo.nil. and ends with the bit map
+        let nxt: Nxt = Cursor::with_pos(buf, 9)
+            .read_rdata(10)
+            .expect("failed to read NXT record data");
+        assert_eq!(
+            nxt,
+            Nxt {
+                next_domain_name: Name::from_str("big.foo.nil.").unwrap(),
+                types: vec![Type::A, Type::NXT],
+            }
+        );
     }
 }

@@ -1610,6 +1610,34 @@ const M50: [u8; 99] = [
     0x6b, 0x34, 0xd4, 0xf4, 0x30, 0x39, 0xc0, 0x0c, 0x04, 0x05, 0x06,       // |k4..09.....|  88
 ];
 
+// ; <<>> NXT query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     NXT
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     NXT    big.example.com. A MX SIG NXT
+// example.com.            300    IN     NXT    store.example.com. NXT
+#[rustfmt::skip]
+const M51: [u8; 86] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. NXT IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x1e, 0x00, 0x01,                                           // |.....|        24
+    // Answer 1 header: ptr->12, type=30, class=1, ttl=300, rdlen=10
+    0xc0, 0x0c, 0x00, 0x1e, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x0a, // |.........,..| 29
+    // Answer 1 RDATA: big.example.com. A MX SIG NXT, the next domain name compressed to a pointer to the question
+    0x03, 0x62, 0x69, 0x67, 0xc0, 0x0c, 0x40, 0x01, 0x00, 0x82,             // |.big..@...|   41
+    // Answer 2 header: ptr->12, type=30, class=1, ttl=300, rdlen=23
+    0xc0, 0x0c, 0x00, 0x1e, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x17, // |.........,..| 51
+    // Answer 2 RDATA: store.example.com. NXT
+    0x05, 0x73, 0x74, 0x6f, 0x72, 0x65, 0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, // |.store.examp| 63
+    0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, 0x00, 0x00, 0x00, 0x00, 0x02,       // |le.com.....|  75
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -7329,6 +7357,115 @@ fn test_sig_records_iterator_malformed() {
 
     // the first answer fails, and no record is read after it
     assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two NXT answers of M51, in message order.
+fn m51_nxt() -> Vec<Nxt> {
+    vec![
+        Nxt {
+            next_domain_name: Name::from_str("big.example.com.").unwrap(),
+            types: vec![Type::A, Type::MX, Type::SIG, Type::NXT],
+        },
+        Nxt {
+            next_domain_name: Name::from_str("store.example.com.").unwrap(),
+            types: vec![Type::NXT],
+        },
+    ]
+}
+
+// Reads the two NXT answers of M51 with MessageReader, record header
+// first and record data second, and checks the fields of each.
+#[test]
+fn test_nxt_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M51[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::NXT);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Nxt>(header.marker())
+                .expect("failed to read NXT record data"),
+        );
+    }
+
+    // both records list their types, and the compressed next domain name is
+    // expanded
+    assert_eq!(records, m51_nxt());
+}
+
+// Reads M51 through the records iterator of MessageIterator and checks that it
+// returns every NXT answer as RecordData::Nxt.
+#[test]
+fn test_nxt_records_iterator() {
+    let mi = MessageIterator::new(&M51[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the records are the NXT answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::NXT);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m51_nxt().into_iter().map(RecordData::Nxt).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M51 as a RecordSet, which selects the answers by the type that Nxt
+// declares, and checks that it holds every NXT answer.
+#[test]
+fn test_nxt_record_set() {
+    // read the NXT answers of M51 into a RecordSet
+    let rrset = RecordSet::<Nxt>::from_msg(&M51[..]).expect("failed to read NXT records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m51_nxt());
+}
+
+// Simulates a malformed first NXT answer by setting bit 0 of its type bit map,
+// which marks a format that RFC 2535 does not define, and checks that the
+// records iterator returns the error once and then stops.
+#[test]
+fn test_nxt_records_iterator_malformed() {
+    // the type bit map of the first answer starts at offset 47
+    let mut msg = M51;
+    msg[47] |= 0x80;
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::BAD_RECORD_DATA));
     assert!(records.next().is_none());
 }
 

@@ -356,6 +356,7 @@ impl<'a> Records<'a> {
                         rdlen
                     ),
                     Type::SIG => rrr!(self, Type::SIG, Sig, domain_name_pos, rclass, ttl, rdlen),
+                    Type::NXT => rrr!(self, Type::NXT, Nxt, domain_name_pos, rclass, ttl, rdlen),
                     _ => {
                         self.cursor.skip(rdlen)?;
                         self.section_tracker
