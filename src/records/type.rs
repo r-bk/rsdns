@@ -30,7 +30,7 @@ static NAMES: [&str; 272] = [
     /* 13 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /* 14 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /* 15 */ "", "", "", "", "", "", "", "", "", "TKEY", "TSIG", "IXFR", "AXFR", "MAILB", "MAILA", "ANY",
-    /* 16 */ "URI", "CAA", "", "", "AMTRELAY", "RESINFO", "", "", "", "", "", "", "", "", "", "",
+    /* 16 */ "URI", "CAA", "AVC", "", "AMTRELAY", "RESINFO", "", "", "", "", "", "", "", "", "", "",
 ];
 
 #[rustfmt::skip]
@@ -51,7 +51,7 @@ static KNOWN: [u8; 272] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1,
-    1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ];
 
 /// DNS record type.
@@ -433,6 +433,10 @@ impl Type {
     /// [RFC 8659](https://www.rfc-editor.org/rfc/rfc8659.html)
     pub const CAA: Type = Type::new(257);
 
+    /// application visibility and control
+    /// [IANA template](https://www.iana.org/assignments/dns-parameters/AVC/avc-completed-template)
+    pub const AVC: Type = Type::new(258);
+
     /// automatic multicast tunneling relay
     /// [RFC 8777 section 4](https://www.rfc-editor.org/rfc/rfc8777.html#section-4)
     pub const AMTRELAY: Type = Type::new(260);
@@ -447,7 +451,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 89] = [
+    pub const VALUES: [Type; 90] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -534,6 +538,7 @@ impl Type {
         Self::ANY,
         Self::URI,
         Self::CAA,
+        Self::AVC,
         Self::AMTRELAY,
         Self::RESINFO,
         Self::DLV,
@@ -687,6 +692,7 @@ impl Type {
                 "NXT" => Ok(Type::NXT),
                 "DLV" => Ok(Type::DLV),
                 "EID" => Ok(Type::EID),
+                "AVC" => Ok(Type::AVC),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             4 => match name {
@@ -1053,6 +1059,7 @@ mod tests {
         assert_eq!(Type::ATMA.name(), Some("ATMA"));
         assert_eq!(Type::SINK.name(), Some("SINK"));
         assert_eq!(Type::NINFO.name(), Some("NINFO"));
+        assert_eq!(Type::AVC.name(), Some("AVC"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -1146,6 +1153,7 @@ mod tests {
                 Type::ATMA => assert_eq!(Type::ATMA.name(), Some(*name)),
                 Type::SINK => assert_eq!(Type::SINK.name(), Some(*name)),
                 Type::NINFO => assert_eq!(Type::NINFO.name(), Some(*name)),
+                Type::AVC => assert_eq!(Type::AVC.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -1315,6 +1323,8 @@ mod tests {
         assert!(Type::from_name("sink").is_err());
         assert_eq!(Type::from_name("NINFO").unwrap(), Type::NINFO);
         assert!(Type::from_name("ninfo").is_err());
+        assert_eq!(Type::from_name("AVC").unwrap(), Type::AVC);
+        assert!(Type::from_name("avc").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1482,6 +1492,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE40").unwrap(), Type::SINK);
         assert_eq!(Type::from_str("NINFO").unwrap(), Type::NINFO);
         assert_eq!(Type::from_str("TYPE56").unwrap(), Type::NINFO);
+        assert_eq!(Type::from_str("AVC").unwrap(), Type::AVC);
+        assert_eq!(Type::from_str("TYPE258").unwrap(), Type::AVC);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1525,7 +1537,7 @@ mod tests {
         assert!(Type::ANY.is_defined());
         assert!(Type::CAA.is_defined());
         assert!(Type::AMTRELAY.is_defined());
-        assert!(!Type::from(258).is_defined());
+        assert!(Type::AVC.is_defined());
         assert!(Type::SPF.is_defined());
         assert!(!Type::from(98).is_defined());
         assert!(Type::UINFO.is_defined());

@@ -1916,6 +1916,36 @@ const M61: [u8; 76] = [
     0x04, 0x6f, 0x70, 0x65, 0x6e,                                           // |.open|        71
 ];
 
+// ; <<>> AVC query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     AVC
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     AVC    "app-name:example" "|app-class:OAM"
+// example.com.            300    IN     AVC    "app-class:VO"
+#[rustfmt::skip]
+const M62: [u8; 98] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. AVC IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x01, 0x02, 0x00, 0x01,                                           // |.....|        24
+    // Answer 1 header: ptr->12, type=258, class=1, ttl=300, rdlen=32
+    0xc0, 0x0c, 0x01, 0x02, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x20, // |.........,. | 29
+    // Answer 1 RDATA: "app-name:example" "|app-class:OAM"
+    0x10, 0x61, 0x70, 0x70, 0x2d, 0x6e, 0x61, 0x6d, 0x65, 0x3a, 0x65, 0x78, // |.app-name:ex| 41
+    0x61, 0x6d, 0x70, 0x6c, 0x65, 0x0e, 0x7c, 0x61, 0x70, 0x70, 0x2d, 0x63, // |ample.|app-c| 53
+    0x6c, 0x61, 0x73, 0x73, 0x3a, 0x4f, 0x41, 0x4d,                         // |lass:OAM|     65
+    // Answer 2 header: ptr->12, type=258, class=1, ttl=300, rdlen=13
+    0xc0, 0x0c, 0x01, 0x02, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x0d, // |.........,..| 73
+    // Answer 2 RDATA: "app-class:VO"
+    0x0c, 0x61, 0x70, 0x70, 0x2d, 0x63, 0x6c, 0x61, 0x73, 0x73, 0x3a, 0x56, // |.app-class:V| 85
+    0x4f,                                                                   // |O|            97
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -8825,6 +8855,113 @@ fn test_ninfo_records_iterator_malformed() {
     // at offset 41
     let mut msg = M61;
     msg[41] = 18;
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two AVC answers of M62, in message order.
+fn m62_avc() -> Vec<Avc> {
+    vec![
+        Avc {
+            text: b"app-name:example|app-class:OAM".to_vec(),
+        },
+        Avc {
+            text: b"app-class:VO".to_vec(),
+        },
+    ]
+}
+
+// Reads the two AVC answers of M62 with MessageReader, record header
+// first and record data second, and checks the fields of each.
+#[test]
+fn test_avc_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M62[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::AVC);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Avc>(header.marker())
+                .expect("failed to read AVC record data"),
+        );
+    }
+
+    // the strings of the first answer are concatenated
+    assert_eq!(records, m62_avc());
+}
+
+// Reads M62 through the records iterator of MessageIterator and checks that it
+// returns every AVC answer as RecordData::Avc.
+#[test]
+fn test_avc_records_iterator() {
+    let mi = MessageIterator::new(&M62[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the records are the AVC answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::AVC);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m62_avc().into_iter().map(RecordData::Avc).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M62 as a RecordSet, which selects the answers by the type that Avc
+// declares, and checks that it holds every AVC answer.
+#[test]
+fn test_avc_record_set() {
+    // read the AVC answers of M62 into a RecordSet
+    let rrset = RecordSet::<Avc>::from_msg(&M62[..]).expect("failed to read AVC records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m62_avc());
+}
+
+// Simulates a malformed first AVC answer by growing the length of its first
+// character-string to 32, one octet past the rdata, and checks that the records
+// iterator returns the error once and then stops.
+#[test]
+fn test_avc_records_iterator_malformed() {
+    // the length of the first character-string of the first answer is the octet
+    // at offset 41
+    let mut msg = M62;
+    msg[41] = 32;
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();

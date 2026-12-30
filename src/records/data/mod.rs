@@ -123,6 +123,9 @@ pub use rfc9886::*;
 mod atma;
 pub use atma::*;
 
+mod avc;
+pub use avc::*;
+
 mod nimrod;
 pub use nimrod::*;
 
@@ -291,4 +294,6 @@ pub enum RecordData {
     Sink(sink::Sink),
     /// Zone status information.
     Ninfo(ninfo::Ninfo),
+    /// Application visibility and control, metadata about an application.
+    Avc(avc::Avc),
 }
