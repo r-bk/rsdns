@@ -96,6 +96,7 @@ fn read_record_data(mr: &mut MessageReader, marker: &RecordMarker) -> Result<()>
         Type::X25 => mr.record_data::<X25>(marker).map(drop),
         Type::ISDN => mr.record_data::<Isdn>(marker).map(drop),
         Type::RT => mr.record_data::<Rt>(marker).map(drop),
+        Type::NSAP_PTR => mr.record_data::<NsapPtr>(marker).map(drop),
         Type::OPT => {
             for option in mr.edns_options_at(marker)? {
                 option.ok();

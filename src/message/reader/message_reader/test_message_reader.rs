@@ -1553,6 +1553,34 @@ const M48: [u8; 82] = [
     0x00, 0x0a, 0x03, 0x6e, 0x65, 0x74, 0xc0, 0x0c,                         // |...net..|     74
 ];
 
+// ; <<>> NSAP-PTR query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     NSAP-PTR
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     NSAP-PTR foo.example.com.
+// example.com.            300    IN     NSAP-PTR bar.example.com.
+#[rustfmt::skip]
+const M49: [u8; 76] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. NSAP-PTR IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x17, 0x00, 0x01,                                           // |.....|        24
+    // Answer 1 header: ptr->12, type=23, class=1, ttl=300, rdlen=17
+    0xc0, 0x0c, 0x00, 0x17, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x11, // |.........,..| 29
+    // Answer 1 RDATA: foo.example.com.
+    0x03, 0x66, 0x6f, 0x6f, 0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, // |.foo.example| 41
+    0x03, 0x63, 0x6f, 0x6d, 0x00,                                           // |.com.|        53
+    // Answer 2 header: ptr->12, type=23, class=1, ttl=300, rdlen=6
+    0xc0, 0x0c, 0x00, 0x17, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x06, // |.........,..| 58
+    // Answer 2 RDATA: bar.example.com., compressed to a pointer to the question
+    0x03, 0x62, 0x61, 0x72, 0xc0, 0x0c,                                     // |.bar..|       70
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -7034,6 +7062,115 @@ fn test_rt_record_set() {
 fn test_rt_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M48;
+    msg[39..41].copy_from_slice(&[0x00, 0x05]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two NSAP-PTR answers of M49, in message order.
+fn m49_nsap_ptr() -> Vec<NsapPtr> {
+    vec![
+        NsapPtr {
+            owner: Name::from_str("foo.example.com.").unwrap(),
+        },
+        NsapPtr {
+            owner: Name::from_str("bar.example.com.").unwrap(),
+        },
+    ]
+}
+
+// Reads the two NSAP-PTR answers of M49 with MessageReader, record header
+// first and record data second, and checks the fields of each.
+#[test]
+fn test_nsap_ptr_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M49[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::NSAP_PTR);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<NsapPtr>(header.marker())
+                .expect("failed to read NSAP-PTR record data"),
+        );
+    }
+
+    // both names are read, and the compressed one is expanded
+    assert_eq!(records, m49_nsap_ptr());
+}
+
+// Reads M49 through the records iterator of MessageIterator and checks that it
+// returns every NSAP-PTR answer as RecordData::NsapPtr.
+#[test]
+fn test_nsap_ptr_records_iterator() {
+    let mi = MessageIterator::new(&M49[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the records are the NSAP-PTR answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::NSAP_PTR);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m49_nsap_ptr()
+        .into_iter()
+        .map(RecordData::NsapPtr)
+        .collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M49 as a RecordSet, which selects the answers by the type that NsapPtr
+// declares, and checks that it holds every NSAP-PTR answer.
+#[test]
+fn test_nsap_ptr_record_set() {
+    // read the NSAP-PTR answers of M49 into a RecordSet
+    let rrset = RecordSet::<NsapPtr>::from_msg(&M49[..]).expect("failed to read NSAP-PTR records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m49_nsap_ptr());
+}
+
+// Simulates a malformed first NSAP-PTR answer by shrinking its rdata length to
+// 5, which cuts the name short, and checks that the records iterator returns
+// the error once and then stops.
+#[test]
+fn test_nsap_ptr_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M49;
     msg[39..41].copy_from_slice(&[0x00, 0x05]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");

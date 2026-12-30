@@ -9,6 +9,9 @@ pub use rfc1035::*;
 mod rfc1183;
 pub use rfc1183::*;
 
+mod rfc1348;
+pub use rfc1348::*;
+
 mod rfc1706;
 pub use rfc1706::*;
 
@@ -238,4 +241,6 @@ pub enum RecordData {
     Isdn(rfc1183::Isdn),
     /// Route through.
     Rt(rfc1183::Rt),
+    /// Domain name pointer, NSAP style.
+    NsapPtr(rfc1348::NsapPtr),
 }
