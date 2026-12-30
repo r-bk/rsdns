@@ -422,4 +422,19 @@ mod tests {
             matches!(&records[0].rdata, RecordData::A(a) if a.address.octets() == [192, 0, 2, 1])
         );
     }
+
+    // Exercises the records iterator on a record of class 2, which rsdns does
+    // not name. Simulates an A record of class 2 followed by an A record of
+    // class IN: the iterator skips the first and returns the second.
+    #[test]
+    fn test_class_2() {
+        // A of class 2 and of class IN
+        let msg = message(&[(1, 2, &[192, 0, 2, 2]), (1, 1, &[192, 0, 2, 1])]);
+
+        // the A record of class IN alone is returned
+        let mi = MessageIterator::new(&msg).unwrap();
+        let records: Vec<_> = mi.records().map(|r| r.unwrap().1).collect();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].rclass, Class::IN);
+    }
 }
