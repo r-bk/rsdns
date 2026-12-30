@@ -135,6 +135,9 @@ pub use ninfo::*;
 mod sink;
 pub use sink::*;
 
+mod wallet;
+pub use wallet::*;
+
 mod rdata;
 pub use rdata::*;
 
@@ -296,4 +299,6 @@ pub enum RecordData {
     Ninfo(ninfo::Ninfo),
     /// Application visibility and control, metadata about an application.
     Avc(avc::Avc),
+    /// Public wallet address.
+    Wallet(wallet::Wallet),
 }

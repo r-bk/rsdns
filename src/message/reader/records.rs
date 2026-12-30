@@ -392,6 +392,15 @@ impl<'a> Records<'a> {
                         rdlen
                     ),
                     Type::AVC => rrr!(self, Type::AVC, Avc, domain_name_pos, rclass, ttl, rdlen),
+                    Type::WALLET => rrr!(
+                        self,
+                        Type::WALLET,
+                        Wallet,
+                        domain_name_pos,
+                        rclass,
+                        ttl,
+                        rdlen
+                    ),
                     _ => {
                         self.cursor.skip(rdlen)?;
                         self.section_tracker

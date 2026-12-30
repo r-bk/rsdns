@@ -1946,6 +1946,35 @@ const M62: [u8; 98] = [
     0x4f,                                                                   // |O|            97
 ];
 
+// ; <<>> WALLET query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     WALLET
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     WALLET "BTC" "bc1qexample"
+// example.com.            300    IN     WALLET "ETH" "0x00000000"
+#[rustfmt::skip]
+const M63: [u8; 84] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. WALLET IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x01, 0x06, 0x00, 0x01,                                           // |.....|        24
+    // Answer 1 header: ptr->12, type=262, class=1, ttl=300, rdlen=16
+    0xc0, 0x0c, 0x01, 0x06, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x10, // |.........,..| 29
+    // Answer 1 RDATA: "BTC" "bc1qexample"
+    0x03, 0x42, 0x54, 0x43, 0x0b, 0x62, 0x63, 0x31, 0x71, 0x65, 0x78, 0x61, // |.BTC.bc1qexa| 41
+    0x6d, 0x70, 0x6c, 0x65,                                                 // |mple|         53
+    // Answer 2 header: ptr->12, type=262, class=1, ttl=300, rdlen=15
+    0xc0, 0x0c, 0x01, 0x06, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x0f, // |.........,..| 57
+    // Answer 2 RDATA: "ETH" "0x00000000"
+    0x03, 0x45, 0x54, 0x48, 0x0a, 0x30, 0x78, 0x30, 0x30, 0x30, 0x30, 0x30, // |.ETH.0x00000| 69
+    0x30, 0x30, 0x30,                                                       // |000|          81
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -8962,6 +8991,113 @@ fn test_avc_records_iterator_malformed() {
     // at offset 41
     let mut msg = M62;
     msg[41] = 32;
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two WALLET answers of M63, in message order.
+fn m63_wallet() -> Vec<Wallet> {
+    vec![
+        Wallet {
+            strings: vec![b"BTC".to_vec(), b"bc1qexample".to_vec()],
+        },
+        Wallet {
+            strings: vec![b"ETH".to_vec(), b"0x00000000".to_vec()],
+        },
+    ]
+}
+
+// Reads the two WALLET answers of M63 with MessageReader, record header
+// first and record data second, and checks the fields of each.
+#[test]
+fn test_wallet_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M63[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::WALLET);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Wallet>(header.marker())
+                .expect("failed to read WALLET record data"),
+        );
+    }
+
+    // both answers keep their two strings apart
+    assert_eq!(records, m63_wallet());
+}
+
+// Reads M63 through the records iterator of MessageIterator and checks that it
+// returns every WALLET answer as RecordData::Wallet.
+#[test]
+fn test_wallet_records_iterator() {
+    let mi = MessageIterator::new(&M63[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the records are the WALLET answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::WALLET);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m63_wallet().into_iter().map(RecordData::Wallet).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M63 as a RecordSet, which selects the answers by the type that Wallet
+// declares, and checks that it holds every WALLET answer.
+#[test]
+fn test_wallet_record_set() {
+    // read the WALLET answers of M63 into a RecordSet
+    let rrset = RecordSet::<Wallet>::from_msg(&M63[..]).expect("failed to read WALLET records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m63_wallet());
+}
+
+// Simulates a malformed first WALLET answer by growing the length of its first
+// character-string to 16, one octet past the rdata, and checks that the records
+// iterator returns the error once and then stops.
+#[test]
+fn test_wallet_records_iterator_malformed() {
+    // the length of the first character-string of the first answer is the octet
+    // at offset 41
+    let mut msg = M63;
+    msg[41] = 16;
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();

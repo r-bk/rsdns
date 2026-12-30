@@ -30,7 +30,7 @@ static NAMES: [&str; 272] = [
     /* 13 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /* 14 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /* 15 */ "", "", "", "", "", "", "", "", "", "TKEY", "TSIG", "IXFR", "AXFR", "MAILB", "MAILA", "ANY",
-    /* 16 */ "URI", "CAA", "AVC", "", "AMTRELAY", "RESINFO", "", "", "", "", "", "", "", "", "", "",
+    /* 16 */ "URI", "CAA", "AVC", "", "AMTRELAY", "RESINFO", "WALLET", "", "", "", "", "", "", "", "", "",
 ];
 
 #[rustfmt::skip]
@@ -51,7 +51,7 @@ static KNOWN: [u8; 272] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1,
-    1, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ];
 
 /// DNS record type.
@@ -445,13 +445,17 @@ impl Type {
     /// [RFC 9606 section 4](https://www.rfc-editor.org/rfc/rfc9606.html#section-4)
     pub const RESINFO: Type = Type::new(261);
 
+    /// public wallet address
+    /// [IANA template](https://www.iana.org/assignments/dns-parameters/WALLET/wallet-completed-template)
+    pub const WALLET: Type = Type::new(262);
+
     /// DNSSEC lookaside validation (obsolete)
     /// [RFC 4431 section 2](https://www.rfc-editor.org/rfc/rfc4431.html#section-2)
     pub const DLV: Type = Type::new(32769);
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 90] = [
+    pub const VALUES: [Type; 91] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -541,6 +545,7 @@ impl Type {
         Self::AVC,
         Self::AMTRELAY,
         Self::RESINFO,
+        Self::WALLET,
         Self::DLV,
     ];
 
@@ -744,6 +749,7 @@ impl Type {
                 "NXNAME" => Ok(Type::NXNAME),
                 "UNSPEC" => Ok(Type::UNSPEC),
                 "NIMLOC" => Ok(Type::NIMLOC),
+                "WALLET" => Ok(Type::WALLET),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             7 => match name {
@@ -1060,6 +1066,7 @@ mod tests {
         assert_eq!(Type::SINK.name(), Some("SINK"));
         assert_eq!(Type::NINFO.name(), Some("NINFO"));
         assert_eq!(Type::AVC.name(), Some("AVC"));
+        assert_eq!(Type::WALLET.name(), Some("WALLET"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -1154,6 +1161,7 @@ mod tests {
                 Type::SINK => assert_eq!(Type::SINK.name(), Some(*name)),
                 Type::NINFO => assert_eq!(Type::NINFO.name(), Some(*name)),
                 Type::AVC => assert_eq!(Type::AVC.name(), Some(*name)),
+                Type::WALLET => assert_eq!(Type::WALLET.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -1325,6 +1333,8 @@ mod tests {
         assert!(Type::from_name("ninfo").is_err());
         assert_eq!(Type::from_name("AVC").unwrap(), Type::AVC);
         assert!(Type::from_name("avc").is_err());
+        assert_eq!(Type::from_name("WALLET").unwrap(), Type::WALLET);
+        assert!(Type::from_name("wallet").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1494,6 +1504,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE56").unwrap(), Type::NINFO);
         assert_eq!(Type::from_str("AVC").unwrap(), Type::AVC);
         assert_eq!(Type::from_str("TYPE258").unwrap(), Type::AVC);
+        assert_eq!(Type::from_str("WALLET").unwrap(), Type::WALLET);
+        assert_eq!(Type::from_str("TYPE262").unwrap(), Type::WALLET);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1603,7 +1615,8 @@ mod tests {
         assert!(Type::RESINFO.is_defined());
         assert!(Type::DLV.is_defined());
         assert!(!Type::from(32770).is_defined());
-        assert!(!Type::from(262).is_defined());
+        assert!(Type::WALLET.is_defined());
+        assert!(!Type::from(263).is_defined());
         assert!(Type::NXNAME.is_defined());
         assert!(!Type::from(129).is_defined());
         assert!(Type::TKEY.is_defined());
