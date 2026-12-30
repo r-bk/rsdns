@@ -120,6 +120,9 @@ pub use rfc9859::*;
 mod rfc9886;
 pub use rfc9886::*;
 
+mod atma;
+pub use atma::*;
+
 mod nimrod;
 pub use nimrod::*;
 
@@ -276,4 +279,6 @@ pub enum RecordData {
     Eid(nimrod::Eid),
     /// Nimrod locator.
     Nimloc(nimrod::Nimloc),
+    /// ATM address.
+    Atma(atma::Atma),
 }

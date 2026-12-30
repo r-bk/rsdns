@@ -1832,6 +1832,35 @@ const M58: [u8; 69] = [
     0x75, 0x23, 0x41, 0x59, 0xea, 0xc4, 0x57, 0x80, 0x09, 0x20,             // |u#AY..W.. |   59
 ];
 
+// ; <<>> ATMA query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     ATMA
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     ATMA   39246f000e7c9c03120001000100001234567800
+// example.com.            300    IN     ATMA   +3584001234567
+#[rustfmt::skip]
+const M59: [u8; 88] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. ATMA IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x22, 0x00, 0x01,                                           // |.."..|        24
+    // Answer 1 header: ptr->12, type=34, class=1, ttl=300, rdlen=21
+    0xc0, 0x0c, 0x00, 0x22, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x15, // |...".....,..| 29
+    // Answer 1 RDATA: the AESA of salmon.data.example.com., an example of AF-DANS-0152.000 section 4.6
+    0x00, 0x39, 0x24, 0x6f, 0x00, 0x0e, 0x7c, 0x9c, 0x03, 0x12, 0x00, 0x01, // |.9$o..|.....| 41
+    0x00, 0x01, 0x00, 0x00, 0x12, 0x34, 0x56, 0x78, 0x00,                   // |.....4Vx.|    53
+    // Answer 2 header: ptr->12, type=34, class=1, ttl=300, rdlen=14
+    0xc0, 0x0c, 0x00, 0x22, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x0e, // |...".....,..| 62
+    // Answer 2 RDATA: the E.164 number +358.400.1234567 of AF-DANS-0152.000 section 4.6
+    0x01, 0x33, 0x35, 0x38, 0x34, 0x30, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, // |.35840012345| 74
+    0x36, 0x37,                                                             // |67|           86
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -8420,6 +8449,116 @@ fn test_nimloc_records_iterator_malformed() {
 
     // the first answer fails, and no record is read after it
     assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_BUFFER));
+    assert!(records.next().is_none());
+}
+
+// The two ATMA answers of M59, in message order.
+fn m59_atma() -> Vec<Atma> {
+    vec![
+        Atma {
+            address: AtmaAddress::Aesa(vec![
+                0x39, 0x24, 0x6f, 0x00, 0x0e, 0x7c, 0x9c, 0x03, 0x12, 0x00, 0x01, 0x00, 0x01, 0x00,
+                0x00, 0x12, 0x34, 0x56, 0x78, 0x00,
+            ]),
+        },
+        Atma {
+            address: AtmaAddress::E164(b"3584001234567".to_vec()),
+        },
+    ]
+}
+
+// Reads the two ATMA answers of M59 with MessageReader, record header
+// first and record data second, and checks the fields of each.
+#[test]
+fn test_atma_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M59[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::ATMA);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Atma>(header.marker())
+                .expect("failed to read ATMA record data"),
+        );
+    }
+
+    // the first answer holds an ATM end system address, the second one an E.164
+    // number
+    assert_eq!(records, m59_atma());
+}
+
+// Reads M59 through the records iterator of MessageIterator and checks that it
+// returns every ATMA answer as RecordData::Atma.
+#[test]
+fn test_atma_records_iterator() {
+    let mi = MessageIterator::new(&M59[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the records are the ATMA answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::ATMA);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m59_atma().into_iter().map(RecordData::Atma).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M59 as a RecordSet, which selects the answers by the type that Atma
+// declares, and checks that it holds every ATMA answer.
+#[test]
+fn test_atma_record_set() {
+    // read the ATMA answers of M59 into a RecordSet
+    let rrset = RecordSet::<Atma>::from_msg(&M59[..]).expect("failed to read ATMA records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m59_atma());
+}
+
+// Simulates a malformed first ATMA answer by setting its format to 2, which
+// AF-DANS-0152.000 does not define, and checks that the records iterator
+// returns the error once and then stops.
+#[test]
+fn test_atma_records_iterator_malformed() {
+    // the format of the first answer is the octet at offset 41
+    let mut msg = M59;
+    msg[41] = 2;
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::BAD_RECORD_DATA));
     assert!(records.next().is_none());
 }
 
