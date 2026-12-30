@@ -1667,6 +1667,34 @@ const M52: [u8; 90] = [
     0x00, 0x00, 0x00, 0x00, 0x01,                                           // |.....|        85
 ];
 
+// ; <<>> AMTRELAY query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     AMTRELAY
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     AMTRELAY 10 0 1 203.0.113.15
+// example.com.            300    IN     AMTRELAY 128 1 3 amtrelays.example.com.
+#[rustfmt::skip]
+const M53: [u8; 73] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. AMTRELAY IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x01, 0x04, 0x00, 0x01,                                           // |.....|        24
+    // Answer 1 header: ptr->12, type=260, class=1, ttl=300, rdlen=6
+    0xc0, 0x0c, 0x01, 0x04, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x06, // |.........,..| 29
+    // Answer 1 RDATA: 10 0 1 203.0.113.15, an example of RFC 8777 section 4.3.2
+    0x0a, 0x01, 0xcb, 0x00, 0x71, 0x0f,                                     // |....q.|       41
+    // Answer 2 header: ptr->12, type=260, class=1, ttl=300, rdlen=14
+    0xc0, 0x0c, 0x01, 0x04, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x0e, // |.........,..| 47
+    // Answer 2 RDATA: 128 1 3 amtrelays.example.com., the relay compressed to a pointer to the question
+    0x80, 0x83, 0x09, 0x61, 0x6d, 0x74, 0x72, 0x65, 0x6c, 0x61, 0x79, 0x73, // |...amtrelays| 59
+    0xc0, 0x0c,                                                             // |..|           71
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -7606,6 +7634,119 @@ fn test_a6_records_iterator_malformed() {
 
     // the first answer fails, and no record is read after it
     assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::BAD_RECORD_DATA));
+    assert!(records.next().is_none());
+}
+
+// The two AMTRELAY answers of M53, in message order.
+fn m53_amtrelay() -> Vec<Amtrelay> {
+    vec![
+        Amtrelay {
+            precedence: 10,
+            discovery_optional: false,
+            relay: AmtrelayRelay::Ipv4(Ipv4Addr::new(203, 0, 113, 15)),
+        },
+        Amtrelay {
+            precedence: 128,
+            discovery_optional: true,
+            relay: AmtrelayRelay::Name(Name::from_str("amtrelays.example.com.").unwrap()),
+        },
+    ]
+}
+
+// Reads the two AMTRELAY answers of M53 with MessageReader, record header
+// first and record data second, and checks the fields of each.
+#[test]
+fn test_amtrelay_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M53[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::AMTRELAY);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Amtrelay>(header.marker())
+                .expect("failed to read AMTRELAY record data"),
+        );
+    }
+
+    // the first answer holds an IPv4 relay, the second one a relay name
+    assert_eq!(records, m53_amtrelay());
+}
+
+// Reads M53 through the records iterator of MessageIterator and checks that it
+// returns every AMTRELAY answer as RecordData::Amtrelay.
+#[test]
+fn test_amtrelay_records_iterator() {
+    let mi = MessageIterator::new(&M53[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the records are the AMTRELAY answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::AMTRELAY);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m53_amtrelay()
+        .into_iter()
+        .map(RecordData::Amtrelay)
+        .collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M53 as a RecordSet, which selects the answers by the type that Amtrelay
+// declares, and checks that it holds every AMTRELAY answer.
+#[test]
+fn test_amtrelay_record_set() {
+    // read the AMTRELAY answers of M53 into a RecordSet
+    let rrset = RecordSet::<Amtrelay>::from_msg(&M53[..]).expect("failed to read AMTRELAY records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m53_amtrelay());
+}
+
+// Simulates a malformed first AMTRELAY answer by shrinking its rdata length to
+// 5, which cuts the IPv4 address short, and checks that the records iterator
+// returns the error once and then stops.
+#[test]
+fn test_amtrelay_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M53;
+    msg[39..41].copy_from_slice(&[0x00, 0x05]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
     assert!(records.next().is_none());
 }
 
