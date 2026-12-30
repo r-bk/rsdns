@@ -14,9 +14,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Class::NONE`, the class 254 of an update.
 - `Type::is_read_in`, which tells whether the data of a type in a class has
   the format that rsdns reads for the type.
+- implement `X25`, `ISDN` and `RT` record support [RFC 1183 section 3]. The
+  records iterator returns these records, which it skipped until now, and fails
+  on a malformed one, such as an `RT` record without its intermediate host.
+- implement `NSAP-PTR` record support [RFC 1348]. The records iterator returns
+  `NSAP-PTR` records, which it skipped until now, and fails on a malformed one,
+  such as an `NSAP-PTR` record whose name is cut short.
+- implement `SIG` record support [RFC 2535 section 4.1], with the format of
+  `RRSIG`. The records iterator returns `SIG` records, which it skipped until
+  now, and fails on a malformed one, such as a `SIG` record without a
+  signature. It still skips the `SIG` records of class `ANY`, the class that
+  RFC 2931 asks of a `SIG(0)` record, as the records of every meta class.
+- implement `NXT` record support [RFC 2535 section 5]. The records iterator
+  returns `NXT` records, which it skipped until now, and fails on a malformed
+  one. A type bit map that RFC 2535 does not allow, such as one with bit 0
+  set, fails with the `BAD_RECORD_DATA` error kind.
+- implement `A6` record support [RFC 2874], in class `IN` alone. The records
+  iterator returns `A6` records of class `IN`, which it skipped until now, and
+  fails on a malformed one. A prefix length above 128 fails with the
+  `BAD_RECORD_DATA` error kind.
+- implement `AMTRELAY` record support [RFC 8777]. The records iterator returns
+  `AMTRELAY` records, which it skipped until now, and fails on a malformed one,
+  such as an `AMTRELAY` record whose IPv4 relay is cut short.
+  `Amtrelay::relay` is an `AmtrelayRelay`, which holds no relay, an IPv4 or an
+  IPv6 address, a domain name, or the octets of a relay type that RFC 8777
+  does not define.
+- implement `HHIT` and `BRID` record support [RFC 9886]. The records iterator
+  returns these records, which it skipped until now, and fails on one without
+  data. Their data is the CBOR encoding, which rsdns does not decode.
+- implement `DLV` record support [RFC 4431], with the format of `DS`. The
+  records iterator returns `DLV` records, which it skipped until now, and fails
+  on a malformed one, such as a `DLV` record without a digest.
 
 ### Changed
 
+- `Type` displays the `X25`, `ISDN`, `RT`, `NSAP-PTR`, `SIG`, `NXT`, `A6`,
+  `AMTRELAY`, `HHIT`, `BRID` and `DLV` types by name, such as `SIG` instead of
+  `TYPE24`, parses these names, and `Type::is_defined()` returns `true` for
+  them.
+- `Type` displays the types 100 to 103, which IANA reserves, by name: `UINFO`,
+  `UID`, `GID` and `UNSPEC`. It parses these names, and `Type::is_defined()`
+  returns `true` for them. The records iterator skips records of these types,
+  as before.
 - the records iterator skips the records of the types that their RFCs define
   in class `IN` alone when they come in another class: `A`, `AAAA`, `APL`,
   `DHCID`, `HTTPS`, `KX`, `NSAP`, `PX`, `SRV`, `SVCB` and `WKS`. Until now it
@@ -36,6 +75,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - (breaking) remove `Class::CS`.
+
+[RFC 1183 section 3]: https://www.rfc-editor.org/rfc/rfc1183.html#section-3
+[RFC 1348]: https://www.rfc-editor.org/rfc/rfc1348.html
+[RFC 2535 section 4.1]: https://www.rfc-editor.org/rfc/rfc2535.html#section-4.1
+[RFC 2535 section 5]: https://www.rfc-editor.org/rfc/rfc2535.html#section-5
+[RFC 2874]: https://www.rfc-editor.org/rfc/rfc2874.html#section-3.1
+[RFC 4431]: https://www.rfc-editor.org/rfc/rfc4431.html#section-2
+[RFC 8777]: https://www.rfc-editor.org/rfc/rfc8777.html#section-4
+[RFC 9886]: https://www.rfc-editor.org/rfc/rfc9886.html#section-5
 
 ## [0.31.0] - 2026-12-30
 
