@@ -1,3 +1,4 @@
+use super::rfc1035::Txt;
 use crate::{
     Result,
     bytes::{Cursor, RrDataReader},
@@ -6,7 +7,7 @@ use crate::{
 
 /// Public wallet address.
 ///
-/// It has the format of [`Txt`](crate::records::data::Txt).
+/// It has the format of [`Txt`].
 ///
 /// [The template that IANA cites](https://www.iana.org/assignments/dns-parameters/WALLET/wallet-completed-template)
 #[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
@@ -20,16 +21,11 @@ pub struct Wallet {
 rr_data!(Wallet, Type::WALLET);
 
 impl RrDataReader<Wallet> for Cursor<'_> {
-    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Wallet> {
-        let mut strings = Vec::new();
-        loop {
-            let len = self.u8()? as usize;
-            strings.push(self.slice(len)?.to_vec());
-            if self.is_empty() {
-                break;
-            }
-        }
-        Ok(Wallet { strings })
+    fn read_rr_data(&mut self, rd_len: usize) -> Result<Wallet> {
+        let txt: Txt = self.read_rr_data(rd_len)?;
+        Ok(Wallet {
+            strings: txt.strings,
+        })
     }
 }
 
