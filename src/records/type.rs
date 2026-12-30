@@ -15,7 +15,7 @@ const RFC3597_PFX: &str = "TYPE";
 #[rustfmt::skip]
 static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
-    /*  1 */ "TXT", "RP", "AFSDB", "X25", "ISDN", "RT", "NSAP", "NSAP-PTR", "SIG", "KEY", "PX", "GPOS", "AAAA", "LOC", "", "",
+    /*  1 */ "TXT", "RP", "AFSDB", "X25", "ISDN", "RT", "NSAP", "NSAP-PTR", "SIG", "KEY", "PX", "GPOS", "AAAA", "LOC", "NXT", "",
     /*  2 */ "", "SRV", "", "NAPTR", "KX", "CERT", "", "DNAME", "", "OPT", "APL", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC",
     /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "HIP", "", "", "", "CDS", "CDNSKEY", "OPENPGPKEY", "CSYNC", "ZONEMD",
     /*  4 */ "SVCB", "HTTPS", "DSYNC", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -36,7 +36,7 @@ static NAMES: [&str; 272] = [
 #[rustfmt::skip]
 static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0,
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0,
     0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1,
     1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -209,6 +209,10 @@ impl Type {
     /// location information
     /// [RFC 1876 section 2](https://www.rfc-editor.org/rfc/rfc1876.html#section-2)
     pub const LOC: Type = Type::new(29);
+
+    /// next domain (obsolete - use [`Type::NSEC`])
+    /// [RFC 2535 section 5](https://www.rfc-editor.org/rfc/rfc2535.html#section-5)
+    pub const NXT: Type = Type::new(30);
 
     /// service locator
     /// [RFC 2782](https://www.rfc-editor.org/rfc/rfc2782.html)
@@ -403,7 +407,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 78] = [
+    pub const VALUES: [Type; 79] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -433,6 +437,7 @@ impl Type {
         Self::GPOS,
         Self::AAAA,
         Self::LOC,
+        Self::NXT,
         Self::SRV,
         Self::NAPTR,
         Self::KX,
@@ -625,6 +630,7 @@ impl Type {
                 "GID" => Ok(Type::GID),
                 "X25" => Ok(Type::X25),
                 "SIG" => Ok(Type::SIG),
+                "NXT" => Ok(Type::NXT),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             4 => match name {
@@ -963,6 +969,7 @@ mod tests {
         assert_eq!(Type::RT.name(), Some("RT"));
         assert_eq!(Type::NSAP_PTR.name(), Some("NSAP-PTR"));
         assert_eq!(Type::SIG.name(), Some("SIG"));
+        assert_eq!(Type::NXT.name(), Some("NXT"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -1046,6 +1053,7 @@ mod tests {
                 Type::RT => assert_eq!(Type::RT.name(), Some(*name)),
                 Type::NSAP_PTR => assert_eq!(Type::NSAP_PTR.name(), Some(*name)),
                 Type::SIG => assert_eq!(Type::SIG.name(), Some(*name)),
+                Type::NXT => assert_eq!(Type::NXT.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -1193,6 +1201,8 @@ mod tests {
         assert!(Type::from_name("nsap-ptr").is_err());
         assert_eq!(Type::from_name("SIG").unwrap(), Type::SIG);
         assert!(Type::from_name("sig").is_err());
+        assert_eq!(Type::from_name("NXT").unwrap(), Type::NXT);
+        assert!(Type::from_name("nxt").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1338,6 +1348,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE23").unwrap(), Type::NSAP_PTR);
         assert_eq!(Type::from_str("SIG").unwrap(), Type::SIG);
         assert_eq!(Type::from_str("TYPE24").unwrap(), Type::SIG);
+        assert_eq!(Type::from_str("NXT").unwrap(), Type::NXT);
+        assert_eq!(Type::from_str("TYPE30").unwrap(), Type::NXT);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1404,7 +1416,7 @@ mod tests {
         assert!(Type::CDNSKEY.is_defined());
         assert!(Type::RP.is_defined());
         assert!(Type::LOC.is_defined());
-        assert!(!Type::from(30).is_defined());
+        assert!(Type::NXT.is_defined());
         assert!(Type::CERT.is_defined());
         assert!(!Type::from(38).is_defined());
         assert!(Type::DNAME.is_defined());

@@ -245,4 +245,6 @@ pub enum RecordData {
     NsapPtr(rfc1348::NsapPtr),
     /// Security signature.
     Sig(rfc2535::Sig),
+    /// Next domain.
+    Nxt(rfc2535::Nxt),
 }
