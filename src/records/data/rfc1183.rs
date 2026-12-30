@@ -75,6 +75,34 @@ impl RrDataReader<X25> for Cursor<'_> {
     }
 }
 
+/// ISDN address.
+///
+/// [RFC 1183 section 3.2](https://www.rfc-editor.org/rfc/rfc1183.html#section-3.2)
+#[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
+pub struct Isdn {
+    /// A character-string with the ISDN number of the owner in the E.164 numbering plan,
+    /// normally decimal digits that start with the country code; this is not checked.
+    pub isdn_address: Vec<u8>,
+
+    /// A character-string with the subaddress in hexadecimal digits, if the record holds one;
+    /// this is not checked.
+    pub sa: Option<Vec<u8>>,
+}
+
+rr_data!(Isdn, Type::ISDN);
+
+impl RrDataReader<Isdn> for Cursor<'_> {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Isdn> {
+        let isdn_address = self.read_character_string()?;
+        let sa = if self.is_empty() {
+            None
+        } else {
+            Some(self.read_character_string()?)
+        };
+        Ok(Isdn { isdn_address, sa })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -268,6 +296,69 @@ mod tests {
     fn test_x25_trailing_octet() {
         assert!(
             matches!(read_x25(X25_NEXT, X25_LEN + 1), Err(e) if e.kind() == kind::CURSOR_WINDOW)
+        );
+    }
+
+    // The ISDN rdata of 150862028003217 004, the second example of RFC 1183
+    // section 3.2, followed by the bytes of a valid ISDN record without a
+    // subaddress, standing for the record that follows in a message. A parser
+    // that ignores the rdata length would read them.
+    const ISDN_NEXT: &[u8] = b"\x0f150862028003217\x03004\x0f150862028003217";
+
+    // The length of the ISDN rdata at the start of ISDN_NEXT.
+    const ISDN_LEN: usize = 20;
+
+    // Parses the ISDN data of the first rd_len bytes of buf.
+    fn read_isdn(buf: &[u8], rd_len: usize) -> Result<Isdn> {
+        Cursor::new(buf).read_rdata(rd_len)
+    }
+
+    // The ISDN address and the subaddress take the octets up to the rdata
+    // length, and none of the octets past it.
+    #[test]
+    fn test_isdn() {
+        let isdn = read_isdn(ISDN_NEXT, ISDN_LEN).expect("failed to read ISDN record data");
+        assert_eq!(
+            isdn,
+            Isdn {
+                isdn_address: b"150862028003217".to_vec(),
+                sa: Some(b"004".to_vec()),
+            }
+        );
+    }
+
+    // An rdata of one character-string holds no subaddress.
+    #[test]
+    fn test_isdn_without_sa() {
+        // the record that follows the ISDN rdata of ISDN_NEXT
+        let isdn: Isdn = Cursor::with_pos(ISDN_NEXT, ISDN_LEN)
+            .read_rdata(16)
+            .expect("failed to read ISDN record data");
+        assert_eq!(
+            isdn,
+            Isdn {
+                isdn_address: b"150862028003217".to_vec(),
+                sa: None,
+            }
+        );
+    }
+
+    // An rdata that ends before the ISDN address, inside it or inside the
+    // subaddress fails.
+    #[test]
+    fn test_isdn_truncated() {
+        for rd_len in [0, 1, 15, 17, ISDN_LEN - 1] {
+            assert!(
+                matches!(read_isdn(ISDN_NEXT, rd_len), Err(e) if e.kind() == kind::END_OF_WINDOW)
+            );
+        }
+    }
+
+    // An rdata that holds an octet past the subaddress fails.
+    #[test]
+    fn test_isdn_trailing_octet() {
+        assert!(
+            matches!(read_isdn(ISDN_NEXT, ISDN_LEN + 1), Err(e) if e.kind() == kind::CURSOR_WINDOW)
         );
     }
 }
