@@ -1638,6 +1638,35 @@ const M51: [u8; 86] = [
     0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, 0x00, 0x00, 0x00, 0x00, 0x02,       // |le.com.....|  75
 ];
 
+// ; <<>> A6 query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     A6
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     A6     64 ::1234:5678:9abc:def0 subnet-1.example.com.
+// example.com.            300    IN     A6     0 2001:db8::1
+#[rustfmt::skip]
+const M52: [u8; 90] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. A6 IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x26, 0x00, 0x01,                                           // |..&..|        24
+    // Answer 1 header: ptr->12, type=38, class=1, ttl=300, rdlen=20
+    0xc0, 0x0c, 0x00, 0x26, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x14, // |...&.....,..| 29
+    // Answer 1 RDATA: 64 ::1234:5678:9abc:def0 subnet-1.example.com., the prefix name compressed to a pointer to the question
+    0x40, 0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x08, 0x73, 0x75, // |@.4Vx.....su| 41
+    0x62, 0x6e, 0x65, 0x74, 0x2d, 0x31, 0xc0, 0x0c,                         // |bnet-1..|     53
+    // Answer 2 header: ptr->12, type=38, class=1, ttl=300, rdlen=17
+    0xc0, 0x0c, 0x00, 0x26, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x11, // |...&.....,..| 61
+    // Answer 2 RDATA: 0 2001:db8::1
+    0x00, 0x20, 0x01, 0x0d, 0xb8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // |. ..........| 73
+    0x00, 0x00, 0x00, 0x00, 0x01,                                           // |.....|        85
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -7460,6 +7489,117 @@ fn test_nxt_records_iterator_malformed() {
     // the type bit map of the first answer starts at offset 47
     let mut msg = M51;
     msg[47] |= 0x80;
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::BAD_RECORD_DATA));
+    assert!(records.next().is_none());
+}
+
+// The two A6 answers of M52, in message order.
+fn m52_a6() -> Vec<A6> {
+    vec![
+        A6 {
+            prefix_len: 64,
+            address_suffix: Ipv6Addr::from_str("::1234:5678:9abc:def0").unwrap(),
+            prefix_name: Some(Name::from_str("subnet-1.example.com.").unwrap()),
+        },
+        A6 {
+            prefix_len: 0,
+            address_suffix: Ipv6Addr::from_str("2001:db8::1").unwrap(),
+            prefix_name: None,
+        },
+    ]
+}
+
+// Reads the two A6 answers of M52 with MessageReader, record header
+// first and record data second, and checks the fields of each.
+#[test]
+fn test_a6_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M52[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::A6);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<A6>(header.marker())
+                .expect("failed to read A6 record data"),
+        );
+    }
+
+    // the first answer holds a suffix and a prefix name, the second one the
+    // whole address
+    assert_eq!(records, m52_a6());
+}
+
+// Reads M52 through the records iterator of MessageIterator and checks that it
+// returns every A6 answer as RecordData::A6.
+#[test]
+fn test_a6_records_iterator() {
+    let mi = MessageIterator::new(&M52[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the records are the A6 answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::A6);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m52_a6().into_iter().map(RecordData::A6).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M52 as a RecordSet, which selects the answers by the type that A6
+// declares, and checks that it holds every A6 answer.
+#[test]
+fn test_a6_record_set() {
+    // read the A6 answers of M52 into a RecordSet
+    let rrset = RecordSet::<A6>::from_msg(&M52[..]).expect("failed to read A6 records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m52_a6());
+}
+
+// Simulates a malformed first A6 answer by raising its prefix length to 129,
+// above the 128 bits of an address, and checks that the records iterator
+// returns the error once and then stops.
+#[test]
+fn test_a6_records_iterator_malformed() {
+    // the prefix length of the first answer is the octet at offset 41
+    let mut msg = M52;
+    msg[41] = 129;
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();
