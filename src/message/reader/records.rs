@@ -369,6 +369,7 @@ impl<'a> Records<'a> {
                     ),
                     Type::HHIT => rrr!(self, Type::HHIT, Hhit, domain_name_pos, rclass, ttl, rdlen),
                     Type::BRID => rrr!(self, Type::BRID, Brid, domain_name_pos, rclass, ttl, rdlen),
+                    Type::DLV => rrr!(self, Type::DLV, Dlv, domain_name_pos, rclass, ttl, rdlen),
                     _ => {
                         self.cursor.skip(rdlen)?;
                         self.section_tracker
