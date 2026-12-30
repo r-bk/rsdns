@@ -12,8 +12,16 @@ use crate::{
 /// [The template that IANA cites](https://www.iana.org/assignments/dns-parameters/AVC/avc-completed-template)
 #[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
 pub struct Avc {
-    /// The character-strings of the record, concatenated without separators.
-    pub text: Vec<u8>,
+    /// The character-strings of the record, at least one.
+    pub strings: Vec<Vec<u8>>,
+}
+
+impl Avc {
+    /// Returns the character-strings of the record concatenated without
+    /// separators.
+    pub fn text(&self) -> Vec<u8> {
+        self.strings.concat()
+    }
 }
 
 rr_data!(Avc, Type::AVC);
@@ -21,7 +29,9 @@ rr_data!(Avc, Type::AVC);
 impl RrDataReader<Avc> for Cursor<'_> {
     fn read_rr_data(&mut self, rd_len: usize) -> Result<Avc> {
         let txt: Txt = self.read_rr_data(rd_len)?;
-        Ok(Avc { text: txt.text })
+        Ok(Avc {
+            strings: txt.strings,
+        })
     }
 }
 
@@ -35,12 +45,17 @@ mod tests {
         Cursor::new(buf).read_rdata(rd_len)
     }
 
-    // The character-strings are concatenated, as those of a TXT record.
+    // The character-strings are kept apart, as those of a TXT record, and
+    // text() concatenates them.
     #[test]
     fn test_avc() {
         let avc = read(b"\x10app-name:example\x0e|app-class:OAM", 32)
             .expect("failed to read AVC record data");
-        assert_eq!(avc.text, b"app-name:example|app-class:OAM");
+        assert_eq!(
+            avc.strings,
+            [b"app-name:example".to_vec(), b"|app-class:OAM".to_vec()]
+        );
+        assert_eq!(avc.text(), b"app-name:example|app-class:OAM");
     }
 
     // An rdata without a character-string fails, as for a TXT record, and so

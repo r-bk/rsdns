@@ -2530,7 +2530,7 @@ fn test_caa_records_iterator_malformed() {
 }
 
 // Reads the two SPF answers of M4 with MessageReader, record header first and
-// record data second, and checks the text of each.
+// record data second, and checks the strings of each.
 #[test]
 fn test_spf_records() {
     // skip the header and the question
@@ -2555,20 +2555,23 @@ fn test_spf_records() {
         records.push((header.name().to_string(), spf));
     }
 
-    // the second record joins its two character-strings with no separator
+    // the second record keeps its two character-strings apart
     assert_eq!(
         records,
         vec![
             (
                 "example.com.".to_string(),
                 Spf {
-                    text: b"v=spf1 -all".to_vec(),
+                    strings: vec![b"v=spf1 -all".to_vec()],
                 },
             ),
             (
                 "mail.example.com.".to_string(),
                 Spf {
-                    text: b"v=spf1 ip4:192.0.2.0/24 include:_spf.example.com -all".to_vec(),
+                    strings: vec![
+                        b"v=spf1 ip4:192.0.2.0/24 ".to_vec(),
+                        b"include:_spf.example.com -all".to_vec(),
+                    ],
                 },
             ),
         ]
@@ -2601,10 +2604,13 @@ fn test_spf_records_iterator() {
         rdata,
         vec![
             RecordData::Spf(Spf {
-                text: b"v=spf1 -all".to_vec(),
+                strings: vec![b"v=spf1 -all".to_vec()],
             }),
             RecordData::Spf(Spf {
-                text: b"v=spf1 ip4:192.0.2.0/24 include:_spf.example.com -all".to_vec(),
+                strings: vec![
+                    b"v=spf1 ip4:192.0.2.0/24 ".to_vec(),
+                    b"include:_spf.example.com -all".to_vec(),
+                ],
             }),
         ]
     );
@@ -8904,10 +8910,10 @@ fn test_sink_records_iterator_malformed() {
 fn m61_ninfo() -> Vec<Ninfo> {
     vec![
         Ninfo {
-            text: b"closed until 9am".to_vec(),
+            strings: vec![b"closed".to_vec(), b" until 9am".to_vec()],
         },
         Ninfo {
-            text: b"open".to_vec(),
+            strings: vec![b"open".to_vec()],
         },
     ]
 }
@@ -8942,7 +8948,7 @@ fn test_ninfo_records() {
         );
     }
 
-    // the strings of the first answer are concatenated
+    // the strings of the first answer are kept apart
     assert_eq!(records, m61_ninfo());
 }
 
@@ -9011,10 +9017,10 @@ fn test_ninfo_records_iterator_malformed() {
 fn m62_avc() -> Vec<Avc> {
     vec![
         Avc {
-            text: b"app-name:example|app-class:OAM".to_vec(),
+            strings: vec![b"app-name:example".to_vec(), b"|app-class:OAM".to_vec()],
         },
         Avc {
-            text: b"app-class:VO".to_vec(),
+            strings: vec![b"app-class:VO".to_vec()],
         },
     ]
 }
@@ -9049,7 +9055,7 @@ fn test_avc_records() {
         );
     }
 
-    // the strings of the first answer are concatenated
+    // the strings of the first answer are kept apart
     assert_eq!(records, m62_avc());
 }
 

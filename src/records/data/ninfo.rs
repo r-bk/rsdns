@@ -13,8 +13,16 @@ use crate::{
 /// which the template that IANA cites refers to
 #[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
 pub struct Ninfo {
-    /// The character-strings of the record, concatenated without separators.
-    pub text: Vec<u8>,
+    /// The character-strings of the record, at least one.
+    pub strings: Vec<Vec<u8>>,
+}
+
+impl Ninfo {
+    /// Returns the character-strings of the record concatenated without
+    /// separators.
+    pub fn text(&self) -> Vec<u8> {
+        self.strings.concat()
+    }
 }
 
 rr_data!(Ninfo, Type::NINFO);
@@ -22,7 +30,9 @@ rr_data!(Ninfo, Type::NINFO);
 impl RrDataReader<Ninfo> for Cursor<'_> {
     fn read_rr_data(&mut self, rd_len: usize) -> Result<Ninfo> {
         let txt: Txt = self.read_rr_data(rd_len)?;
-        Ok(Ninfo { text: txt.text })
+        Ok(Ninfo {
+            strings: txt.strings,
+        })
     }
 }
 
@@ -36,12 +46,14 @@ mod tests {
         Cursor::new(buf).read_rdata(rd_len)
     }
 
-    // The character-strings are concatenated, as those of a TXT record.
+    // The character-strings are kept apart, as those of a TXT record, and
+    // text() concatenates them.
     #[test]
     fn test_ninfo() {
         let ninfo =
             read(b"\x06closed\x0a until 9am", 18).expect("failed to read NINFO record data");
-        assert_eq!(ninfo.text, b"closed until 9am");
+        assert_eq!(ninfo.strings, [b"closed".to_vec(), b" until 9am".to_vec()]);
+        assert_eq!(ninfo.text(), b"closed until 9am");
     }
 
     // An rdata without a character-string fails, as for a TXT record, and so

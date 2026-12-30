@@ -323,24 +323,34 @@ impl RrDataReader<Soa> for Cursor<'_> {
 /// [RFC 1035 section 3.3.14](https://www.rfc-editor.org/rfc/rfc1035.html#section-3.3.14)
 #[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
 pub struct Txt {
-    /// TXT RRs are used to hold descriptive text. The semantics of the text
-    /// depends on the domain where it is found.
-    pub text: Vec<u8>,
+    /// The character-strings of the record, at least one. TXT RRs are used to
+    /// hold descriptive text. The semantics of the text depends on the domain
+    /// where it is found.
+    pub strings: Vec<Vec<u8>>,
+}
+
+impl Txt {
+    /// Returns the character-strings of the record concatenated without
+    /// separators, as
+    /// [RFC 7208 section 3.3](https://www.rfc-editor.org/rfc/rfc7208.html#section-3.3)
+    /// reads an SPF policy.
+    pub fn text(&self) -> Vec<u8> {
+        self.strings.concat()
+    }
 }
 
 rr_data!(Txt, Type::TXT);
 
 impl RrDataReader<Txt> for Cursor<'_> {
-    fn read_rr_data(&mut self, rd_len: usize) -> Result<Txt> {
-        let mut text = Vec::with_capacity(rd_len);
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Txt> {
+        let mut strings = Vec::new();
         loop {
-            let len = self.u8()? as usize;
-            text.extend_from_slice(self.slice(len)?);
+            strings.push(self.read_character_string()?);
             if self.is_empty() {
                 break;
             }
         }
-        Ok(Txt { text })
+        Ok(Txt { strings })
     }
 }
 
@@ -354,11 +364,13 @@ mod tests {
         Cursor::new(buf).read_rdata(rd_len)
     }
 
-    // A record of two character-strings, the second of them empty.
+    // A record of two character-strings, the second of them empty, keeps
+    // them apart, and text() concatenates them.
     #[test]
     fn test_txt() {
         let txt = read(b"\x05hello\x00", 7).expect("failed to read TXT record data");
-        assert_eq!(txt.text, b"hello");
+        assert_eq!(txt.strings, [b"hello".to_vec(), vec![]]);
+        assert_eq!(txt.text(), b"hello");
     }
 
     // An rdata without a character-string fails, as RFC 1035 section 3.3.14
