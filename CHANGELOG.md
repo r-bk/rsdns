@@ -21,6 +21,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   record without a character-string with the `END_OF_WINDOW` error kind, as
   RFC 1035 asks for one or more. Until now such a record read as empty text,
   the same as a record of one empty string.
+- the records iterator, `RecordSet::from_msg`, `MessageReader::record_data` and
+  `MessageReader::record_data_at` fail on a `DS`, `CDS`, `DLV` or `TA` record
+  whose digest has another length than the one that the RFC of its digest type
+  fixes, such as a SHA-256 digest of other than 32 octets, with the
+  `BAD_RECORD_DATA` error kind. Until now they read a digest of any length of at
+  least one octet.
+- the records iterator, `RecordSet::from_msg`, `MessageReader::record_data` and
+  `MessageReader::record_data_at` fail on an `SSHFP` record without a
+  fingerprint with the `END_OF_WINDOW` error kind, and on one whose fingerprint
+  has another length than the hash that its fingerprint type names, 20 octets
+  for SHA-1 and 32 for SHA-256, with the `BAD_RECORD_DATA` error kind. Until now
+  they read a fingerprint of any length, none included.
 
 ## [0.32.0] - 2026-12-30
 
