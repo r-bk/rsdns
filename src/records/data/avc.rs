@@ -43,11 +43,13 @@ mod tests {
         assert_eq!(avc.text, b"app-name:example|app-class:OAM");
     }
 
-    // A character-string whose length runs past the rdata fails.
+    // An rdata without a character-string fails, as for a TXT record, and so
+    // does one whose character-string runs past the rdata.
     #[test]
     fn test_avc_truncated() {
-        assert!(
-            matches!(read(b"\x10app-name:example", 16), Err(e) if e.kind() == kind::END_OF_WINDOW)
-        );
+        for rd_len in [0, 16] {
+            let result = read(b"\x10app-name:example", rd_len);
+            assert!(matches!(result, Err(e) if e.kind() == kind::END_OF_WINDOW));
+        }
     }
 }

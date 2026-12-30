@@ -331,15 +331,45 @@ pub struct Txt {
 rr_data!(Txt, Type::TXT);
 
 impl RrDataReader<Txt> for Cursor<'_> {
-    fn read_rr_data(&mut self, mut rd_len: usize) -> Result<Txt> {
+    fn read_rr_data(&mut self, rd_len: usize) -> Result<Txt> {
         let mut text = Vec::with_capacity(rd_len);
-        while rd_len > 0 {
+        loop {
             let len = self.u8()? as usize;
-            if len > 0 {
-                text.extend_from_slice(self.slice(len)?);
+            text.extend_from_slice(self.slice(len)?);
+            if self.is_empty() {
+                break;
             }
-            rd_len -= len + 1;
         }
         Ok(Txt { text })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::errors::kind;
+
+    // Parses the TXT data of the first rd_len bytes of buf.
+    fn read(buf: &[u8], rd_len: usize) -> Result<Txt> {
+        Cursor::new(buf).read_rdata(rd_len)
+    }
+
+    // A record of two character-strings, the second of them empty.
+    #[test]
+    fn test_txt() {
+        let txt = read(b"\x05hello\x00", 7).expect("failed to read TXT record data");
+        assert_eq!(txt.text, b"hello");
+    }
+
+    // An rdata without a character-string fails, as RFC 1035 section 3.3.14
+    // asks for one or more, and so does one whose character-string runs past
+    // the rdata. The bytes after the rdata stand for the next record of a
+    // message.
+    #[test]
+    fn test_txt_truncated() {
+        for rd_len in [0, 5] {
+            let result = read(b"\x05hello", rd_len);
+            assert!(matches!(result, Err(e) if e.kind() == kind::END_OF_WINDOW));
+        }
     }
 }

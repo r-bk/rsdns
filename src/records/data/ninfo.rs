@@ -44,9 +44,13 @@ mod tests {
         assert_eq!(ninfo.text, b"closed until 9am");
     }
 
-    // A character-string whose length runs past the rdata fails.
+    // An rdata without a character-string fails, as for a TXT record, and so
+    // does one whose character-string runs past the rdata.
     #[test]
     fn test_ninfo_truncated() {
-        assert!(matches!(read(b"\x06closed", 6), Err(e) if e.kind() == kind::END_OF_WINDOW));
+        for rd_len in [0, 6] {
+            let result = read(b"\x06closed", rd_len);
+            assert!(matches!(result, Err(e) if e.kind() == kind::END_OF_WINDOW));
+        }
     }
 }
