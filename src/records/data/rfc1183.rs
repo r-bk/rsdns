@@ -103,6 +103,29 @@ impl RrDataReader<Isdn> for Cursor<'_> {
     }
 }
 
+/// Route through.
+///
+/// [RFC 1183 section 3.3](https://www.rfc-editor.org/rfc/rfc1183.html#section-3.3)
+#[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
+pub struct Rt {
+    /// The preference of the route. A route with a lower preference is preferred.
+    pub preference: u16,
+
+    /// The name of a host that serves as an intermediate in reaching the owner.
+    pub intermediate_host: Name,
+}
+
+rr_data!(Rt, Type::RT);
+
+impl RrDataReader<Rt> for Cursor<'_> {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<Rt> {
+        Ok(Rt {
+            preference: self.u16_be()?,
+            intermediate_host: self.read()?,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -359,6 +382,70 @@ mod tests {
     fn test_isdn_trailing_octet() {
         assert!(
             matches!(read_isdn(ISDN_NEXT, ISDN_LEN + 1), Err(e) if e.kind() == kind::CURSOR_WINDOW)
+        );
+    }
+
+    // The RT rdata of 2 Relay.Prime.COM., the example of RFC 1183 section 3.3,
+    // followed by the bytes of a valid RT record with the root name, standing
+    // for the record that follows in a message. A parser that ignores the
+    // rdata length would read them.
+    const RT_NEXT: &[u8] = b"\x00\x02\x05Relay\x05Prime\x03COM\x00\x00\x0a\x00";
+
+    // The length of the RT rdata at the start of RT_NEXT.
+    const RT_LEN: usize = 19;
+
+    // Parses the RT data of the first rd_len bytes of buf.
+    fn read_rt(buf: &[u8], rd_len: usize) -> Result<Rt> {
+        Cursor::new(buf).read_rdata(rd_len)
+    }
+
+    // The preference and the intermediate host take the octets up to the
+    // rdata length, and none of the octets past it.
+    #[test]
+    fn test_rt() {
+        let rt = read_rt(RT_NEXT, RT_LEN).expect("failed to read RT record data");
+        assert_eq!(
+            rt,
+            Rt {
+                preference: 2,
+                intermediate_host: Name::from_str("Relay.Prime.COM.").unwrap(),
+            }
+        );
+    }
+
+    // An rdata that ends inside the preference, before the intermediate host
+    // or inside it fails.
+    #[test]
+    fn test_rt_truncated() {
+        for rd_len in [0, 1, 2, RT_LEN - 1] {
+            assert!(matches!(read_rt(RT_NEXT, rd_len), Err(e) if e.kind() == kind::END_OF_WINDOW));
+        }
+    }
+
+    // An rdata that holds an octet past the intermediate host fails.
+    #[test]
+    fn test_rt_trailing_octet() {
+        assert!(matches!(read_rt(RT_NEXT, RT_LEN + 1), Err(e) if e.kind() == kind::CURSOR_WINDOW));
+    }
+
+    // An intermediate host compressed into a pointer to a name earlier in the
+    // message is read, as RFC 3597 section 4 asks a receiver to do for RT.
+    #[test]
+    fn test_rt_compressed_intermediate_host() {
+        // Prime.COM. at offset 0, then an RT rdata whose intermediate host
+        // ends with a pointer to it
+        let buf = b"\x05Prime\x03COM\x00\x00\x0a\x03NET\xc0\x00";
+
+        // the rdata starts after Prime.COM. and ends with the pointer
+        let rt: Rt = Cursor::with_pos(buf, 11)
+            .read_rdata(8)
+            .expect("failed to read RT record data");
+        assert_eq!(
+            rt,
+            Rt {
+                preference: 10,
+                intermediate_host: Name::from_str("NET.Prime.COM.").unwrap(),
+            }
         );
     }
 }

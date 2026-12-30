@@ -1525,6 +1525,34 @@ const M47: [u8; 89] = [
     0x33, 0x32, 0x31, 0x37, 0x03, 0x30, 0x30, 0x34,                         // |3217.004|     81
 ];
 
+// ; <<>> RT query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     RT
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     RT     2 relay.example.com.
+// example.com.            300    IN     RT     10 net.example.com.
+#[rustfmt::skip]
+const M48: [u8; 82] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. RT IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x15, 0x00, 0x01,                                           // |.....|        24
+    // Answer 1 header: ptr->12, type=21, class=1, ttl=300, rdlen=21
+    0xc0, 0x0c, 0x00, 0x15, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x15, // |.........,..| 29
+    // Answer 1 RDATA: 2 relay.example.com.
+    0x00, 0x02, 0x05, 0x72, 0x65, 0x6c, 0x61, 0x79, 0x07, 0x65, 0x78, 0x61, // |...relay.exa| 41
+    0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, 0x00,                   // |mple.com.|    53
+    // Answer 2 header: ptr->12, type=21, class=1, ttl=300, rdlen=8
+    0xc0, 0x0c, 0x00, 0x15, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x08, // |.........,..| 62
+    // Answer 2 RDATA: 10 net.example.com., compressed to a pointer to the question
+    0x00, 0x0a, 0x03, 0x6e, 0x65, 0x74, 0xc0, 0x0c,                         // |...net..|     74
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -6898,6 +6926,114 @@ fn test_isdn_record_set() {
 fn test_isdn_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M47;
+    msg[39..41].copy_from_slice(&[0x00, 0x05]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two RT answers of M48, in message order.
+fn m48_rt() -> Vec<Rt> {
+    vec![
+        Rt {
+            preference: 2,
+            intermediate_host: Name::from_str("relay.example.com.").unwrap(),
+        },
+        Rt {
+            preference: 10,
+            intermediate_host: Name::from_str("net.example.com.").unwrap(),
+        },
+    ]
+}
+
+// Reads the two RT answers of M48 with MessageReader, record header
+// first and record data second, and checks the fields of each.
+#[test]
+fn test_rt_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M48[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::RT);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Rt>(header.marker())
+                .expect("failed to read RT record data"),
+        );
+    }
+
+    // both routes keep their preference, and the compressed host name is expanded
+    assert_eq!(records, m48_rt());
+}
+
+// Reads M48 through the records iterator of MessageIterator and checks that it
+// returns every RT answer as RecordData::Rt.
+#[test]
+fn test_rt_records_iterator() {
+    let mi = MessageIterator::new(&M48[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the records are the RT answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::RT);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m48_rt().into_iter().map(RecordData::Rt).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M48 as a RecordSet, which selects the answers by the type that Rt
+// declares, and checks that it holds every RT answer.
+#[test]
+fn test_rt_record_set() {
+    // read the RT answers of M48 into a RecordSet
+    let rrset = RecordSet::<Rt>::from_msg(&M48[..]).expect("failed to read RT records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m48_rt());
+}
+
+// Simulates a malformed first RT answer by shrinking its rdata length to 5,
+// which cuts the intermediate host short, and checks that the records iterator
+// returns the error once and then stops.
+#[test]
+fn test_rt_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M48;
     msg[39..41].copy_from_slice(&[0x00, 0x05]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
