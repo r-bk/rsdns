@@ -126,6 +126,9 @@ pub use atma::*;
 mod avc;
 pub use avc::*;
 
+mod doa;
+pub use doa::*;
+
 mod nimrod;
 pub use nimrod::*;
 
@@ -311,4 +314,6 @@ pub enum RecordData {
     Rkey(rkey::Rkey),
     /// Trust anchor link, a link of a list of old DNSKEY records.
     Talink(talink::Talink),
+    /// Digital object architecture, a digital object or where to get it.
+    Doa(doa::Doa),
 }

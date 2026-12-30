@@ -30,7 +30,7 @@ static NAMES: [&str; 272] = [
     /* 13 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /* 14 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /* 15 */ "", "", "", "", "", "", "", "", "", "TKEY", "TSIG", "IXFR", "AXFR", "MAILB", "MAILA", "ANY",
-    /* 16 */ "URI", "CAA", "AVC", "", "AMTRELAY", "RESINFO", "WALLET", "", "", "", "", "", "", "", "", "",
+    /* 16 */ "URI", "CAA", "AVC", "DOA", "AMTRELAY", "RESINFO", "WALLET", "", "", "", "", "", "", "", "", "",
 ];
 
 #[rustfmt::skip]
@@ -51,7 +51,7 @@ static KNOWN: [u8; 272] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1,
-    1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ];
 
 /// DNS record type.
@@ -445,6 +445,10 @@ impl Type {
     /// [IANA template](https://www.iana.org/assignments/dns-parameters/AVC/avc-completed-template)
     pub const AVC: Type = Type::new(258);
 
+    /// digital object architecture
+    /// [draft-durand-doa-over-dns-02 section 3](https://datatracker.ietf.org/doc/html/draft-durand-doa-over-dns-02#section-3)
+    pub const DOA: Type = Type::new(259);
+
     /// automatic multicast tunneling relay
     /// [RFC 8777 section 4](https://www.rfc-editor.org/rfc/rfc8777.html#section-4)
     pub const AMTRELAY: Type = Type::new(260);
@@ -463,7 +467,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 93] = [
+    pub const VALUES: [Type; 94] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -553,6 +557,7 @@ impl Type {
         Self::URI,
         Self::CAA,
         Self::AVC,
+        Self::DOA,
         Self::AMTRELAY,
         Self::RESINFO,
         Self::WALLET,
@@ -708,6 +713,7 @@ impl Type {
                 "DLV" => Ok(Type::DLV),
                 "EID" => Ok(Type::EID),
                 "AVC" => Ok(Type::AVC),
+                "DOA" => Ok(Type::DOA),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             4 => match name {
@@ -1081,6 +1087,7 @@ mod tests {
         assert_eq!(Type::WALLET.name(), Some("WALLET"));
         assert_eq!(Type::RKEY.name(), Some("RKEY"));
         assert_eq!(Type::TALINK.name(), Some("TALINK"));
+        assert_eq!(Type::DOA.name(), Some("DOA"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -1178,6 +1185,7 @@ mod tests {
                 Type::WALLET => assert_eq!(Type::WALLET.name(), Some(*name)),
                 Type::RKEY => assert_eq!(Type::RKEY.name(), Some(*name)),
                 Type::TALINK => assert_eq!(Type::TALINK.name(), Some(*name)),
+                Type::DOA => assert_eq!(Type::DOA.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -1355,6 +1363,8 @@ mod tests {
         assert!(Type::from_name("rkey").is_err());
         assert_eq!(Type::from_name("TALINK").unwrap(), Type::TALINK);
         assert!(Type::from_name("talink").is_err());
+        assert_eq!(Type::from_name("DOA").unwrap(), Type::DOA);
+        assert!(Type::from_name("doa").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1530,6 +1540,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE57").unwrap(), Type::RKEY);
         assert_eq!(Type::from_str("TALINK").unwrap(), Type::TALINK);
         assert_eq!(Type::from_str("TYPE58").unwrap(), Type::TALINK);
+        assert_eq!(Type::from_str("DOA").unwrap(), Type::DOA);
+        assert_eq!(Type::from_str("TYPE259").unwrap(), Type::DOA);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1574,6 +1586,7 @@ mod tests {
         assert!(Type::CAA.is_defined());
         assert!(Type::AMTRELAY.is_defined());
         assert!(Type::AVC.is_defined());
+        assert!(Type::DOA.is_defined());
         assert!(Type::SPF.is_defined());
         assert!(!Type::from(98).is_defined());
         assert!(Type::UINFO.is_defined());

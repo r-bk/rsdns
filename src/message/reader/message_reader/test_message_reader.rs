@@ -2031,6 +2031,37 @@ const M65: [u8; 91] = [
     0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, 0x00,                         // |ple.com.|     83
 ];
 
+// ; <<>> DOA query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     DOA
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     DOA    0 1 2 "text/plain" aHR0cHM6Ly9leGFtcGxlLmNvbS8=
+// example.com.            300    IN     DOA    54321 5 1 "" AQID
+#[rustfmt::skip]
+const M66: [u8; 106] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. DOA IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x01, 0x03, 0x00, 0x01,                                           // |.....|        24
+    // Answer 1 header: ptr->12, type=259, class=1, ttl=300, rdlen=40
+    0xc0, 0x0c, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x28, // |.........,.(| 29
+    // Answer 1 RDATA: 0 1 2 "text/plain" and the URI https://example.com/
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x0a, 0x74, 0x65, // |..........te| 41
+    0x78, 0x74, 0x2f, 0x70, 0x6c, 0x61, 0x69, 0x6e, 0x68, 0x74, 0x74, 0x70, // |xt/plainhttp| 53
+    0x73, 0x3a, 0x2f, 0x2f, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x2e, // |s://example.| 65
+    0x63, 0x6f, 0x6d, 0x2f,                                                 // |com/|         77
+    // Answer 2 header: ptr->12, type=259, class=1, ttl=300, rdlen=13
+    0xc0, 0x0c, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x0d, // |.........,..| 81
+    // Answer 2 RDATA: 54321 5 1 "" and the object 010203
+    0x00, 0x00, 0xd4, 0x31, 0x00, 0x00, 0x00, 0x05, 0x01, 0x00, 0x01, 0x02, // |...1........| 93
+    0x03,                                                                   // |.|            105
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -9374,6 +9405,120 @@ fn test_talink_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M65;
     msg[39..41].copy_from_slice(&[0x00, 0x01]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two DOA answers of M66, in message order.
+fn m66_doa() -> Vec<Doa> {
+    vec![
+        Doa {
+            enterprise: 0,
+            doa_type: 1,
+            location: 2,
+            media_type: b"text/plain".to_vec(),
+            data: b"https://example.com/".to_vec(),
+        },
+        Doa {
+            enterprise: 54321,
+            doa_type: 5,
+            location: 1,
+            media_type: vec![],
+            data: vec![1, 2, 3],
+        },
+    ]
+}
+
+// Reads the two DOA answers of M66 with MessageReader, record header
+// first and record data second, and checks the fields of each.
+#[test]
+fn test_doa_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M66[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::DOA);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Doa>(header.marker())
+                .expect("failed to read DOA record data"),
+        );
+    }
+
+    // the first answer holds a URI, the second one an object without a media type
+    assert_eq!(records, m66_doa());
+}
+
+// Reads M66 through the records iterator of MessageIterator and checks that it
+// returns every DOA answer as RecordData::Doa.
+#[test]
+fn test_doa_records_iterator() {
+    let mi = MessageIterator::new(&M66[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the records are the DOA answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::DOA);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m66_doa().into_iter().map(RecordData::Doa).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M66 as a RecordSet, which selects the answers by the type that Doa
+// declares, and checks that it holds every DOA answer.
+#[test]
+fn test_doa_record_set() {
+    // read the DOA answers of M66 into a RecordSet
+    let rrset = RecordSet::<Doa>::from_msg(&M66[..]).expect("failed to read DOA records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m66_doa());
+}
+
+// Simulates a malformed first DOA answer by growing the length of its media
+// type to 41, past the rdata, and checks that the records iterator returns the
+// error once and then stops.
+#[test]
+fn test_doa_records_iterator_malformed() {
+    // the length of the media type of the first answer is the octet at offset 50
+    let mut msg = M66;
+    msg[50] = 41;
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();
