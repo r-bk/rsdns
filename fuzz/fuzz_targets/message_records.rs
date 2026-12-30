@@ -108,6 +108,7 @@ fn read_record_data(mr: &mut MessageReader, marker: &RecordMarker) -> Result<()>
         Type::NIMLOC => mr.record_data::<Nimloc>(marker).map(drop),
         Type::ATMA => mr.record_data::<Atma>(marker).map(drop),
         Type::SINK => mr.record_data::<Sink>(marker).map(drop),
+        Type::NINFO => mr.record_data::<Ninfo>(marker).map(drop),
         Type::OPT => {
             for option in mr.edns_options_at(marker)? {
                 option.ok();

@@ -126,6 +126,9 @@ pub use atma::*;
 mod nimrod;
 pub use nimrod::*;
 
+mod ninfo;
+pub use ninfo::*;
+
 mod sink;
 pub use sink::*;
 
@@ -286,4 +289,6 @@ pub enum RecordData {
     Atma(atma::Atma),
     /// Kitchen sink, data of a structure that its coding names.
     Sink(sink::Sink),
+    /// Zone status information.
+    Ninfo(ninfo::Ninfo),
 }
