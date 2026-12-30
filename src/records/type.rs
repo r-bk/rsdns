@@ -461,13 +461,17 @@ impl Type {
     /// [IANA template](https://www.iana.org/assignments/dns-parameters/WALLET/wallet-completed-template)
     pub const WALLET: Type = Type::new(262);
 
+    /// DNSSEC trust authority
+    /// [Deploying DNSSEC Without a Signed Root, section 3.1](http://www.watson.org/~weiler/INI1999-19.pdf)
+    pub const TA: Type = Type::new(32768);
+
     /// DNSSEC lookaside validation (obsolete)
     /// [RFC 4431 section 2](https://www.rfc-editor.org/rfc/rfc4431.html#section-2)
     pub const DLV: Type = Type::new(32769);
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 94] = [
+    pub const VALUES: [Type; 95] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -561,6 +565,7 @@ impl Type {
         Self::AMTRELAY,
         Self::RESINFO,
         Self::WALLET,
+        Self::TA,
         Self::DLV,
     ];
 
@@ -587,6 +592,7 @@ impl Type {
     #[inline]
     pub fn name(self) -> Option<&'static str> {
         match self {
+            Type::TA => Some("TA"),
             Type::DLV => Some("DLV"),
             _ => NAMES
                 .get(self.value() as usize)
@@ -684,6 +690,7 @@ impl Type {
                 "LP" => Ok(Type::LP),
                 "RT" => Ok(Type::RT),
                 "A6" => Ok(Type::A6),
+                "TA" => Ok(Type::TA),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             3 => match name {
@@ -806,7 +813,7 @@ impl Type {
         if val < KNOWN.len() {
             KNOWN[val] != 0
         } else {
-            self == Type::DLV
+            matches!(self, Type::TA | Type::DLV)
         }
     }
 
@@ -1088,6 +1095,8 @@ mod tests {
         assert_eq!(Type::RKEY.name(), Some("RKEY"));
         assert_eq!(Type::TALINK.name(), Some("TALINK"));
         assert_eq!(Type::DOA.name(), Some("DOA"));
+        assert_eq!(Type::from(32767).name(), None);
+        assert_eq!(Type::TA.name(), Some("TA"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -1365,6 +1374,8 @@ mod tests {
         assert!(Type::from_name("talink").is_err());
         assert_eq!(Type::from_name("DOA").unwrap(), Type::DOA);
         assert!(Type::from_name("doa").is_err());
+        assert_eq!(Type::from_name("TA").unwrap(), Type::TA);
+        assert!(Type::from_name("ta").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1542,6 +1553,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE58").unwrap(), Type::TALINK);
         assert_eq!(Type::from_str("DOA").unwrap(), Type::DOA);
         assert_eq!(Type::from_str("TYPE259").unwrap(), Type::DOA);
+        assert_eq!(Type::from_str("TA").unwrap(), Type::TA);
+        assert_eq!(Type::from_str("TYPE32768").unwrap(), Type::TA);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1654,6 +1667,8 @@ mod tests {
         assert!(Type::DLV.is_defined());
         assert!(!Type::from(32770).is_defined());
         assert!(Type::WALLET.is_defined());
+        assert!(!Type::from(32767).is_defined());
+        assert!(Type::TA.is_defined());
         assert!(!Type::from(263).is_defined());
         assert!(Type::NXNAME.is_defined());
         assert!(!Type::from(129).is_defined());
