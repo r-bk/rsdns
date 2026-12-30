@@ -44,6 +44,14 @@ mod tests {
         assert_eq!(spf.text, b"v=spf1 -all");
     }
 
+    // An rdata without a character-string fails, as for a TXT record. The
+    // bytes after the rdata stand for the next record of a message.
+    #[test]
+    fn test_no_strings() {
+        let buf = b"\x07v=spf1 \x04-all";
+        assert!(matches!(read(buf, 0), Err(e) if e.kind() == kind::END_OF_WINDOW));
+    }
+
     // A character-string whose length points past the end of the rdata,
     // followed by bytes that stand for the next record of a message.
     #[test]
