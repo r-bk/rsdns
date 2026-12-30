@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- reading a `WKS` record fails with the `BAD_RECORD_DATA` error kind when its
+  bitmap is longer than 8192 octets, or ends in a zero octet, as BIND does.
+  Until now rsdns read any bitmap.
 - the records iterator skips the records whose data depends on the class when
   they come in another class: `A` records outside the classes `IN` and `HS`,
   and `AAAA`, `APL`, `DHCID`, `HTTPS`, `KX`, `NSAP`, `PX`, `SRV`, `SVCB` and
