@@ -99,6 +99,9 @@ pub use rfc8005::*;
 mod rfc8162;
 pub use rfc8162::*;
 
+mod rfc8777;
+pub use rfc8777::*;
+
 mod rfc8976;
 pub use rfc8976::*;
 
@@ -252,4 +255,6 @@ pub enum RecordData {
     Nxt(rfc2535::Nxt),
     /// IPv6 address, as a suffix and the name of the records that give the prefix.
     A6(rfc2874::A6),
+    /// Automatic multicast tunneling relay.
+    Amtrelay(rfc8777::Amtrelay),
 }

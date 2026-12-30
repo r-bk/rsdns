@@ -100,6 +100,7 @@ fn read_record_data(mr: &mut MessageReader, marker: &RecordMarker) -> Result<()>
         Type::SIG => mr.record_data::<Sig>(marker).map(drop),
         Type::NXT => mr.record_data::<Nxt>(marker).map(drop),
         Type::A6 => mr.record_data::<A6>(marker).map(drop),
+        Type::AMTRELAY => mr.record_data::<Amtrelay>(marker).map(drop),
         Type::OPT => {
             for option in mr.edns_options_at(marker)? {
                 option.ok();

@@ -358,6 +358,15 @@ impl<'a> Records<'a> {
                     Type::SIG => rrr!(self, Type::SIG, Sig, domain_name_pos, rclass, ttl, rdlen),
                     Type::NXT => rrr!(self, Type::NXT, Nxt, domain_name_pos, rclass, ttl, rdlen),
                     Type::A6 => rrr!(self, Type::A6, A6, domain_name_pos, rclass, ttl, rdlen),
+                    Type::AMTRELAY => rrr!(
+                        self,
+                        Type::AMTRELAY,
+                        Amtrelay,
+                        domain_name_pos,
+                        rclass,
+                        ttl,
+                        rdlen
+                    ),
                     _ => {
                         self.cursor.skip(rdlen)?;
                         self.section_tracker

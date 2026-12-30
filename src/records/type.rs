@@ -30,7 +30,7 @@ static NAMES: [&str; 272] = [
     /* 13 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /* 14 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /* 15 */ "", "", "", "", "", "", "", "", "", "TKEY", "TSIG", "IXFR", "AXFR", "MAILB", "MAILA", "ANY",
-    /* 16 */ "URI", "CAA", "", "", "", "RESINFO", "", "", "", "", "", "", "", "", "", "",
+    /* 16 */ "URI", "CAA", "", "", "AMTRELAY", "RESINFO", "", "", "", "", "", "", "", "", "", "",
 ];
 
 #[rustfmt::skip]
@@ -51,7 +51,7 @@ static KNOWN: [u8; 272] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1,
-    1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ];
 
 /// DNS record type.
@@ -405,13 +405,17 @@ impl Type {
     /// [RFC 8659](https://www.rfc-editor.org/rfc/rfc8659.html)
     pub const CAA: Type = Type::new(257);
 
+    /// automatic multicast tunneling relay
+    /// [RFC 8777 section 4](https://www.rfc-editor.org/rfc/rfc8777.html#section-4)
+    pub const AMTRELAY: Type = Type::new(260);
+
     /// resolver information
     /// [RFC 9606 section 4](https://www.rfc-editor.org/rfc/rfc9606.html#section-4)
     pub const RESINFO: Type = Type::new(261);
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 80] = [
+    pub const VALUES: [Type; 81] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -491,6 +495,7 @@ impl Type {
         Self::ANY,
         Self::URI,
         Self::CAA,
+        Self::AMTRELAY,
         Self::RESINFO,
     ];
 
@@ -692,6 +697,7 @@ impl Type {
             8 => match name {
                 "IPSECKEY" => Ok(Type::IPSECKEY),
                 "NSAP-PTR" => Ok(Type::NSAP_PTR),
+                "AMTRELAY" => Ok(Type::AMTRELAY),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             10 => match name {
@@ -980,6 +986,7 @@ mod tests {
         assert_eq!(Type::SIG.name(), Some("SIG"));
         assert_eq!(Type::NXT.name(), Some("NXT"));
         assert_eq!(Type::A6.name(), Some("A6"));
+        assert_eq!(Type::AMTRELAY.name(), Some("AMTRELAY"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -1065,6 +1072,7 @@ mod tests {
                 Type::SIG => assert_eq!(Type::SIG.name(), Some(*name)),
                 Type::NXT => assert_eq!(Type::NXT.name(), Some(*name)),
                 Type::A6 => assert_eq!(Type::A6.name(), Some(*name)),
+                Type::AMTRELAY => assert_eq!(Type::AMTRELAY.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -1216,6 +1224,8 @@ mod tests {
         assert!(Type::from_name("nxt").is_err());
         assert_eq!(Type::from_name("A6").unwrap(), Type::A6);
         assert!(Type::from_name("a6").is_err());
+        assert_eq!(Type::from_name("AMTRELAY").unwrap(), Type::AMTRELAY);
+        assert!(Type::from_name("amtrelay").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1365,6 +1375,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE30").unwrap(), Type::NXT);
         assert_eq!(Type::from_str("A6").unwrap(), Type::A6);
         assert_eq!(Type::from_str("TYPE38").unwrap(), Type::A6);
+        assert_eq!(Type::from_str("AMTRELAY").unwrap(), Type::AMTRELAY);
+        assert_eq!(Type::from_str("TYPE260").unwrap(), Type::AMTRELAY);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1407,6 +1419,7 @@ mod tests {
         assert!(Type::MAILA.is_defined());
         assert!(Type::ANY.is_defined());
         assert!(Type::CAA.is_defined());
+        assert!(Type::AMTRELAY.is_defined());
         assert!(!Type::from(258).is_defined());
         assert!(Type::SPF.is_defined());
         assert!(!Type::from(98).is_defined());
