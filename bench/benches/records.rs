@@ -2,7 +2,7 @@ use criterion::{criterion_group, criterion_main, Criterion};
 use rsdns::{
     message::reader::{MessageIterator, MessageReader},
     records::{
-        data::{Aaaa, Cname, Ns, A},
+        data::{Aaaa, Cname, Ns, Txt, A},
         Type,
     },
 };
@@ -49,6 +49,8 @@ fn read_records_ref(msg: &[u8]) -> usize {
             black_box(mr.record_data::<Ns>(m).unwrap());
         } else if t == Type::CNAME {
             black_box(mr.record_data::<Cname>(m).unwrap());
+        } else if t == Type::TXT {
+            black_box(mr.record_data::<Txt>(m).unwrap());
         } else {
             mr.skip_record_data(m).unwrap();
         }
@@ -67,6 +69,9 @@ pub fn records_benchmark(c: &mut Criterion) {
     c.bench_function("records_cname_chain", |b| {
         b.iter(|| read_records(black_box(&CNAME_CHAIN[..])))
     });
+    c.bench_function("records_txt_example_com", |b| {
+        b.iter(|| read_records(black_box(&TXT_EXAMPLE_COM[..])))
+    });
 
     c.bench_function("records_ref_a_docs_rs", |b| {
         b.iter(|| read_records_ref(black_box(&A_DOCS_RS[..])))
@@ -76,6 +81,9 @@ pub fn records_benchmark(c: &mut Criterion) {
     });
     c.bench_function("records_ref_cname_chain", |b| {
         b.iter(|| read_records_ref(black_box(&CNAME_CHAIN[..])))
+    });
+    c.bench_function("records_ref_txt_example_com", |b| {
+        b.iter(|| read_records_ref(black_box(&TXT_EXAMPLE_COM[..])))
     });
 
     let msgs: Vec<&[u8]> = [&BBC_COM[..], &CNAME_CHAIN[..]].repeat(32);
