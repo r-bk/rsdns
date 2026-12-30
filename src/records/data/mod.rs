@@ -126,6 +126,9 @@ pub use atma::*;
 mod nimrod;
 pub use nimrod::*;
 
+mod sink;
+pub use sink::*;
+
 mod rdata;
 pub use rdata::*;
 
@@ -281,4 +284,6 @@ pub enum RecordData {
     Nimloc(nimrod::Nimloc),
     /// ATM address.
     Atma(atma::Atma),
+    /// Kitchen sink, data of a structure that its coding names.
+    Sink(sink::Sink),
 }
