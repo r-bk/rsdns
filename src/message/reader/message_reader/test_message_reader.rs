@@ -1888,6 +1888,34 @@ const M60: [u8; 67] = [
     0x40, 0x00,                                                             // |@.|           65
 ];
 
+// ; <<>> NINFO query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     NINFO
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     NINFO  "closed" " until 9am"
+// example.com.            300    IN     NINFO  "open"
+#[rustfmt::skip]
+const M61: [u8; 76] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. NINFO IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x38, 0x00, 0x01,                                           // |..8..|        24
+    // Answer 1 header: ptr->12, type=56, class=1, ttl=300, rdlen=18
+    0xc0, 0x0c, 0x00, 0x38, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x12, // |...8.....,..| 29
+    // Answer 1 RDATA: "closed" " until 9am"
+    0x06, 0x63, 0x6c, 0x6f, 0x73, 0x65, 0x64, 0x0a, 0x20, 0x75, 0x6e, 0x74, // |.closed. unt| 41
+    0x69, 0x6c, 0x20, 0x39, 0x61, 0x6d,                                     // |il 9am|       53
+    // Answer 2 header: ptr->12, type=56, class=1, ttl=300, rdlen=5
+    0xc0, 0x0c, 0x00, 0x38, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x05, // |...8.....,..| 59
+    // Answer 2 RDATA: "open"
+    0x04, 0x6f, 0x70, 0x65, 0x6e,                                           // |.open|        71
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -8690,6 +8718,113 @@ fn test_sink_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M60;
     msg[39..41].copy_from_slice(&[0x00, 0x01]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two NINFO answers of M61, in message order.
+fn m61_ninfo() -> Vec<Ninfo> {
+    vec![
+        Ninfo {
+            text: b"closed until 9am".to_vec(),
+        },
+        Ninfo {
+            text: b"open".to_vec(),
+        },
+    ]
+}
+
+// Reads the two NINFO answers of M61 with MessageReader, record header
+// first and record data second, and checks the fields of each.
+#[test]
+fn test_ninfo_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M61[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::NINFO);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Ninfo>(header.marker())
+                .expect("failed to read NINFO record data"),
+        );
+    }
+
+    // the strings of the first answer are concatenated
+    assert_eq!(records, m61_ninfo());
+}
+
+// Reads M61 through the records iterator of MessageIterator and checks that it
+// returns every NINFO answer as RecordData::Ninfo.
+#[test]
+fn test_ninfo_records_iterator() {
+    let mi = MessageIterator::new(&M61[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the records are the NINFO answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::NINFO);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m61_ninfo().into_iter().map(RecordData::Ninfo).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M61 as a RecordSet, which selects the answers by the type that Ninfo
+// declares, and checks that it holds every NINFO answer.
+#[test]
+fn test_ninfo_record_set() {
+    // read the NINFO answers of M61 into a RecordSet
+    let rrset = RecordSet::<Ninfo>::from_msg(&M61[..]).expect("failed to read NINFO records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m61_ninfo());
+}
+
+// Simulates a malformed first NINFO answer by growing the length of its first
+// character-string to 18, one octet past the rdata, and checks that the records
+// iterator returns the error once and then stops.
+#[test]
+fn test_ninfo_records_iterator_malformed() {
+    // the length of the first character-string of the first answer is the octet
+    // at offset 41
+    let mut msg = M61;
+    msg[41] = 18;
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();

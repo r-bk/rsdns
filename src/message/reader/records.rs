@@ -382,6 +382,15 @@ impl<'a> Records<'a> {
                     ),
                     Type::ATMA => rrr!(self, Type::ATMA, Atma, domain_name_pos, rclass, ttl, rdlen),
                     Type::SINK => rrr!(self, Type::SINK, Sink, domain_name_pos, rclass, ttl, rdlen),
+                    Type::NINFO => rrr!(
+                        self,
+                        Type::NINFO,
+                        Ninfo,
+                        domain_name_pos,
+                        rclass,
+                        ttl,
+                        rdlen
+                    ),
                     _ => {
                         self.cursor.skip(rdlen)?;
                         self.section_tracker
