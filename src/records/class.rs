@@ -13,7 +13,7 @@ const RFC3597_PFX: &str = "CLASS";
 
 #[rustfmt::skip]
 static NAMES: [&str; 256] = [
-    "", "IN", "CS", "CH", "HS", "", "", "", "", "", "", "", "", "", "", "",
+    "", "IN", "", "CH", "HS", "", "", "", "", "", "", "", "", "", "", "",
     "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -33,7 +33,7 @@ static NAMES: [&str; 256] = [
 
 #[rustfmt::skip]
 static KNOWN: [u8; 256] = [
-    0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -111,8 +111,6 @@ pub struct Class(u16);
 impl Class {
     /// The internet class
     pub const IN: Class = Class::new(1);
-    /// The CSNET class (obsolete)
-    pub const CS: Class = Class::new(2);
     /// The CHAOS class
     pub const CH: Class = Class::new(3);
     /// Hesiod
@@ -122,7 +120,7 @@ impl Class {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Class; 5] = [Self::IN, Self::CS, Self::CH, Self::HS, Self::ANY];
+    pub const VALUES: [Class; 4] = [Self::IN, Self::CH, Self::HS, Self::ANY];
 
     #[inline]
     const fn new(c: u16) -> Self {
@@ -224,7 +222,6 @@ impl Class {
         match name.len() {
             2 => match name {
                 "IN" => Ok(Self::IN),
-                "CS" => Ok(Self::CS),
                 "CH" => Ok(Self::CH),
                 "HS" => Ok(Self::HS),
                 _ => kind::UNKNOWN_CLASS_NAME.into(),
@@ -376,7 +373,6 @@ mod test {
             match class {
                 Class::IN => assert_eq!(Class::IN.name(), Some(*name)),
                 Class::CH => assert_eq!(Class::CH.name(), Some(*name)),
-                Class::CS => assert_eq!(Class::CS.name(), Some(*name)),
                 Class::HS => assert_eq!(Class::HS.name(), Some(*name)),
                 Class::ANY => assert_eq!(Class::ANY.name(), Some(*name)),
                 _ => assert_eq!(class.name(), None),
@@ -387,10 +383,22 @@ mod test {
         assert_eq!(Class::from(u16::MAX).name(), None);
     }
 
+    // Exercises class 2, which IANA lists as unassigned and BIND does not
+    // name. Simulates reading the name CS and displaying the value 2.
+    #[test]
+    fn test_class_2_has_no_name() {
+        // the name CS is not read
+        assert!(Class::from_name("CS").is_err());
+        assert!(Class::from_str("CS").is_err());
+
+        // the value has no name and displays in the generic form
+        assert_eq!(Class::from(2).name(), None);
+        assert_eq!(Class::from(2).to_string(), "CLASS2");
+    }
+
     #[test]
     fn test_from_name() {
         assert_eq!(Class::from_name("IN").unwrap(), Class::IN);
-        assert_eq!(Class::from_name("CS").unwrap(), Class::CS);
         assert_eq!(Class::from_name("CH").unwrap(), Class::CH);
         assert_eq!(Class::from_name("HS").unwrap(), Class::HS);
         assert_eq!(Class::from_name("ANY").unwrap(), Class::ANY);
@@ -407,7 +415,6 @@ mod test {
     #[cfg_attr(miri, ignore)]
     fn test_from_str() {
         assert_eq!(Class::from_str("IN").unwrap(), Class::IN);
-        assert_eq!(Class::from_str("CS").unwrap(), Class::CS);
         assert_eq!(Class::from_str("CH").unwrap(), Class::CH);
         assert_eq!(Class::from_str("HS").unwrap(), Class::HS);
         assert_eq!(Class::from_str("ANY").unwrap(), Class::ANY);
@@ -432,7 +439,6 @@ mod test {
     #[cfg_attr(miri, ignore)]
     fn test_is_defined() {
         assert!(Class::IN.is_defined());
-        assert!(Class::CS.is_defined());
         assert!(Class::CH.is_defined());
         assert!(Class::HS.is_defined());
         assert!(Class::ANY.is_defined());
