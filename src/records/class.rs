@@ -13,7 +13,7 @@ const RFC3597_PFX: &str = "CLASS";
 
 #[rustfmt::skip]
 static NAMES: [&str; 256] = [
-    "", "IN", "", "CH", "HS", "", "", "", "", "", "", "", "", "", "", "",
+    "RESERVED0", "IN", "", "CH", "HS", "", "", "", "", "", "", "", "", "", "", "",
     "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -28,12 +28,12 @@ static NAMES: [&str; 256] = [
     "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "ANY",
+    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "NONE", "ANY",
 ];
 
 #[rustfmt::skip]
 static KNOWN: [u8; 256] = [
-    0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -48,7 +48,7 @@ static KNOWN: [u8; 256] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1,
 ];
 
 /// DNS record class.
@@ -85,7 +85,7 @@ static KNOWN: [u8; 256] = [
 /// // Class name is queried in constant time
 /// assert_eq!(Class::IN.name(), Some("IN"));
 /// assert_eq!(Class::ANY.name(), Some("ANY"));
-/// assert_eq!(Class::from(0).name(), None);
+/// assert_eq!(Class::from(5).name(), None);
 ///
 /// // Class numerical value can be obtained as u16
 /// assert_eq!(Class::IN.value(), 1);
@@ -109,18 +109,31 @@ static KNOWN: [u8; 256] = [
 pub struct Class(u16);
 
 impl Class {
+    /// The reserved class 0
+    pub const RESERVED0: Class = Class::new(0);
     /// The internet class
     pub const IN: Class = Class::new(1);
     /// The CHAOS class
     pub const CH: Class = Class::new(3);
     /// Hesiod
     pub const HS: Class = Class::new(4);
+    /// No class, in an update request ([RFC 2136 section 2.4])
+    ///
+    /// [RFC 2136 section 2.4]: https://www.rfc-editor.org/rfc/rfc2136.html#section-2.4
+    pub const NONE: Class = Class::new(254);
     /// Any class (*)
     pub const ANY: Class = Class::new(255);
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Class; 4] = [Self::IN, Self::CH, Self::HS, Self::ANY];
+    pub const VALUES: [Class; 6] = [
+        Self::RESERVED0,
+        Self::IN,
+        Self::CH,
+        Self::HS,
+        Self::NONE,
+        Self::ANY,
+    ];
 
     #[inline]
     const fn new(c: u16) -> Self {
@@ -138,7 +151,7 @@ impl Class {
     /// ```rust
     /// # use rsdns::records::Class;
     /// assert_eq!(Class::IN.name(), Some("IN"));
-    /// assert_eq!(Class::from(0).name(), None);
+    /// assert_eq!(Class::from(5).name(), None);
     /// ```
     ///
     /// [RFC3597 section 5]: https://www.rfc-editor.org/rfc/rfc3597.html#section-5
@@ -230,6 +243,14 @@ impl Class {
                 "ANY" => Ok(Self::ANY),
                 _ => kind::UNKNOWN_CLASS_NAME.into(),
             },
+            4 => match name {
+                "NONE" => Ok(Self::NONE),
+                _ => kind::UNKNOWN_CLASS_NAME.into(),
+            },
+            9 => match name {
+                "RESERVED0" => Ok(Self::RESERVED0),
+                _ => kind::UNKNOWN_CLASS_NAME.into(),
+            },
             _ => kind::UNKNOWN_CLASS_NAME.into(),
         }
     }
@@ -269,7 +290,7 @@ impl Display for Class {
     /// ```rust
     /// # use rsdns::records::Class;
     /// assert_eq!(format!("{}", Class::IN), "IN");
-    /// assert_eq!(format!("{}", Class::from(0)), "CLASS0");
+    /// assert_eq!(format!("{}", Class::from(5)), "CLASS5");
     /// assert_eq!(Class::CH.to_string(), "CH");
     /// ```
     ///
@@ -371,9 +392,11 @@ mod test {
         for (i, name) in NAMES.iter().enumerate() {
             let class = Class::from(i as u16);
             match class {
+                Class::RESERVED0 => assert_eq!(Class::RESERVED0.name(), Some(*name)),
                 Class::IN => assert_eq!(Class::IN.name(), Some(*name)),
                 Class::CH => assert_eq!(Class::CH.name(), Some(*name)),
                 Class::HS => assert_eq!(Class::HS.name(), Some(*name)),
+                Class::NONE => assert_eq!(Class::NONE.name(), Some(*name)),
                 Class::ANY => assert_eq!(Class::ANY.name(), Some(*name)),
                 _ => assert_eq!(class.name(), None),
             }
@@ -381,6 +404,21 @@ mod test {
 
         // a value past the table
         assert_eq!(Class::from(u16::MAX).name(), None);
+    }
+
+    // Exercises the classes 0 and 254, which BIND names RESERVED0 and NONE.
+    // Simulates displaying the values and reading the names back.
+    #[test]
+    fn test_reserved0_and_none() {
+        // the values display as their names
+        assert_eq!(Class::from(0).to_string(), "RESERVED0");
+        assert_eq!(Class::from(254).to_string(), "NONE");
+
+        // the names and the generic forms read back as the values
+        assert_eq!(Class::from_str("RESERVED0").unwrap(), Class::from(0));
+        assert_eq!(Class::from_str("CLASS0").unwrap(), Class::from(0));
+        assert_eq!(Class::from_str("NONE").unwrap(), Class::from(254));
+        assert_eq!(Class::from_str("CLASS254").unwrap(), Class::from(254));
     }
 
     // Exercises class 2, which IANA lists as unassigned and BIND does not
@@ -401,6 +439,8 @@ mod test {
         assert_eq!(Class::from_name("IN").unwrap(), Class::IN);
         assert_eq!(Class::from_name("CH").unwrap(), Class::CH);
         assert_eq!(Class::from_name("HS").unwrap(), Class::HS);
+        assert_eq!(Class::from_name("NONE").unwrap(), Class::NONE);
+        assert_eq!(Class::from_name("RESERVED0").unwrap(), Class::RESERVED0);
         assert_eq!(Class::from_name("ANY").unwrap(), Class::ANY);
 
         for (i, name) in NAMES.iter().enumerate() {
@@ -417,6 +457,8 @@ mod test {
         assert_eq!(Class::from_str("IN").unwrap(), Class::IN);
         assert_eq!(Class::from_str("CH").unwrap(), Class::CH);
         assert_eq!(Class::from_str("HS").unwrap(), Class::HS);
+        assert_eq!(Class::from_str("NONE").unwrap(), Class::NONE);
+        assert_eq!(Class::from_str("RESERVED0").unwrap(), Class::RESERVED0);
         assert_eq!(Class::from_str("ANY").unwrap(), Class::ANY);
 
         for (i, name) in NAMES.iter().enumerate() {
@@ -441,6 +483,8 @@ mod test {
         assert!(Class::IN.is_defined());
         assert!(Class::CH.is_defined());
         assert!(Class::HS.is_defined());
+        assert!(Class::NONE.is_defined());
+        assert!(Class::RESERVED0.is_defined());
         assert!(Class::ANY.is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
