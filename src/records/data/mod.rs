@@ -33,6 +33,9 @@ pub use rfc2535::*;
 mod rfc2782;
 pub use rfc2782::*;
 
+mod rfc2874;
+pub use rfc2874::*;
+
 mod rfc3123;
 pub use rfc3123::*;
 
@@ -247,4 +250,6 @@ pub enum RecordData {
     Sig(rfc2535::Sig),
     /// Next domain.
     Nxt(rfc2535::Nxt),
+    /// IPv6 address, as a suffix and the name of the records that give the prefix.
+    A6(rfc2874::A6),
 }

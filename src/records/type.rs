@@ -16,7 +16,7 @@ const RFC3597_PFX: &str = "TYPE";
 static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
     /*  1 */ "TXT", "RP", "AFSDB", "X25", "ISDN", "RT", "NSAP", "NSAP-PTR", "SIG", "KEY", "PX", "GPOS", "AAAA", "LOC", "NXT", "",
-    /*  2 */ "", "SRV", "", "NAPTR", "KX", "CERT", "", "DNAME", "", "OPT", "APL", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC",
+    /*  2 */ "", "SRV", "", "NAPTR", "KX", "CERT", "A6", "DNAME", "", "OPT", "APL", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC",
     /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "HIP", "", "", "", "CDS", "CDNSKEY", "OPENPGPKEY", "CSYNC", "ZONEMD",
     /*  4 */ "SVCB", "HTTPS", "DSYNC", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -37,7 +37,7 @@ static NAMES: [&str; 272] = [
 static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0,
-    0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1,
+    0, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1,
     1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -230,6 +230,10 @@ impl Type {
     /// [RFC 4398 section 2](https://www.rfc-editor.org/rfc/rfc4398.html#section-2)
     pub const CERT: Type = Type::new(37);
 
+    /// IPv6 address (obsolete - use [`Type::AAAA`])
+    /// [RFC 2874 section 3.1](https://www.rfc-editor.org/rfc/rfc2874.html#section-3.1)
+    pub const A6: Type = Type::new(38);
+
     /// subtree redirection
     /// [RFC 6672 section 2.1](https://www.rfc-editor.org/rfc/rfc6672.html#section-2.1)
     pub const DNAME: Type = Type::new(39);
@@ -407,7 +411,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 79] = [
+    pub const VALUES: [Type; 80] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -442,6 +446,7 @@ impl Type {
         Self::NAPTR,
         Self::KX,
         Self::CERT,
+        Self::A6,
         Self::DNAME,
         Self::OPT,
         Self::APL,
@@ -605,6 +610,7 @@ impl Type {
                 "KX" => Ok(Type::KX),
                 "LP" => Ok(Type::LP),
                 "RT" => Ok(Type::RT),
+                "A6" => Ok(Type::A6),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             3 => match name {
@@ -720,8 +726,9 @@ impl Type {
     /// Checks if the data of a record of this type in class `rclass` has the
     /// format that *rsdns* reads for the type.
     ///
-    /// The RFCs of a few types define them in class `IN` alone: `A`, `AAAA`,
-    /// `APL`, `DHCID`, `HTTPS`, `KX`, `NSAP`, `PX`, `SRV`, `SVCB` and `WKS`.
+    /// The RFCs of a few types define them in class `IN` alone: `A`, `A6`,
+    /// `AAAA`, `APL`, `DHCID`, `HTTPS`, `KX`, `NSAP`, `PX`, `SRV`, `SVCB` and
+    /// `WKS`.
     /// This method returns `false` for these types in other classes, and
     /// `true` otherwise, also for a type whose records *rsdns* skips for
     /// another reason, such as an unknown type.
@@ -746,6 +753,7 @@ impl Type {
     pub fn is_read_in(self, rclass: Class) -> bool {
         match self {
             Type::A
+            | Type::A6
             | Type::AAAA
             | Type::APL
             | Type::DHCID
@@ -863,6 +871,7 @@ mod tests {
     fn test_is_read_in() {
         let in_only = [
             Type::A,
+            Type::A6,
             Type::AAAA,
             Type::APL,
             Type::DHCID,
@@ -970,6 +979,7 @@ mod tests {
         assert_eq!(Type::NSAP_PTR.name(), Some("NSAP-PTR"));
         assert_eq!(Type::SIG.name(), Some("SIG"));
         assert_eq!(Type::NXT.name(), Some("NXT"));
+        assert_eq!(Type::A6.name(), Some("A6"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -1054,6 +1064,7 @@ mod tests {
                 Type::NSAP_PTR => assert_eq!(Type::NSAP_PTR.name(), Some(*name)),
                 Type::SIG => assert_eq!(Type::SIG.name(), Some(*name)),
                 Type::NXT => assert_eq!(Type::NXT.name(), Some(*name)),
+                Type::A6 => assert_eq!(Type::A6.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -1203,6 +1214,8 @@ mod tests {
         assert!(Type::from_name("sig").is_err());
         assert_eq!(Type::from_name("NXT").unwrap(), Type::NXT);
         assert!(Type::from_name("nxt").is_err());
+        assert_eq!(Type::from_name("A6").unwrap(), Type::A6);
+        assert!(Type::from_name("a6").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1350,6 +1363,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE24").unwrap(), Type::SIG);
         assert_eq!(Type::from_str("NXT").unwrap(), Type::NXT);
         assert_eq!(Type::from_str("TYPE30").unwrap(), Type::NXT);
+        assert_eq!(Type::from_str("A6").unwrap(), Type::A6);
+        assert_eq!(Type::from_str("TYPE38").unwrap(), Type::A6);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1418,7 +1433,7 @@ mod tests {
         assert!(Type::LOC.is_defined());
         assert!(Type::NXT.is_defined());
         assert!(Type::CERT.is_defined());
-        assert!(!Type::from(38).is_defined());
+        assert!(Type::A6.is_defined());
         assert!(Type::DNAME.is_defined());
         assert!(!Type::from(40).is_defined());
         assert!(Type::IPSECKEY.is_defined());
