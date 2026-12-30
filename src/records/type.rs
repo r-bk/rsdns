@@ -15,7 +15,7 @@ const RFC3597_PFX: &str = "TYPE";
 #[rustfmt::skip]
 static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
-    /*  1 */ "TXT", "RP", "AFSDB", "", "", "", "NSAP", "", "", "KEY", "PX", "GPOS", "AAAA", "LOC", "", "",
+    /*  1 */ "TXT", "RP", "AFSDB", "X25", "", "", "NSAP", "", "", "KEY", "PX", "GPOS", "AAAA", "LOC", "", "",
     /*  2 */ "", "SRV", "", "NAPTR", "KX", "CERT", "", "DNAME", "", "OPT", "APL", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC",
     /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "HIP", "", "", "", "CDS", "CDNSKEY", "OPENPGPKEY", "CSYNC", "ZONEMD",
     /*  4 */ "SVCB", "HTTPS", "DSYNC", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -36,7 +36,7 @@ static NAMES: [&str; 272] = [
 #[rustfmt::skip]
 static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-    1, 1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 0,
+    1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 0,
     0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1,
     1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -165,6 +165,10 @@ impl Type {
     /// AFS database location
     /// [RFC 1183 section 1](https://www.rfc-editor.org/rfc/rfc1183.html#section-1)
     pub const AFSDB: Type = Type::new(18);
+
+    /// X.25 PSDN address
+    /// [RFC 1183 section 3.1](https://www.rfc-editor.org/rfc/rfc1183.html#section-3.1)
+    pub const X25: Type = Type::new(19);
 
     /// NSAP address
     /// [RFC 1706 section 5](https://www.rfc-editor.org/rfc/rfc1706.html#section-5)
@@ -383,7 +387,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 73] = [
+    pub const VALUES: [Type; 74] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -402,6 +406,7 @@ impl Type {
         Self::TXT,
         Self::RP,
         Self::AFSDB,
+        Self::X25,
         Self::NSAP,
         Self::KEY,
         Self::PX,
@@ -597,6 +602,7 @@ impl Type {
                 "L64" => Ok(Type::L64),
                 "UID" => Ok(Type::UID),
                 "GID" => Ok(Type::GID),
+                "X25" => Ok(Type::X25),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             4 => match name {
@@ -928,6 +934,7 @@ mod tests {
         assert_eq!(Type::UID.name(), Some("UID"));
         assert_eq!(Type::GID.name(), Some("GID"));
         assert_eq!(Type::UNSPEC.name(), Some("UNSPEC"));
+        assert_eq!(Type::X25.name(), Some("X25"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -1006,6 +1013,7 @@ mod tests {
                 Type::UID => assert_eq!(Type::UID.name(), Some(*name)),
                 Type::GID => assert_eq!(Type::GID.name(), Some(*name)),
                 Type::UNSPEC => assert_eq!(Type::UNSPEC.name(), Some(*name)),
+                Type::X25 => assert_eq!(Type::X25.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -1143,6 +1151,8 @@ mod tests {
         assert!(Type::from_name("gid").is_err());
         assert_eq!(Type::from_name("UNSPEC").unwrap(), Type::UNSPEC);
         assert!(Type::from_name("unspec").is_err());
+        assert_eq!(Type::from_name("X25").unwrap(), Type::X25);
+        assert!(Type::from_name("x25").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1278,6 +1288,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE102").unwrap(), Type::GID);
         assert_eq!(Type::from_str("UNSPEC").unwrap(), Type::UNSPEC);
         assert_eq!(Type::from_str("TYPE103").unwrap(), Type::UNSPEC);
+        assert_eq!(Type::from_str("X25").unwrap(), Type::X25);
+        assert_eq!(Type::from_str("TYPE19").unwrap(), Type::X25);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1356,7 +1368,7 @@ mod tests {
         assert!(Type::OPENPGPKEY.is_defined());
         assert!(Type::URI.is_defined());
         assert!(Type::AFSDB.is_defined());
-        assert!(!Type::from(19).is_defined());
+        assert!(Type::X25.is_defined());
         assert!(Type::NSAP.is_defined());
         assert!(!Type::from(23).is_defined());
         assert!(Type::KEY.is_defined());

@@ -54,6 +54,27 @@ impl RrDataReader<Rp> for Cursor<'_> {
     }
 }
 
+/// X.25 PSDN address.
+///
+/// [RFC 1183 section 3.1](https://www.rfc-editor.org/rfc/rfc1183.html#section-3.1)
+#[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
+pub struct X25 {
+    /// A character-string with the address of the owner in the X.121 numbering plan of a
+    /// public switched data network: decimal digits that start with the four digits of the
+    /// network identification code; this is not checked.
+    pub psdn_address: Vec<u8>,
+}
+
+rr_data!(X25, Type::X25);
+
+impl RrDataReader<X25> for Cursor<'_> {
+    fn read_rr_data(&mut self, _rd_len: usize) -> Result<X25> {
+        Ok(X25 {
+            psdn_address: self.read_character_string()?,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,6 +223,51 @@ mod tests {
                 mbox_dname: Name::from_str("louie.umd.edu.").unwrap(),
                 txt_dname: Name::from_str("LAM1.umd.edu.").unwrap(),
             }
+        );
+    }
+
+    // The X25 rdata of 311061700956, the example of RFC 1183 section 3.1,
+    // followed by the bytes of a valid X25 record, standing for the record
+    // that follows in a message. A parser that ignores the rdata length would
+    // read them.
+    const X25_NEXT: &[u8] = b"\x0c311061700956\x0c234219200300";
+
+    // The length of the X25 rdata at the start of X25_NEXT.
+    const X25_LEN: usize = 13;
+
+    // Parses the X25 data of the first rd_len bytes of buf.
+    fn read_x25(buf: &[u8], rd_len: usize) -> Result<X25> {
+        Cursor::new(buf).read_rdata(rd_len)
+    }
+
+    // The PSDN address takes the octets up to the rdata length, and none of
+    // the octets past it.
+    #[test]
+    fn test_x25() {
+        let x25 = read_x25(X25_NEXT, X25_LEN).expect("failed to read X25 record data");
+        assert_eq!(
+            x25,
+            X25 {
+                psdn_address: b"311061700956".to_vec(),
+            }
+        );
+    }
+
+    // An rdata that ends before the PSDN address or inside it fails.
+    #[test]
+    fn test_x25_truncated() {
+        for rd_len in [0, 1, X25_LEN - 1] {
+            assert!(
+                matches!(read_x25(X25_NEXT, rd_len), Err(e) if e.kind() == kind::END_OF_WINDOW)
+            );
+        }
+    }
+
+    // An rdata that holds an octet past the PSDN address fails.
+    #[test]
+    fn test_x25_trailing_octet() {
+        assert!(
+            matches!(read_x25(X25_NEXT, X25_LEN + 1), Err(e) if e.kind() == kind::CURSOR_WINDOW)
         );
     }
 }

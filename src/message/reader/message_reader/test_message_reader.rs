@@ -1467,6 +1467,35 @@ const M45: [u8; 139] = [
     0x6d, 0x70, 0x2d, 0x68, 0x69, 0x6e, 0x74, 0x3d, 0x31,                   // |mp-hint=1|    130
 ];
 
+// ; <<>> X25 query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     X25
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     X25    "311061700956"
+// example.com.            300    IN     X25    "234219200300"
+#[rustfmt::skip]
+const M46: [u8; 79] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. X25 IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x13, 0x00, 0x01,                                           // |.....|        24
+    // Answer 1 header: ptr->12, type=19, class=1, ttl=300, rdlen=13
+    0xc0, 0x0c, 0x00, 0x13, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x0d, // |.........,..| 29
+    // Answer 1 RDATA: 311061700956, the example of RFC 1183 section 3.1
+    0x0c, 0x33, 0x31, 0x31, 0x30, 0x36, 0x31, 0x37, 0x30, 0x30, 0x39, 0x35, // |.31106170095| 41
+    0x36,                                                                   // |6|            53
+    // Answer 2 header: ptr->12, type=19, class=1, ttl=300, rdlen=13
+    0xc0, 0x0c, 0x00, 0x13, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x0d, // |.........,..| 54
+    // Answer 2 RDATA: 234219200300
+    0x0c, 0x32, 0x33, 0x34, 0x32, 0x31, 0x39, 0x32, 0x30, 0x30, 0x33, 0x30, // |.23421920030| 66
+    0x30,                                                                   // |0|            78
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -6626,6 +6655,112 @@ fn test_resinfo_record_set() {
 fn test_resinfo_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M45;
+    msg[39..41].copy_from_slice(&[0x00, 0x05]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two X25 answers of M46, in message order.
+fn m46_x25() -> Vec<X25> {
+    vec![
+        X25 {
+            psdn_address: b"311061700956".to_vec(),
+        },
+        X25 {
+            psdn_address: b"234219200300".to_vec(),
+        },
+    ]
+}
+
+// Reads the two X25 answers of M46 with MessageReader, record header
+// first and record data second, and checks the fields of each.
+#[test]
+fn test_x25_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M46[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::X25);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<X25>(header.marker())
+                .expect("failed to read X25 record data"),
+        );
+    }
+
+    // both addresses keep their digits in message order
+    assert_eq!(records, m46_x25());
+}
+
+// Reads M46 through the records iterator of MessageIterator and checks that it
+// returns every X25 answer as RecordData::X25.
+#[test]
+fn test_x25_records_iterator() {
+    let mi = MessageIterator::new(&M46[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the records are the X25 answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::X25);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m46_x25().into_iter().map(RecordData::X25).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M46 as a RecordSet, which selects the answers by the type that X25
+// declares, and checks that it holds every X25 answer.
+#[test]
+fn test_x25_record_set() {
+    // read the X25 answers of M46 into a RecordSet
+    let rrset = RecordSet::<X25>::from_msg(&M46[..]).expect("failed to read X25 records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m46_x25());
+}
+
+// Simulates a malformed first X25 answer by shrinking its rdata length to 5,
+// which cuts the PSDN address short, and checks that the records iterator
+// returns the error once and then stops.
+#[test]
+fn test_x25_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M46;
     msg[39..41].copy_from_slice(&[0x00, 0x05]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
