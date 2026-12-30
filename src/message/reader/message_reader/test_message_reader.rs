@@ -1975,6 +1975,33 @@ const M63: [u8; 84] = [
     0x30, 0x30, 0x30,                                                       // |000|          81
 ];
 
+// ; <<>> RKEY query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     RKEY
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     RKEY   0 1 15 AQIDBA==
+// example.com.            300    IN     RKEY   0 1 13 BQYHCAk=
+#[rustfmt::skip]
+const M64: [u8; 70] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. RKEY IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x39, 0x00, 0x01,                                           // |..9..|        24
+    // Answer 1 header: ptr->12, type=57, class=1, ttl=300, rdlen=8
+    0xc0, 0x0c, 0x00, 0x39, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x08, // |...9.....,..| 29
+    // Answer 1 RDATA: 0 1 15 AQIDBA==
+    0x00, 0x00, 0x01, 0x0f, 0x01, 0x02, 0x03, 0x04,                         // |........|     41
+    // Answer 2 header: ptr->12, type=57, class=1, ttl=300, rdlen=9
+    0xc0, 0x0c, 0x00, 0x39, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x09, // |...9.....,..| 49
+    // Answer 2 RDATA: 0 1 13 BQYHCAk=
+    0x00, 0x00, 0x01, 0x0d, 0x05, 0x06, 0x07, 0x08, 0x09,                   // |.........|    61
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -9098,6 +9125,118 @@ fn test_wallet_records_iterator_malformed() {
     // at offset 41
     let mut msg = M63;
     msg[41] = 16;
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two RKEY answers of M64, in message order.
+fn m64_rkey() -> Vec<Rkey> {
+    vec![
+        Rkey {
+            flags: 0,
+            protocol: 1,
+            algorithm: DnssecAlgorithm::ED25519,
+            public_key: vec![1, 2, 3, 4],
+        },
+        Rkey {
+            flags: 0,
+            protocol: 1,
+            algorithm: DnssecAlgorithm::ECDSAP256SHA256,
+            public_key: vec![5, 6, 7, 8, 9],
+        },
+    ]
+}
+
+// Reads the two RKEY answers of M64 with MessageReader, record header
+// first and record data second, and checks the fields of each.
+#[test]
+fn test_rkey_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M64[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::RKEY);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Rkey>(header.marker())
+                .expect("failed to read RKEY record data"),
+        );
+    }
+
+    // both answers keep their algorithms and keys
+    assert_eq!(records, m64_rkey());
+}
+
+// Reads M64 through the records iterator of MessageIterator and checks that it
+// returns every RKEY answer as RecordData::Rkey.
+#[test]
+fn test_rkey_records_iterator() {
+    let mi = MessageIterator::new(&M64[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the records are the RKEY answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::RKEY);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m64_rkey().into_iter().map(RecordData::Rkey).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M64 as a RecordSet, which selects the answers by the type that Rkey
+// declares, and checks that it holds every RKEY answer.
+#[test]
+fn test_rkey_record_set() {
+    // read the RKEY answers of M64 into a RecordSet
+    let rrset = RecordSet::<Rkey>::from_msg(&M64[..]).expect("failed to read RKEY records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m64_rkey());
+}
+
+// Simulates a malformed first RKEY answer by shrinking its rdata length to 4,
+// which leaves no key, and checks that the records iterator returns the error
+// once and then stops.
+#[test]
+fn test_rkey_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M64;
+    msg[39..41].copy_from_slice(&[0x00, 0x04]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();

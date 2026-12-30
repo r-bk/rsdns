@@ -17,7 +17,7 @@ static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
     /*  1 */ "TXT", "RP", "AFSDB", "X25", "ISDN", "RT", "NSAP", "NSAP-PTR", "SIG", "KEY", "PX", "GPOS", "AAAA", "LOC", "NXT", "EID",
     /*  2 */ "NIMLOC", "SRV", "ATMA", "NAPTR", "KX", "CERT", "A6", "DNAME", "SINK", "OPT", "APL", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC",
-    /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "HIP", "NINFO", "", "", "CDS", "CDNSKEY", "OPENPGPKEY", "CSYNC", "ZONEMD",
+    /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "HIP", "NINFO", "RKEY", "", "CDS", "CDNSKEY", "OPENPGPKEY", "CSYNC", "ZONEMD",
     /*  4 */ "SVCB", "HTTPS", "DSYNC", "HHIT", "BRID", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  6 */ "", "", "", "SPF", "UINFO", "UID", "GID", "UNSPEC", "NID", "L32", "L64", "LP", "EUI48", "EUI64", "", "",
@@ -38,7 +38,7 @@ static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-    1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0,
@@ -313,6 +313,10 @@ impl Type {
     /// [draft-reid-dnsext-zs-01 section 5](https://datatracker.ietf.org/doc/html/draft-reid-dnsext-zs-01#section-5)
     pub const NINFO: Type = Type::new(56);
 
+    /// resource key
+    /// [draft-reid-dnsext-rkey-00 section 3](https://datatracker.ietf.org/doc/html/draft-reid-dnsext-rkey-00#section-3)
+    pub const RKEY: Type = Type::new(57);
+
     /// child DS
     /// [RFC 7344 section 3.1](https://www.rfc-editor.org/rfc/rfc7344.html#section-3.1)
     pub const CDS: Type = Type::new(59);
@@ -455,7 +459,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 91] = [
+    pub const VALUES: [Type; 92] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -511,6 +515,7 @@ impl Type {
         Self::SMIMEA,
         Self::HIP,
         Self::NINFO,
+        Self::RKEY,
         Self::CDS,
         Self::CDNSKEY,
         Self::OPENPGPKEY,
@@ -718,6 +723,7 @@ impl Type {
                 "BRID" => Ok(Type::BRID),
                 "ATMA" => Ok(Type::ATMA),
                 "SINK" => Ok(Type::SINK),
+                "RKEY" => Ok(Type::RKEY),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             5 => match name {
@@ -1067,6 +1073,7 @@ mod tests {
         assert_eq!(Type::NINFO.name(), Some("NINFO"));
         assert_eq!(Type::AVC.name(), Some("AVC"));
         assert_eq!(Type::WALLET.name(), Some("WALLET"));
+        assert_eq!(Type::RKEY.name(), Some("RKEY"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -1162,6 +1169,7 @@ mod tests {
                 Type::NINFO => assert_eq!(Type::NINFO.name(), Some(*name)),
                 Type::AVC => assert_eq!(Type::AVC.name(), Some(*name)),
                 Type::WALLET => assert_eq!(Type::WALLET.name(), Some(*name)),
+                Type::RKEY => assert_eq!(Type::RKEY.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -1335,6 +1343,8 @@ mod tests {
         assert!(Type::from_name("avc").is_err());
         assert_eq!(Type::from_name("WALLET").unwrap(), Type::WALLET);
         assert!(Type::from_name("wallet").is_err());
+        assert_eq!(Type::from_name("RKEY").unwrap(), Type::RKEY);
+        assert!(Type::from_name("rkey").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1506,6 +1516,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE258").unwrap(), Type::AVC);
         assert_eq!(Type::from_str("WALLET").unwrap(), Type::WALLET);
         assert_eq!(Type::from_str("TYPE262").unwrap(), Type::WALLET);
+        assert_eq!(Type::from_str("RKEY").unwrap(), Type::RKEY);
+        assert_eq!(Type::from_str("TYPE57").unwrap(), Type::RKEY);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1602,6 +1614,7 @@ mod tests {
         assert!(Type::ZONEMD.is_defined());
         assert!(Type::HIP.is_defined());
         assert!(Type::NINFO.is_defined());
+        assert!(Type::RKEY.is_defined());
         assert!(Type::DSYNC.is_defined());
         assert!(Type::HHIT.is_defined());
         assert!(Type::BRID.is_defined());
