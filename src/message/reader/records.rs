@@ -411,6 +411,7 @@ impl<'a> Records<'a> {
                         ttl,
                         rdlen
                     ),
+                    Type::DOA => rrr!(self, Type::DOA, Doa, domain_name_pos, rclass, ttl, rdlen),
                     _ => {
                         self.cursor.skip(rdlen)?;
                         self.section_tracker

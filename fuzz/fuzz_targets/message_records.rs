@@ -113,6 +113,7 @@ fn read_record_data(mr: &mut MessageReader, marker: &RecordMarker) -> Result<()>
         Type::WALLET => mr.record_data::<Wallet>(marker).map(drop),
         Type::RKEY => mr.record_data::<Rkey>(marker).map(drop),
         Type::TALINK => mr.record_data::<Talink>(marker).map(drop),
+        Type::DOA => mr.record_data::<Doa>(marker).map(drop),
         Type::OPT => {
             for option in mr.edns_options_at(marker)? {
                 option.ok();
