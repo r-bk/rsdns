@@ -28,7 +28,7 @@ static NAMES: [&str; 256] = [
     "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "ANY",
+    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "NONE", "ANY",
 ];
 
 #[rustfmt::skip]
@@ -48,7 +48,7 @@ static KNOWN: [u8; 256] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1,
 ];
 
 /// DNS record class.
@@ -115,12 +115,16 @@ impl Class {
     pub const CH: Class = Class::new(3);
     /// Hesiod
     pub const HS: Class = Class::new(4);
+    /// No class, in an update request ([RFC 2136 section 1.3])
+    ///
+    /// [RFC 2136 section 1.3]: https://www.rfc-editor.org/rfc/rfc2136.html#section-1.3
+    pub const NONE: Class = Class::new(254);
     /// Any class (*)
     pub const ANY: Class = Class::new(255);
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Class; 4] = [Self::IN, Self::CH, Self::HS, Self::ANY];
+    pub const VALUES: [Class; 5] = [Self::IN, Self::CH, Self::HS, Self::NONE, Self::ANY];
 
     #[inline]
     const fn new(c: u16) -> Self {
@@ -228,6 +232,10 @@ impl Class {
             },
             3 => match name {
                 "ANY" => Ok(Self::ANY),
+                _ => kind::UNKNOWN_CLASS_NAME.into(),
+            },
+            4 => match name {
+                "NONE" => Ok(Self::NONE),
                 _ => kind::UNKNOWN_CLASS_NAME.into(),
             },
             _ => kind::UNKNOWN_CLASS_NAME.into(),
@@ -374,6 +382,7 @@ mod test {
                 Class::IN => assert_eq!(Class::IN.name(), Some(*name)),
                 Class::CH => assert_eq!(Class::CH.name(), Some(*name)),
                 Class::HS => assert_eq!(Class::HS.name(), Some(*name)),
+                Class::NONE => assert_eq!(Class::NONE.name(), Some(*name)),
                 Class::ANY => assert_eq!(Class::ANY.name(), Some(*name)),
                 _ => assert_eq!(class.name(), None),
             }
@@ -381,6 +390,18 @@ mod test {
 
         // a value past the table
         assert_eq!(Class::from(u16::MAX).name(), None);
+    }
+
+    // Exercises class 254, which RFC 2136 section 1.3 assigns to NONE.
+    // Simulates displaying the value and reading the name back.
+    #[test]
+    fn test_none() {
+        // the value displays as its name
+        assert_eq!(Class::from(254).to_string(), "NONE");
+
+        // the name and the generic form read back as the value
+        assert_eq!(Class::from_str("NONE").unwrap(), Class::from(254));
+        assert_eq!(Class::from_str("CLASS254").unwrap(), Class::from(254));
     }
 
     // Exercises class 2, which RFC 6895 section 3.2 leaves available for
@@ -401,6 +422,7 @@ mod test {
         assert_eq!(Class::from_name("IN").unwrap(), Class::IN);
         assert_eq!(Class::from_name("CH").unwrap(), Class::CH);
         assert_eq!(Class::from_name("HS").unwrap(), Class::HS);
+        assert_eq!(Class::from_name("NONE").unwrap(), Class::NONE);
         assert_eq!(Class::from_name("ANY").unwrap(), Class::ANY);
 
         for (i, name) in NAMES.iter().enumerate() {
@@ -417,6 +439,7 @@ mod test {
         assert_eq!(Class::from_str("IN").unwrap(), Class::IN);
         assert_eq!(Class::from_str("CH").unwrap(), Class::CH);
         assert_eq!(Class::from_str("HS").unwrap(), Class::HS);
+        assert_eq!(Class::from_str("NONE").unwrap(), Class::NONE);
         assert_eq!(Class::from_str("ANY").unwrap(), Class::ANY);
 
         for (i, name) in NAMES.iter().enumerate() {
@@ -441,6 +464,7 @@ mod test {
         assert!(Class::IN.is_defined());
         assert!(Class::CH.is_defined());
         assert!(Class::HS.is_defined());
+        assert!(Class::NONE.is_defined());
         assert!(Class::ANY.is_defined());
 
         for (i, name) in NAMES.iter().enumerate() {
