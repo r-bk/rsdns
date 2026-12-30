@@ -1,6 +1,7 @@
 use crate::{
     Result,
     bytes::{Cursor, RrDataReader},
+    errors::kind,
     records::Type,
 };
 
@@ -94,7 +95,7 @@ pub struct Sshfp {
     /// The algorithm of the fingerprint.
     pub fingerprint_type: SshfpFingerprintType,
 
-    /// The fingerprint of the public key.
+    /// The fingerprint of the public key, at least one octet.
     /// Its length depends on `fingerprint_type`; this is not checked.
     pub fingerprint: Vec<u8>,
 }
@@ -105,6 +106,9 @@ impl RrDataReader<Sshfp> for Cursor<'_> {
     fn read_rr_data(&mut self, _rd_len: usize) -> Result<Sshfp> {
         let algorithm = self.u8()?.into();
         let fingerprint_type = self.u8()?.into();
+        if self.is_empty() {
+            return kind::END_OF_BUFFER.into();
+        }
         let fingerprint_len = self.len();
         let fingerprint = self.slice(fingerprint_len)?.to_vec();
         Ok(Sshfp {
@@ -118,7 +122,6 @@ impl RrDataReader<Sshfp> for Cursor<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::errors::kind;
 
     // Every buffer below carries the bytes of a valid SSHFP record past the
     // rdata length under test, standing for the record that follows in a
@@ -136,20 +139,12 @@ mod tests {
         assert!(matches!(read(NEXT, 0), Err(e) if e.kind() == kind::END_OF_WINDOW));
     }
 
-    // An rdata of length 2 holds the algorithm and the fingerprint type, and
-    // an empty fingerprint, which BIND accepts for a fingerprint type it does
-    // not know. IANA assigns no fingerprint type 3.
+    // An rdata of length 2 holds the algorithm and the fingerprint type, but
+    // no fingerprint, which no message-digest algorithm outputs. IANA assigns
+    // no fingerprint type 3, so the type does not decide it.
     #[test]
-    fn test_empty_fingerprint() {
-        let sshfp = read(NEXT, 2).expect("failed to read SSHFP record data");
-        assert_eq!(
-            sshfp,
-            Sshfp {
-                algorithm: SshfpAlgorithm::ED25519,
-                fingerprint_type: SshfpFingerprintType::from(3),
-                fingerprint: Vec::new(),
-            }
-        );
+    fn test_no_fingerprint() {
+        assert!(matches!(read(NEXT, 2), Err(e) if e.kind() == kind::END_OF_WINDOW));
     }
 
     // The fingerprint takes the octets after the fingerprint type up to the
