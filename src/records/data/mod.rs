@@ -274,4 +274,6 @@ pub enum RecordData {
     Dlv(rfc4431::Dlv),
     /// Endpoint identifier.
     Eid(nimrod::Eid),
+    /// Nimrod locator.
+    Nimloc(nimrod::Nimloc),
 }
