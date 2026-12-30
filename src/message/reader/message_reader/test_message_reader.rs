@@ -1759,8 +1759,8 @@ const M55: [u8; 71] = [
 // ;example.com.                  IN     DLV
 //
 // ;; ANSWER SECTION:
-// example.com.            300    IN     DLV    12345 15 2 01020304
-// example.com.            300    IN     DLV    54321 13 2 0506070809
+// example.com.            300    IN     DLV    12345 15 253 01020304
+// example.com.            300    IN     DLV    54321 13 253 0506070809
 #[rustfmt::skip]
 const M56: [u8; 70] = [
     // Header (id=0x1234, qdcount=1, ancount=2)
@@ -1770,12 +1770,12 @@ const M56: [u8; 70] = [
     0x00, 0x80, 0x01, 0x00, 0x01,                                           // |.....|        24
     // Answer 1 header: ptr->12, type=32769, class=1, ttl=300, rdlen=8
     0xc0, 0x0c, 0x80, 0x01, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x08, // |.........,..| 29
-    // Answer 1 RDATA: 12345 15 2 01020304
-    0x30, 0x39, 0x0f, 0x02, 0x01, 0x02, 0x03, 0x04,                         // |09......|     41
+    // Answer 1 RDATA: 12345 15 253 01020304
+    0x30, 0x39, 0x0f, 0xfd, 0x01, 0x02, 0x03, 0x04,                         // |09......|     41
     // Answer 2 header: ptr->12, type=32769, class=1, ttl=300, rdlen=9
     0xc0, 0x0c, 0x80, 0x01, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x09, // |.........,..| 49
-    // Answer 2 RDATA: 54321 13 2 0506070809
-    0xd4, 0x31, 0x0d, 0x02, 0x05, 0x06, 0x07, 0x08, 0x09,                   // |.1.......|    61
+    // Answer 2 RDATA: 54321 13 253 0506070809
+    0xd4, 0x31, 0x0d, 0xfd, 0x05, 0x06, 0x07, 0x08, 0x09,                   // |.1.......|    61
 ];
 
 // ; <<>> EID query for example.com.
@@ -2070,8 +2070,8 @@ const M66: [u8; 106] = [
 // ;example.com.                  IN     TA
 //
 // ;; ANSWER SECTION:
-// example.com.            300    IN     TA     12345 15 2 01020304
-// example.com.            300    IN     TA     54321 13 2 0506070809
+// example.com.            300    IN     TA     12345 15 253 01020304
+// example.com.            300    IN     TA     54321 13 253 0506070809
 #[rustfmt::skip]
 const M67: [u8; 70] = [
     // Header (id=0x1234, qdcount=1, ancount=2)
@@ -2081,12 +2081,12 @@ const M67: [u8; 70] = [
     0x00, 0x80, 0x00, 0x00, 0x01,                                           // |.....|        24
     // Answer 1 header: ptr->12, type=32768, class=1, ttl=300, rdlen=8
     0xc0, 0x0c, 0x80, 0x00, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x08, // |.........,..| 29
-    // Answer 1 RDATA: 12345 15 2 01020304
-    0x30, 0x39, 0x0f, 0x02, 0x01, 0x02, 0x03, 0x04,                         // |09......|     41
+    // Answer 1 RDATA: 12345 15 253 01020304
+    0x30, 0x39, 0x0f, 0xfd, 0x01, 0x02, 0x03, 0x04,                         // |09......|     41
     // Answer 2 header: ptr->12, type=32768, class=1, ttl=300, rdlen=9
     0xc0, 0x0c, 0x80, 0x00, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x09, // |.........,..| 49
-    // Answer 2 RDATA: 54321 13 2 0506070809
-    0xd4, 0x31, 0x0d, 0x02, 0x05, 0x06, 0x07, 0x08, 0x09,                   // |.1.......|    61
+    // Answer 2 RDATA: 54321 13 253 0506070809
+    0xd4, 0x31, 0x0d, 0xfd, 0x05, 0x06, 0x07, 0x08, 0x09,                   // |.1.......|    61
 ];
 
 #[test]
@@ -8368,13 +8368,13 @@ fn m56_dlv() -> Vec<Dlv> {
         Dlv {
             key_tag: 12345,
             algorithm: DnssecAlgorithm::ED25519,
-            digest_type: DsDigestType::SHA256,
+            digest_type: DsDigestType::from(253),
             digest: vec![1, 2, 3, 4],
         },
         Dlv {
             key_tag: 54321,
             algorithm: DnssecAlgorithm::ECDSAP256SHA256,
-            digest_type: DsDigestType::SHA256,
+            digest_type: DsDigestType::from(253),
             digest: vec![5, 6, 7, 8, 9],
         },
     ]
@@ -9567,13 +9567,13 @@ fn m67_ta() -> Vec<Ta> {
         Ta {
             key_tag: 12345,
             algorithm: DnssecAlgorithm::ED25519,
-            digest_type: DsDigestType::SHA256,
+            digest_type: DsDigestType::from(253),
             digest: vec![1, 2, 3, 4],
         },
         Ta {
             key_tag: 54321,
             algorithm: DnssecAlgorithm::ECDSAP256SHA256,
-            digest_type: DsDigestType::SHA256,
+            digest_type: DsDigestType::from(253),
             digest: vec![5, 6, 7, 8, 9],
         },
     ]

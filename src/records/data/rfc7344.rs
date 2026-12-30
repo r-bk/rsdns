@@ -24,8 +24,9 @@ pub struct Cds {
     /// The algorithm of the digest.
     pub digest_type: DsDigestType,
 
-    /// The digest of the DNSKEY record, at least one octet.
-    /// Its length depends on `digest_type`; this is not checked.
+    /// The digest of the DNSKEY record, at least one octet. Its length is the
+    /// one that the RFC of `digest_type` fixes, such as 32 octets for
+    /// SHA-256, and any length for a digest type without one.
     pub digest: Vec<u8>,
 }
 
@@ -102,7 +103,7 @@ mod tests {
     fn test_cds_reads_as_ds() {
         // (rdata, what it is)
         let cases: &[(&[u8], &str)] = &[
-            (b"\x09\x43\x0d\x02\x01\x02", "a digest of 2 octets"),
+            (b"\x09\x43\x0d\xfd\x01\x02", "a digest of 2 octets"),
             (b"\x00\x00\x00\x00\x00", "the delete form 0 0 0 00"),
         ];
         for (rdata, what) in cases {
