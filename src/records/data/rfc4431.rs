@@ -22,8 +22,9 @@ pub struct Dlv {
     /// The algorithm of the digest.
     pub digest_type: DsDigestType,
 
-    /// The digest of the DNSKEY record, at least one octet.
-    /// Its length depends on `digest_type`; this is not checked.
+    /// The digest of the DNSKEY record, at least one octet. Its length is the
+    /// one that the RFC of `digest_type` fixes, such as 32 octets for
+    /// SHA-256, and any length for a digest type without one.
     pub digest: Vec<u8>,
 }
 
@@ -51,11 +52,11 @@ mod tests {
     use super::*;
     use crate::errors::kind;
 
-    // The DLV rdata of 12345 15 2 and a digest of four octets, followed by the
+    // The DLV rdata of 12345 15 253 and a digest of four octets, followed by the
     // bytes of a valid DLV record, standing for the record that follows in a
     // message. The digest runs to the end of the rdata, so a parser that
     // ignores the rdata length would read them as digest.
-    const NEXT: &[u8] = b"\x30\x39\x0f\x02\x01\x02\x03\x04\x30\x39\x0f\x02\x05";
+    const NEXT: &[u8] = b"\x30\x39\x0f\xfd\x01\x02\x03\x04\x30\x39\x0f\xfd\x05";
 
     // The length of the DLV rdata at the start of NEXT.
     const LEN: usize = 8;
@@ -75,7 +76,7 @@ mod tests {
             Dlv {
                 key_tag: 12345,
                 algorithm: DnssecAlgorithm::ED25519,
-                digest_type: DsDigestType::SHA256,
+                digest_type: DsDigestType::from(253),
                 digest: vec![1, 2, 3, 4],
             }
         );

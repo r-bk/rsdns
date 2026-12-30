@@ -137,6 +137,15 @@ impl DsDigestType {
             _ => None,
         }
     }
+
+    fn digest_len(self) -> Option<usize> {
+        match self {
+            Self::SHA1 => Some(20),
+            Self::SHA256 | Self::GOST_R_34_11_94 | Self::GOST_R_34_11_2012 | Self::SM3 => Some(32),
+            Self::SHA384 => Some(48),
+            _ => None,
+        }
+    }
 }
 
 registry!(DsDigestType, u8);
@@ -365,8 +374,9 @@ pub struct Ds {
     /// The algorithm of the digest.
     pub digest_type: DsDigestType,
 
-    /// The digest of the DNSKEY record, at least one octet.
-    /// Its length depends on `digest_type`; this is not checked.
+    /// The digest of the DNSKEY record, at least one octet. Its length is the
+    /// one that the RFC of `digest_type` fixes, such as 32 octets for
+    /// SHA-256, and any length for a digest type without one.
     pub digest: Vec<u8>,
 }
 
@@ -376,11 +386,17 @@ impl RrDataReader<Ds> for Cursor<'_> {
     fn read_rr_data(&mut self, _rd_len: usize) -> Result<Ds> {
         let key_tag = self.u16_be()?;
         let algorithm = self.u8()?.into();
-        let digest_type = self.u8()?.into();
+        let digest_type: DsDigestType = self.u8()?.into();
         if self.is_empty() {
             return kind::END_OF_BUFFER.into();
         }
         let digest_len = self.len();
+        if digest_type
+            .digest_len()
+            .is_some_and(|len| len != digest_len)
+        {
+            return kind::BAD_RECORD_DATA.into();
+        }
         let digest = self.slice(digest_len)?.to_vec();
         Ok(Ds {
             key_tag,
@@ -398,8 +414,10 @@ mod tests {
 
     // Every buffer below carries the bytes of a valid DS record past the
     // rdata length under test, standing for the record that follows in a
-    // message. A parser that ignores the rdata length would read them.
-    const NEXT: &[u8] = b"\x09\x43\x0d\x02\x01\x02\x03\x04\x05\x06\x07\x08";
+    // message. A parser that ignores the rdata length would read them. Its
+    // digest type, 253, is one of private use, whose digest length no RFC
+    // fixes.
+    const NEXT: &[u8] = b"\x09\x43\x0d\xfd\x01\x02\x03\x04\x05\x06\x07\x08";
 
     // Parses the DS data of the first rd_len bytes of buf.
     fn read(buf: &[u8], rd_len: usize) -> Result<Ds> {
@@ -430,10 +448,57 @@ mod tests {
             Ds {
                 key_tag: 2371,
                 algorithm: DnssecAlgorithm::ECDSAP256SHA256,
-                digest_type: DsDigestType::SHA256,
+                digest_type: DsDigestType::from(253),
                 digest: vec![0x01, 0x02],
             }
         );
+    }
+
+    // A digest of the length that the RFC of its digest type fixes reads,
+    // and one an octet shorter or longer fails. Simulates every digest type
+    // with such a length, and a digest type of private use, whose digest
+    // reads at any length.
+    #[test]
+    fn test_digest_length() {
+        // (digest type, the length that its RFC fixes)
+        let cases = [
+            (DsDigestType::SHA1, 20),
+            (DsDigestType::SHA256, 32),
+            (DsDigestType::GOST_R_34_11_94, 32),
+            (DsDigestType::SHA384, 48),
+            (DsDigestType::GOST_R_34_11_2012, 32),
+            (DsDigestType::SM3, 32),
+        ];
+        for (digest_type, len) in cases {
+            // a record of the key tag, the algorithm, the digest type and a
+            // digest of the given length
+            let rdata = |digest_len: usize| {
+                let mut rdata = vec![0x09, 0x43, 0x0d, u8::from(digest_type)];
+                rdata.resize(4 + digest_len, 0xab);
+                rdata
+            };
+
+            // the fixed length reads
+            let ds = read(&rdata(len), 4 + len).expect("failed to read DS record data");
+            assert_eq!(ds.digest, vec![0xab; len], "{digest_type}");
+
+            // a shorter or a longer digest fails
+            for digest_len in [len - 1, len + 1] {
+                let res = read(&rdata(digest_len), 4 + digest_len);
+                assert!(
+                    matches!(res, Err(e) if e.kind() == kind::BAD_RECORD_DATA),
+                    "{digest_type} {digest_len}"
+                );
+            }
+        }
+
+        // a digest type of private use reads a digest of any length
+        for digest_len in [1, 20, 33] {
+            let mut rdata = vec![0x09, 0x43, 0x0d, 253];
+            rdata.resize(4 + digest_len, 0xab);
+            let ds = read(&rdata, rdata.len()).expect("failed to read DS record data");
+            assert_eq!(ds.digest.len(), digest_len);
+        }
     }
 
     // DNSKEY_NEXT carries the bytes of a valid DNSKEY record past the rdata
