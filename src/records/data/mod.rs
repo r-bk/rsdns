@@ -262,4 +262,6 @@ pub enum RecordData {
     Amtrelay(rfc8777::Amtrelay),
     /// Hierarchical host identity tag.
     Hhit(rfc9886::Hhit),
+    /// UAS broadcast remote identification.
+    Brid(rfc9886::Brid),
 }
