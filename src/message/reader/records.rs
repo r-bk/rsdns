@@ -12,8 +12,9 @@ use crate::{
 /// [Authority](RecordsSection::Authority) and [Additional](RecordsSection::Additional)
 /// message sections sequentially in this order. On every iteration a single resource record
 /// is read and returned together with its corresponding section type.
-/// Records of an unknown type or class, of a question or meta type such as ANY,
-/// and the OPT pseudo-record, are silently skipped.
+/// Records of an unknown type or class, of a meta class such as ANY, of a
+/// question or meta type such as ANY, and the OPT pseudo-record, are silently
+/// skipped.
 ///
 /// # Returns
 ///
@@ -85,6 +86,7 @@ impl<'a> Records<'a> {
                 if rtype == Type::OPT
                     || rtype.is_meta_type()
                     || !rclass.is_defined()
+                    || !rclass.is_data_class()
                     || !rtype.is_defined()
                 {
                     /* unsupported RCLASS or RTYPE */
@@ -360,5 +362,64 @@ impl Iterator for Records<'_> {
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         self.read()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        message::reader::MessageIterator,
+        records::{Class, Type, data::RecordData},
+    };
+
+    // Builds a message with no question whose answers are records, each
+    // given as its type, class and data, with the root name and TTL 300.
+    fn message(records: &[(u16, u16, &[u8])]) -> Vec<u8> {
+        // the header: QR, no question, the answers
+        let mut msg = vec![
+            0x12,
+            0x34,
+            0x80,
+            0x00,
+            0,
+            0,
+            0,
+            records.len() as u8,
+            0,
+            0,
+            0,
+            0,
+        ];
+        for (rtype, rclass, rdata) in records {
+            // the root name, the type, the class, TTL 300, the data length
+            // and the data
+            msg.push(0);
+            msg.extend_from_slice(&rtype.to_be_bytes());
+            msg.extend_from_slice(&rclass.to_be_bytes());
+            msg.extend_from_slice(&300u32.to_be_bytes());
+            msg.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
+            msg.extend_from_slice(rdata);
+        }
+        msg
+    }
+
+    // Exercises the records iterator on records of the meta classes ANY and
+    // NONE. Simulates the prerequisites "RRset exists" and "RRset does not
+    // exist" of an update (RFC 2136 section 2.4), A records without data,
+    // followed by an A record of class IN: the iterator skips the first two
+    // and returns the third.
+    #[test]
+    fn test_meta_classes() {
+        // A of class ANY and of class NONE without data, A of class IN
+        let msg = message(&[(1, 255, &[]), (1, 254, &[]), (1, 1, &[192, 0, 2, 1])]);
+
+        // the A record of class IN alone is returned
+        let mi = MessageIterator::new(&msg).unwrap();
+        let records: Vec<_> = mi.records().map(|r| r.unwrap().1).collect();
+        assert_eq!(records.len(), 1);
+        assert_eq!((records[0].rtype, records[0].rclass), (Type::A, Class::IN));
+        assert!(
+            matches!(&records[0].rdata, RecordData::A(a) if a.address.octets() == [192, 0, 2, 1])
+        );
     }
 }
