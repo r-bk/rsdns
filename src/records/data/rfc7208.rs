@@ -12,8 +12,18 @@ use crate::{
 /// [`Txt`] records, whose data format is identical.
 #[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
 pub struct Spf {
-    /// The character-strings of the record, concatenated without separators.
-    pub text: Vec<u8>,
+    /// The character-strings of the record, at least one.
+    pub strings: Vec<Vec<u8>>,
+}
+
+impl Spf {
+    /// Returns the character-strings of the record concatenated without
+    /// separators, the policy that
+    /// [RFC 7208 section 3.3](https://www.rfc-editor.org/rfc/rfc7208.html#section-3.3)
+    /// reads.
+    pub fn text(&self) -> Vec<u8> {
+        self.strings.concat()
+    }
 }
 
 rr_data!(Spf, Type::SPF);
@@ -21,7 +31,9 @@ rr_data!(Spf, Type::SPF);
 impl RrDataReader<Spf> for Cursor<'_> {
     fn read_rr_data(&mut self, rd_len: usize) -> Result<Spf> {
         let txt: Txt = self.read_rr_data(rd_len)?;
-        Ok(Spf { text: txt.text })
+        Ok(Spf {
+            strings: txt.strings,
+        })
     }
 }
 
@@ -35,13 +47,15 @@ mod tests {
         Cursor::new(buf).read_rdata(rd_len)
     }
 
-    // A record split into several character-strings reads as their
-    // concatenation, with no separator added (RFC 7208 section 3.3).
+    // A record split into several character-strings keeps them apart, and
+    // text() concatenates them with no separator added (RFC 7208 section
+    // 3.3).
     #[test]
     fn test_multiple_strings() {
         let buf = b"\x07v=spf1 \x00\x04-all";
         let spf = read(buf, buf.len()).expect("failed to read SPF record data");
-        assert_eq!(spf.text, b"v=spf1 -all");
+        assert_eq!(spf.strings, [b"v=spf1 ".to_vec(), vec![], b"-all".to_vec()]);
+        assert_eq!(spf.text(), b"v=spf1 -all");
     }
 
     // An rdata without a character-string fails, as for a TXT record. The

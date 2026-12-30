@@ -6,8 +6,7 @@ use crate::{
 
 /// Public wallet address.
 ///
-/// It has the wire format of [`Txt`](crate::records::data::Txt), but keeps its character-strings
-/// apart.
+/// It has the format of [`Txt`](crate::records::data::Txt).
 ///
 /// [The template that IANA cites](https://www.iana.org/assignments/dns-parameters/WALLET/wallet-completed-template)
 #[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
