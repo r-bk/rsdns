@@ -15,7 +15,7 @@ const RFC3597_PFX: &str = "TYPE";
 #[rustfmt::skip]
 static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
-    /*  1 */ "TXT", "RP", "AFSDB", "X25", "ISDN", "RT", "NSAP", "NSAP-PTR", "", "KEY", "PX", "GPOS", "AAAA", "LOC", "", "",
+    /*  1 */ "TXT", "RP", "AFSDB", "X25", "ISDN", "RT", "NSAP", "NSAP-PTR", "SIG", "KEY", "PX", "GPOS", "AAAA", "LOC", "", "",
     /*  2 */ "", "SRV", "", "NAPTR", "KX", "CERT", "", "DNAME", "", "OPT", "APL", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC",
     /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "HIP", "", "", "", "CDS", "CDNSKEY", "OPENPGPKEY", "CSYNC", "ZONEMD",
     /*  4 */ "SVCB", "HTTPS", "DSYNC", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -36,7 +36,7 @@ static NAMES: [&str; 272] = [
 #[rustfmt::skip]
 static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-    1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 0,
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0,
     0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1,
     1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -185,6 +185,10 @@ impl Type {
     /// domain name pointer, NSAP style (deprecated)
     /// [RFC 1348](https://www.rfc-editor.org/rfc/rfc1348.html)
     pub const NSAP_PTR: Type = Type::new(23);
+
+    /// security signature
+    /// [RFC 2535 section 4.1](https://www.rfc-editor.org/rfc/rfc2535.html#section-4.1)
+    pub const SIG: Type = Type::new(24);
 
     /// security key
     /// [RFC 2535 section 3.1](https://www.rfc-editor.org/rfc/rfc2535.html#section-3.1)
@@ -399,7 +403,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 77] = [
+    pub const VALUES: [Type; 78] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -423,6 +427,7 @@ impl Type {
         Self::RT,
         Self::NSAP,
         Self::NSAP_PTR,
+        Self::SIG,
         Self::KEY,
         Self::PX,
         Self::GPOS,
@@ -619,6 +624,7 @@ impl Type {
                 "UID" => Ok(Type::UID),
                 "GID" => Ok(Type::GID),
                 "X25" => Ok(Type::X25),
+                "SIG" => Ok(Type::SIG),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             4 => match name {
@@ -956,6 +962,7 @@ mod tests {
         assert_eq!(Type::ISDN.name(), Some("ISDN"));
         assert_eq!(Type::RT.name(), Some("RT"));
         assert_eq!(Type::NSAP_PTR.name(), Some("NSAP-PTR"));
+        assert_eq!(Type::SIG.name(), Some("SIG"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -1038,6 +1045,7 @@ mod tests {
                 Type::ISDN => assert_eq!(Type::ISDN.name(), Some(*name)),
                 Type::RT => assert_eq!(Type::RT.name(), Some(*name)),
                 Type::NSAP_PTR => assert_eq!(Type::NSAP_PTR.name(), Some(*name)),
+                Type::SIG => assert_eq!(Type::SIG.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -1183,6 +1191,8 @@ mod tests {
         assert!(Type::from_name("rt").is_err());
         assert_eq!(Type::from_name("NSAP-PTR").unwrap(), Type::NSAP_PTR);
         assert!(Type::from_name("nsap-ptr").is_err());
+        assert_eq!(Type::from_name("SIG").unwrap(), Type::SIG);
+        assert!(Type::from_name("sig").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1326,6 +1336,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE21").unwrap(), Type::RT);
         assert_eq!(Type::from_str("NSAP-PTR").unwrap(), Type::NSAP_PTR);
         assert_eq!(Type::from_str("TYPE23").unwrap(), Type::NSAP_PTR);
+        assert_eq!(Type::from_str("SIG").unwrap(), Type::SIG);
+        assert_eq!(Type::from_str("TYPE24").unwrap(), Type::SIG);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1410,7 +1422,7 @@ mod tests {
         assert!(Type::NSAP.is_defined());
         assert!(Type::NSAP_PTR.is_defined());
         assert!(Type::KEY.is_defined());
-        assert!(!Type::from(24).is_defined());
+        assert!(Type::SIG.is_defined());
         assert!(Type::PX.is_defined());
         assert!(Type::GPOS.is_defined());
         assert!(Type::KX.is_defined());

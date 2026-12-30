@@ -1581,6 +1581,35 @@ const M49: [u8; 76] = [
     0x03, 0x62, 0x61, 0x72, 0xc0, 0x0c,                                     // |.bar..|       70
 ];
 
+// ; <<>> SIG query for example.com.
+// ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4660
+// ;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0
+//
+// ;; QUESTION SECTION:
+// ;example.com.                  IN     SIG
+//
+// ;; ANSWER SECTION:
+// example.com.            300    IN     SIG    A 15 2 300 20261230100000 20261230095500 12345 example.com. AQID
+// example.com.            300    IN     SIG    TXT 15 2 600 20261230100000 20261230095500 12345 example.com. BAUG
+#[rustfmt::skip]
+const M50: [u8; 99] = [
+    // Header (id=0x1234, qdcount=1, ancount=2)
+    0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, // |.4..........| 0
+    // Question: example.com. SIG IN
+    0x07, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, // |.example.com| 12
+    0x00, 0x00, 0x18, 0x00, 0x01,                                           // |.....|        24
+    // Answer 1 header: ptr->12, type=24, class=1, ttl=300, rdlen=23
+    0xc0, 0x0c, 0x00, 0x18, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x17, // |.........,..| 29
+    // Answer 1 RDATA: A 15 2 300 20261230100000 20261230095500 12345 example.com. AQID, the signer compressed to a pointer to the question
+    0x00, 0x01, 0x0f, 0x02, 0x00, 0x00, 0x01, 0x2c, 0x6b, 0x34, 0xd6, 0x20, // |.......,k4. | 41
+    0x6b, 0x34, 0xd4, 0xf4, 0x30, 0x39, 0xc0, 0x0c, 0x01, 0x02, 0x03,       // |k4..09.....|  53
+    // Answer 2 header: ptr->12, type=24, class=1, ttl=300, rdlen=23
+    0xc0, 0x0c, 0x00, 0x18, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2c, 0x00, 0x17, // |.........,..| 64
+    // Answer 2 RDATA: TXT 15 2 600 20261230100000 20261230095500 12345 example.com. BAUG
+    0x00, 0x10, 0x0f, 0x02, 0x00, 0x00, 0x02, 0x58, 0x6b, 0x34, 0xd6, 0x20, // |.......Xk4. | 76
+    0x6b, 0x34, 0xd4, 0xf4, 0x30, 0x39, 0xc0, 0x0c, 0x04, 0x05, 0x06,       // |k4..09.....|  88
+];
+
 #[test]
 fn test_whole_message() {
     let mut mr = MessageReader::new(&M0[..]).expect("failed to create MessageReader");
@@ -7172,6 +7201,128 @@ fn test_nsap_ptr_records_iterator_malformed() {
     // the rdata length of the first answer is the big-endian u16 at offset 39
     let mut msg = M49;
     msg[39..41].copy_from_slice(&[0x00, 0x05]);
+
+    let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
+    let mut records = mi.records();
+
+    // the first answer fails, and no record is read after it
+    assert!(matches!(records.next(), Some(Err(e)) if e.kind() == kind::END_OF_WINDOW));
+    assert!(records.next().is_none());
+}
+
+// The two SIG answers of M50, in message order.
+fn m50_sig() -> Vec<Sig> {
+    vec![
+        Sig {
+            type_covered: Type::A,
+            algorithm: DnssecAlgorithm::ED25519,
+            labels: 2,
+            original_ttl: 300,
+            signature_expiration: 0x6b34d620,
+            signature_inception: 0x6b34d4f4,
+            key_tag: 12345,
+            signer_name: Name::from_str("example.com.").unwrap(),
+            signature: vec![1, 2, 3],
+        },
+        Sig {
+            type_covered: Type::TXT,
+            algorithm: DnssecAlgorithm::ED25519,
+            labels: 2,
+            original_ttl: 600,
+            signature_expiration: 0x6b34d620,
+            signature_inception: 0x6b34d4f4,
+            key_tag: 12345,
+            signer_name: Name::from_str("example.com.").unwrap(),
+            signature: vec![4, 5, 6],
+        },
+    ]
+}
+
+// Reads the two SIG answers of M50 with MessageReader, record header
+// first and record data second, and checks the fields of each.
+#[test]
+fn test_sig_records() {
+    // skip the header and the question
+    let mut mr = MessageReader::new(&M50[..]).expect("failed to create MessageReader");
+    mr.header().expect("failed to read the header");
+    mr.seek(RecordsSection::Answer).expect("seek failed");
+
+    let mut records = Vec::new();
+
+    // read every answer, checking its header before its data
+    while mr.has_records() {
+        let header = mr.record_header().expect("failed to read record header");
+
+        if header.section() != RecordsSection::Answer {
+            break;
+        }
+
+        assert_eq!(header.name().to_string(), "example.com.");
+        assert_eq!(header.rtype(), Type::SIG);
+        assert_eq!(header.rclass(), Class::IN);
+        assert_eq!(header.ttl(), 300);
+
+        records.push(
+            mr.record_data::<Sig>(header.marker())
+                .expect("failed to read SIG record data"),
+        );
+    }
+
+    // both signatures are read, and the compressed signer name is expanded
+    assert_eq!(records, m50_sig());
+}
+
+// Reads M50 through the records iterator of MessageIterator and checks that it
+// returns every SIG answer as RecordData::Sig.
+#[test]
+fn test_sig_records_iterator() {
+    let mi = MessageIterator::new(&M50[..]).expect("failed to create MessageIterator");
+
+    // collect every record of every section
+    let records: Vec<_> = mi
+        .records()
+        .map(|r| r.expect("failed to read record"))
+        .collect();
+
+    // the records are the SIG answers for example.com.
+    assert_eq!(records.len(), 2);
+    for (section, rr) in &records {
+        assert_eq!(*section, RecordsSection::Answer);
+        assert_eq!(rr.name.to_string(), "example.com.");
+        assert_eq!(rr.rtype, Type::SIG);
+        assert_eq!(rr.rclass, Class::IN);
+        assert_eq!(rr.ttl, 300);
+    }
+
+    // their data is parsed in message order
+    let rdata: Vec<_> = records.into_iter().map(|(_, rr)| rr.rdata).collect();
+    let expected: Vec<_> = m50_sig().into_iter().map(RecordData::Sig).collect();
+    assert_eq!(rdata, expected);
+}
+
+// Reads M50 as a RecordSet, which selects the answers by the type that Sig
+// declares, and checks that it holds every SIG answer.
+#[test]
+fn test_sig_record_set() {
+    // read the SIG answers of M50 into a RecordSet
+    let rrset = RecordSet::<Sig>::from_msg(&M50[..]).expect("failed to read SIG records");
+
+    // the set holds the owner, class and TTL that the answers share, and
+    // the data of each answer in message order
+    assert_eq!(rrset.name.to_string(), "example.com.");
+    assert_eq!(rrset.rclass, Class::IN);
+    assert_eq!(rrset.ttl, 300);
+    assert_eq!(rrset.rdata, m50_sig());
+}
+
+// Simulates a malformed first SIG answer by shrinking its rdata length to 20,
+// which leaves no signature, and checks that the records iterator returns the
+// error once and then stops.
+#[test]
+fn test_sig_records_iterator_malformed() {
+    // the rdata length of the first answer is the big-endian u16 at offset 39
+    let mut msg = M50;
+    msg[39..41].copy_from_slice(&[0x00, 0x14]);
 
     let mi = MessageIterator::new(&msg[..]).expect("failed to create MessageIterator");
     let mut records = mi.records();
