@@ -15,7 +15,7 @@ const RFC3597_PFX: &str = "TYPE";
 #[rustfmt::skip]
 static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
-    /*  1 */ "TXT", "RP", "AFSDB", "X25", "ISDN", "RT", "NSAP", "NSAP-PTR", "SIG", "KEY", "PX", "GPOS", "AAAA", "LOC", "NXT", "",
+    /*  1 */ "TXT", "RP", "AFSDB", "X25", "ISDN", "RT", "NSAP", "NSAP-PTR", "SIG", "KEY", "PX", "GPOS", "AAAA", "LOC", "NXT", "EID",
     /*  2 */ "", "SRV", "", "NAPTR", "KX", "CERT", "A6", "DNAME", "", "OPT", "APL", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC",
     /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "HIP", "", "", "", "CDS", "CDNSKEY", "OPENPGPKEY", "CSYNC", "ZONEMD",
     /*  4 */ "SVCB", "HTTPS", "DSYNC", "HHIT", "BRID", "", "", "", "", "", "", "", "", "", "", "",
@@ -36,7 +36,7 @@ static NAMES: [&str; 272] = [
 #[rustfmt::skip]
 static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0,
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     0, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -213,6 +213,10 @@ impl Type {
     /// next domain (obsolete - use [`Type::NSEC`])
     /// [RFC 2535 section 5](https://www.rfc-editor.org/rfc/rfc2535.html#section-5)
     pub const NXT: Type = Type::new(30);
+
+    /// endpoint identifier
+    /// [draft-ietf-nimrod-dns-01 section 1.1](http://ana-3.lcs.mit.edu/~jnc/nimrod/dns.txt)
+    pub const EID: Type = Type::new(31);
 
     /// service locator
     /// [RFC 2782](https://www.rfc-editor.org/rfc/rfc2782.html)
@@ -427,7 +431,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 84] = [
+    pub const VALUES: [Type; 85] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -458,6 +462,7 @@ impl Type {
         Self::AAAA,
         Self::LOC,
         Self::NXT,
+        Self::EID,
         Self::SRV,
         Self::NAPTR,
         Self::KX,
@@ -661,6 +666,7 @@ impl Type {
                 "SIG" => Ok(Type::SIG),
                 "NXT" => Ok(Type::NXT),
                 "DLV" => Ok(Type::DLV),
+                "EID" => Ok(Type::EID),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             4 => match name {
@@ -753,9 +759,9 @@ impl Type {
     /// Checks if the data of a record of this type in class `rclass` has the
     /// format that *rsdns* reads for the type.
     ///
-    /// The RFCs of a few types define them in class `IN` alone: `A`, `A6`,
-    /// `AAAA`, `APL`, `DHCID`, `HTTPS`, `KX`, `NSAP`, `PX`, `SRV`, `SVCB` and
-    /// `WKS`.
+    /// The specifications of a few types define them in class `IN` alone: `A`,
+    /// `A6`, `AAAA`, `APL`, `DHCID`, `EID`, `HTTPS`, `KX`, `NSAP`, `PX`, `SRV`,
+    /// `SVCB` and `WKS`.
     /// This method returns `false` for these types in other classes, and
     /// `true` otherwise, also for a type whose records *rsdns* skips for
     /// another reason, such as an unknown type.
@@ -784,6 +790,7 @@ impl Type {
             | Type::AAAA
             | Type::APL
             | Type::DHCID
+            | Type::EID
             | Type::HTTPS
             | Type::KX
             | Type::NSAP
@@ -902,6 +909,7 @@ mod tests {
             Type::AAAA,
             Type::APL,
             Type::DHCID,
+            Type::EID,
             Type::HTTPS,
             Type::KX,
             Type::NSAP,
@@ -1012,6 +1020,7 @@ mod tests {
         assert_eq!(Type::BRID.name(), Some("BRID"));
         assert_eq!(Type::DLV.name(), Some("DLV"));
         assert_eq!(Type::from(32770).name(), None);
+        assert_eq!(Type::EID.name(), Some("EID"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -1100,6 +1109,7 @@ mod tests {
                 Type::AMTRELAY => assert_eq!(Type::AMTRELAY.name(), Some(*name)),
                 Type::HHIT => assert_eq!(Type::HHIT.name(), Some(*name)),
                 Type::BRID => assert_eq!(Type::BRID.name(), Some(*name)),
+                Type::EID => assert_eq!(Type::EID.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -1259,6 +1269,8 @@ mod tests {
         assert!(Type::from_name("brid").is_err());
         assert_eq!(Type::from_name("DLV").unwrap(), Type::DLV);
         assert!(Type::from_name("dlv").is_err());
+        assert_eq!(Type::from_name("EID").unwrap(), Type::EID);
+        assert!(Type::from_name("eid").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1416,6 +1428,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE68").unwrap(), Type::BRID);
         assert_eq!(Type::from_str("DLV").unwrap(), Type::DLV);
         assert_eq!(Type::from_str("TYPE32769").unwrap(), Type::DLV);
+        assert_eq!(Type::from_str("EID").unwrap(), Type::EID);
+        assert_eq!(Type::from_str("TYPE31").unwrap(), Type::EID);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1484,6 +1498,7 @@ mod tests {
         assert!(Type::RP.is_defined());
         assert!(Type::LOC.is_defined());
         assert!(Type::NXT.is_defined());
+        assert!(Type::EID.is_defined());
         assert!(Type::CERT.is_defined());
         assert!(Type::A6.is_defined());
         assert!(Type::DNAME.is_defined());

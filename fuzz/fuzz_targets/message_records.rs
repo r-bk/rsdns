@@ -104,6 +104,7 @@ fn read_record_data(mr: &mut MessageReader, marker: &RecordMarker) -> Result<()>
         Type::HHIT => mr.record_data::<Hhit>(marker).map(drop),
         Type::BRID => mr.record_data::<Brid>(marker).map(drop),
         Type::DLV => mr.record_data::<Dlv>(marker).map(drop),
+        Type::EID => mr.record_data::<Eid>(marker).map(drop),
         Type::OPT => {
             for option in mr.edns_options_at(marker)? {
                 option.ok();

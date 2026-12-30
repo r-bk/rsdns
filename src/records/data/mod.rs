@@ -120,6 +120,9 @@ pub use rfc9859::*;
 mod rfc9886;
 pub use rfc9886::*;
 
+mod nimrod;
+pub use nimrod::*;
+
 mod rdata;
 pub use rdata::*;
 
@@ -269,4 +272,6 @@ pub enum RecordData {
     Brid(rfc9886::Brid),
     /// DNSSEC lookaside validation.
     Dlv(rfc4431::Dlv),
+    /// Endpoint identifier.
+    Eid(nimrod::Eid),
 }
