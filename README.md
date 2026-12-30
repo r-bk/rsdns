@@ -42,15 +42,17 @@ especially on platforms where *dig* is not originally supported.
 
 * [RFC 1034] - following a chain of `CNAME` records in a response
 * [RFC 1035] - the foundation of DNS protocol: `A`, `NS`, `TXT`, `CNAME`, `SOA`, `MX`, `PTR` etc.
-* [RFC 1183] - `AFSDB` and `RP`
+* [RFC 1183] - `AFSDB`, `RP`, `X25`, `ISDN` and `RT`
+* [RFC 1348] - `NSAP-PTR`
 * [RFC 1706] - `NSAP`
 * [RFC 1712] - `GPOS`
 * [RFC 1876] - `LOC`
 * [RFC 2163] - `PX`
 * [RFC 2181] - RRSet definition, the lowest TTL of an RRSet and any byte in domain name labels
 * [RFC 2230] - `KX`
-* [RFC 2535] - `KEY`
+* [RFC 2535] - `KEY`, `SIG` and `NXT`
 * [RFC 2782] - `SRV`
+* [RFC 2874] - `A6`
 * [RFC 3123] - `APL`
 * [RFC 3225] - the DO flag of the OPT record
 * [RFC 3403] - `NAPTR`
@@ -63,6 +65,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 4255] - `SSHFP`
 * [RFC 4343] - case-insensitive domain names
 * [RFC 4398] - `CERT`
+* [RFC 4431] - `DLV`
 * [RFC 4701] - `DHCID`
 * [RFC 5155] - `NSEC3` and `NSEC3PARAM`
 * [RFC 6672] - `DNAME`
@@ -80,15 +83,18 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 8005] - `HIP`
 * [RFC 8162] - `SMIMEA`
 * [RFC 8659] - `CAA`
+* [RFC 8777] - `AMTRELAY`
 * [RFC 8976] - `ZONEMD`
 * [RFC 9460] - `SVCB` and `HTTPS`
 * [RFC 9606] - `RESINFO`
 * [RFC 9824] - the CO flag of the OPT record
 * [RFC 9859] - `DSYNC`
+* [RFC 9886] - `HHIT` and `BRID`
 
 [RFC 1034]: https://www.rfc-editor.org/rfc/rfc1034.html
 [RFC 1035]: https://www.rfc-editor.org/rfc/rfc1035.html
 [RFC 1183]: https://www.rfc-editor.org/rfc/rfc1183.html
+[RFC 1348]: https://www.rfc-editor.org/rfc/rfc1348.html
 [RFC 1706]: https://www.rfc-editor.org/rfc/rfc1706.html
 [RFC 1712]: https://www.rfc-editor.org/rfc/rfc1712.html
 [RFC 1876]: https://www.rfc-editor.org/rfc/rfc1876.html
@@ -97,6 +103,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 2230]: https://www.rfc-editor.org/rfc/rfc2230.html
 [RFC 2535]: https://www.rfc-editor.org/rfc/rfc2535.html
 [RFC 2782]: https://www.rfc-editor.org/rfc/rfc2782.html
+[RFC 2874]: https://www.rfc-editor.org/rfc/rfc2874.html
 [RFC 3123]: https://www.rfc-editor.org/rfc/rfc3123.html
 [RFC 3225]: https://www.rfc-editor.org/rfc/rfc3225.html
 [RFC 3403]: https://www.rfc-editor.org/rfc/rfc3403.html
@@ -109,6 +116,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 4255]: https://www.rfc-editor.org/rfc/rfc4255.html
 [RFC 4343]: https://www.rfc-editor.org/rfc/rfc4343.html
 [RFC 4398]: https://www.rfc-editor.org/rfc/rfc4398.html
+[RFC 4431]: https://www.rfc-editor.org/rfc/rfc4431.html
 [RFC 4701]: https://www.rfc-editor.org/rfc/rfc4701.html
 [RFC 5155]: https://www.rfc-editor.org/rfc/rfc5155.html
 [RFC 6672]: https://www.rfc-editor.org/rfc/rfc6672.html
@@ -125,11 +133,13 @@ especially on platforms where *dig* is not originally supported.
 [RFC 8005]: https://www.rfc-editor.org/rfc/rfc8005.html
 [RFC 8162]: https://www.rfc-editor.org/rfc/rfc8162.html
 [RFC 8659]: https://www.rfc-editor.org/rfc/rfc8659.html
+[RFC 8777]: https://www.rfc-editor.org/rfc/rfc8777.html
 [RFC 8976]: https://www.rfc-editor.org/rfc/rfc8976.html
 [RFC 9460]: https://www.rfc-editor.org/rfc/rfc9460.html
 [RFC 9606]: https://www.rfc-editor.org/rfc/rfc9606.html
 [RFC 9824]: https://www.rfc-editor.org/rfc/rfc9824.html
 [RFC 9859]: https://www.rfc-editor.org/rfc/rfc9859.html
+[RFC 9886]: https://www.rfc-editor.org/rfc/rfc9886.html
 
 ## Changelog
 
