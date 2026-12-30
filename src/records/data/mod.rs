@@ -132,6 +132,9 @@ pub use nimrod::*;
 mod ninfo;
 pub use ninfo::*;
 
+mod rkey;
+pub use rkey::*;
+
 mod sink;
 pub use sink::*;
 
@@ -301,4 +304,6 @@ pub enum RecordData {
     Avc(avc::Avc),
     /// Public wallet address.
     Wallet(wallet::Wallet),
+    /// Resource key, a key that encrypts NAPTR records.
+    Rkey(rkey::Rkey),
 }
