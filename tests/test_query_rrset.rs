@@ -45,6 +45,21 @@ async fn test_async_query_rrset() {
     check_rrset(&rrset);
 }
 
+// Exercises query_rrset of an async client on a type that its RFC defines in
+// class IN alone. Simulates a query of A in class CH, which fails before a
+// query is sent: the nameserver is a closed port of the loopback, so a sent
+// query would fail with another error.
+#[cfg(any(feature = "net-tokio", feature = "net-smol"))]
+async fn test_async_query_rrset_class_specific_type() {
+    // a client of a nameserver that does not answer
+    let config = ClientConfig::with_nameserver(SocketAddr::from_str("127.0.0.1:9").unwrap());
+    let mut client = Client::new(config).await.unwrap();
+
+    // A of class CH fails with UNSUPPORTED_CLASS
+    let res = client.query_rrset::<A>("example.com", Class::CH).await;
+    assert!(matches!(res, Err(e) if e.kind() == rsdns::errors::kind::UNSUPPORTED_CLASS));
+}
+
 #[cfg(all(
     feature = "net-std",
     not(any(feature = "net-tokio", feature = "net-smol"))
@@ -76,6 +91,20 @@ async fn test_query_rrset_spawn() {
 #[cfg_attr(miri, ignore)]
 fn test_query_rrset() {
     smol::block_on(async { test_async_query_rrset().await })
+}
+
+#[cfg(feature = "net-tokio")]
+#[tokio::test]
+#[cfg_attr(miri, ignore)]
+async fn test_query_rrset_class_specific_type() {
+    test_async_query_rrset_class_specific_type().await
+}
+
+#[cfg(all(feature = "net-smol", not(feature = "net-tokio")))]
+#[test]
+#[cfg_attr(miri, ignore)]
+fn test_query_rrset_class_specific_type() {
+    smol::block_on(async { test_async_query_rrset_class_specific_type().await })
 }
 
 #[cfg(all(feature = "net-smol", not(feature = "net-tokio")))]

@@ -187,7 +187,7 @@ pub fn render(crate_name: &str) -> TokenStream {
                 if self.config.buffer_size() == 0 {
                     return kind::ZERO_BUFFER_SIZE.into();
                 }
-                if !qclass.is_data_class() {
+                if !qclass.is_data_class() || !D::RTYPE.is_read_in(qclass) {
                     return kind::UNSUPPORTED_CLASS.into();
                 }
                 let mut buf = std::mem::take(&mut self.buf);
