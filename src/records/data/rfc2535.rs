@@ -2,7 +2,11 @@ use crate::{
     Result,
     bytes::{Cursor, RrDataReader},
     errors::kind,
-    records::{Type, data::DnssecAlgorithm},
+    names::Name,
+    records::{
+        Type,
+        data::{DnssecAlgorithm, Rrsig},
+    },
 };
 
 /// The flags of a KEY record.
@@ -70,9 +74,85 @@ impl RrDataReader<Key> for Cursor<'_> {
     }
 }
 
+/// Security signature.
+///
+/// It has the format of [`Rrsig`], which took over the format of SIG
+/// ([RFC 3755 section 3](https://www.rfc-editor.org/rfc/rfc3755.html#section-3)). A SIG record
+/// now signs a message rather than records, as SIG(0)
+/// ([RFC 2931 section 3](https://www.rfc-editor.org/rfc/rfc2931.html#section-3)), whose class
+/// should be ANY. The records iterator skips the SIG records of class ANY, as every record of a
+/// meta class;
+/// [`MessageReader::record_data`](crate::message::reader::MessageReader::record_data) reads
+/// them.
+///
+/// [RFC 2535 section 4.1](https://www.rfc-editor.org/rfc/rfc2535.html#section-4.1)
+#[derive(Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
+pub struct Sig {
+    /// The type of the records that the signature covers, 0 for a SIG(0) record.
+    pub type_covered: Type,
+
+    /// The algorithm of the signature.
+    pub algorithm: DnssecAlgorithm,
+
+    /// The number of labels of the owner name of the signed records, counting neither the root
+    /// label nor a leading wildcard label.
+    pub labels: u8,
+
+    /// The TTL of the signed records, as in the zone.
+    pub original_ttl: u32,
+
+    /// The time when the signature expires, in seconds since 1 January 1970 00:00:00 UTC,
+    /// modulo 2<sup>32</sup>. Compare it using serial number arithmetic
+    /// ([RFC 1982](https://www.rfc-editor.org/rfc/rfc1982.html)), since it wraps around.
+    pub signature_expiration: u32,
+
+    /// The time when the signature becomes valid, in the format of `signature_expiration`.
+    pub signature_inception: u32,
+
+    /// The key tag of the KEY record that validates the signature.
+    pub key_tag: u16,
+
+    /// The owner name of the KEY record that validates the signature.
+    pub signer_name: Name,
+
+    /// The signature, at least one octet.
+    /// Its format depends on `algorithm`; this is not checked.
+    pub signature: Vec<u8>,
+}
+
+rr_data!(Sig, Type::SIG);
+
+impl RrDataReader<Sig> for Cursor<'_> {
+    fn read_rr_data(&mut self, rd_len: usize) -> Result<Sig> {
+        let Rrsig {
+            type_covered,
+            algorithm,
+            labels,
+            original_ttl,
+            signature_expiration,
+            signature_inception,
+            key_tag,
+            signer_name,
+            signature,
+        } = self.read_rr_data(rd_len)?;
+        Ok(Sig {
+            type_covered,
+            algorithm,
+            labels,
+            original_ttl,
+            signature_expiration,
+            signature_inception,
+            key_tag,
+            signer_name,
+            signature,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::str::FromStr;
 
     // The KEY rdata of a host key for DNSSEC, flags 512, protocol 3 and an
     // ED25519 key of three octets, followed by the bytes of a valid KEY
@@ -154,5 +234,62 @@ mod tests {
         for rd_len in 0..4 {
             assert!(matches!(read(NEXT, rd_len), Err(e) if e.kind() == kind::END_OF_WINDOW));
         }
+    }
+
+    // The SIG rdata of a SIG(0) record: type covered 0, ED25519, labels 0,
+    // original TTL 0, expiration 2026-12-30 10:00:00 UTC, inception five
+    // minutes earlier, key tag 12345, signer host.example. and a signature of
+    // three octets. The bytes of a valid SIG record follow, standing for the
+    // record that follows in a message. A parser that ignores the rdata length
+    // would read them.
+    const SIG_NEXT: &[u8] = b"\x00\x00\x0f\x00\x00\x00\x00\x00\x6b\x34\xd6\x20\x6b\x34\xd4\xf4\
+        \x30\x39\x04host\x07example\x00\x01\x02\x03\x00\x00\x0f\x00";
+
+    // The length of the SIG rdata at the start of SIG_NEXT.
+    const SIG_LEN: usize = 35;
+
+    // Parses the SIG data of the first rd_len bytes of buf.
+    fn read_sig(buf: &[u8], rd_len: usize) -> Result<Sig> {
+        Cursor::new(buf).read_rdata(rd_len)
+    }
+
+    // The fields take the octets up to the rdata length, and none of the
+    // octets past it.
+    #[test]
+    fn test_sig() {
+        let sig = read_sig(SIG_NEXT, SIG_LEN).expect("failed to read SIG record data");
+        assert_eq!(
+            sig,
+            Sig {
+                type_covered: Type::from(0),
+                algorithm: DnssecAlgorithm::ED25519,
+                labels: 0,
+                original_ttl: 0,
+                signature_expiration: 0x6b34d620,
+                signature_inception: 0x6b34d4f4,
+                key_tag: 12345,
+                signer_name: Name::from_str("host.example.").unwrap(),
+                signature: vec![1, 2, 3],
+            }
+        );
+    }
+
+    // An rdata that ends inside the fixed fields, before the signer name,
+    // inside it or before the signature fails.
+    #[test]
+    fn test_sig_truncated() {
+        for rd_len in [0, 17, 18, 31, 32] {
+            assert!(
+                matches!(read_sig(SIG_NEXT, rd_len), Err(e) if e.kind() == kind::END_OF_WINDOW)
+            );
+        }
+    }
+
+    // An rdata that holds an octet past the signature is read as a longer
+    // signature, since the signature runs to the end of the rdata.
+    #[test]
+    fn test_sig_signature_to_the_end() {
+        let sig = read_sig(SIG_NEXT, SIG_LEN + 1).expect("failed to read SIG record data");
+        assert_eq!(sig.signature, vec![1, 2, 3, 0]);
     }
 }

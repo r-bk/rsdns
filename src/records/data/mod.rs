@@ -243,4 +243,6 @@ pub enum RecordData {
     Rt(rfc1183::Rt),
     /// Domain name pointer, NSAP style.
     NsapPtr(rfc1348::NsapPtr),
+    /// Security signature.
+    Sig(rfc2535::Sig),
 }
