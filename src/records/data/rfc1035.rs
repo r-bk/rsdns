@@ -1,10 +1,13 @@
 use crate::{
     Result,
     bytes::{Cursor, Reader, RrDataReader},
+    errors::kind,
     names::Name,
     records::Type,
 };
 use std::net::Ipv4Addr;
+
+const MAX_WKS_BITMAP_LEN: usize = 65536 / 8;
 
 // ------------------------------------------------------------------------------------------------
 
@@ -92,6 +95,9 @@ pub struct Wks {
     /// The appropriate values and mnemonics for ports and protocols are listed in the IANA
     /// [Protocol Numbers](https://www.iana.org/assignments/protocol-numbers) and
     /// [Port Numbers](https://www.iana.org/assignments/service-names-port-numbers) registries.
+    ///
+    /// *rsdns* refuses a bitmap longer than 8192 octets, which would hold bits of
+    /// ports above 65535, and a bitmap that ends in a zero octet, as BIND does.
     pub bitmap: Vec<u8>,
 }
 
@@ -99,10 +105,16 @@ rr_data!(Wks, Type::WKS);
 
 impl RrDataReader<Wks> for Cursor<'_> {
     fn read_rr_data(&mut self, rd_len: usize) -> Result<Wks> {
+        let address = self.read()?;
+        let protocol = self.u8()?;
+        let bitmap = self.slice(rd_len - 5)?;
+        if bitmap.len() > MAX_WKS_BITMAP_LEN || bitmap.last() == Some(&0) {
+            return kind::BAD_RECORD_DATA.into();
+        }
         Ok(Wks {
-            address: self.read()?,
-            protocol: self.u8()?,
-            bitmap: Vec::from(self.slice(rd_len - 5)?),
+            address,
+            protocol,
+            bitmap: Vec::from(bitmap),
         })
     }
 }
@@ -341,5 +353,40 @@ impl RrDataReader<Txt> for Cursor<'_> {
             rd_len -= len + 1;
         }
         Ok(Txt { text })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Parses the WKS data of the address 192.0.2.1, the protocol TCP and
+    // bitmap.
+    fn read_wks(bitmap: &[u8]) -> Result<Wks> {
+        let mut rdata = vec![192, 0, 2, 1, 6];
+        rdata.extend_from_slice(bitmap);
+        Cursor::new(&rdata).read_rdata(rdata.len())
+    }
+
+    // Exercises the bitmap of a WKS record, which BIND refuses when it is
+    // longer than 8192 octets or ends in a zero octet. Simulates an empty
+    // bitmap, bitmaps of 8192 and 8193 octets, and one that ends in a zero
+    // octet.
+    #[test]
+    fn test_wks_bitmap() {
+        // no bitmap reads
+        assert!(read_wks(&[]).unwrap().bitmap.is_empty());
+
+        // 8192 octets that end in the bit of port 65535 read
+        let mut bitmap = vec![0; 8192];
+        bitmap[8191] = 1;
+        assert_eq!(read_wks(&bitmap).unwrap().bitmap, bitmap);
+
+        // one octet more fails
+        bitmap.push(1);
+        assert!(matches!(read_wks(&bitmap), Err(e) if e.kind() == kind::BAD_RECORD_DATA));
+
+        // a zero octet at the end fails
+        assert!(matches!(read_wks(&[0x40, 0]), Err(e) if e.kind() == kind::BAD_RECORD_DATA));
     }
 }
