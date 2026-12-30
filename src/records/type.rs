@@ -18,7 +18,7 @@ static NAMES: [&str; 272] = [
     /*  1 */ "TXT", "RP", "AFSDB", "X25", "ISDN", "RT", "NSAP", "NSAP-PTR", "SIG", "KEY", "PX", "GPOS", "AAAA", "LOC", "NXT", "",
     /*  2 */ "", "SRV", "", "NAPTR", "KX", "CERT", "A6", "DNAME", "", "OPT", "APL", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC",
     /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "HIP", "", "", "", "CDS", "CDNSKEY", "OPENPGPKEY", "CSYNC", "ZONEMD",
-    /*  4 */ "SVCB", "HTTPS", "DSYNC", "", "", "", "", "", "", "", "", "", "", "", "", "",
+    /*  4 */ "SVCB", "HTTPS", "DSYNC", "HHIT", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
     /*  6 */ "", "", "", "SPF", "UINFO", "UID", "GID", "UNSPEC", "NID", "L32", "L64", "LP", "EUI48", "EUI64", "", "",
     /*  7 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -39,7 +39,7 @@ static KNOWN: [u8; 272] = [
     1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0,
     0, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1,
-    1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -325,6 +325,10 @@ impl Type {
     /// [RFC 9859 section 2.1](https://www.rfc-editor.org/rfc/rfc9859.html#section-2.1)
     pub const DSYNC: Type = Type::new(66);
 
+    /// hierarchical host identity tag
+    /// [RFC 9886 section 5.1](https://www.rfc-editor.org/rfc/rfc9886.html#section-5.1)
+    pub const HHIT: Type = Type::new(67);
+
     /// sender policy framework, discontinued in favor of [`Type::TXT`]
     /// [RFC 7208](https://www.rfc-editor.org/rfc/rfc7208.html#section-14.1)
     pub const SPF: Type = Type::new(99);
@@ -415,7 +419,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 81] = [
+    pub const VALUES: [Type; 82] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -474,6 +478,7 @@ impl Type {
         Self::SVCB,
         Self::HTTPS,
         Self::DSYNC,
+        Self::HHIT,
         Self::SPF,
         Self::UINFO,
         Self::UID,
@@ -658,6 +663,7 @@ impl Type {
                 "TSIG" => Ok(Type::TSIG),
                 "IXFR" => Ok(Type::IXFR),
                 "ISDN" => Ok(Type::ISDN),
+                "HHIT" => Ok(Type::HHIT),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             5 => match name {
@@ -987,6 +993,7 @@ mod tests {
         assert_eq!(Type::NXT.name(), Some("NXT"));
         assert_eq!(Type::A6.name(), Some("A6"));
         assert_eq!(Type::AMTRELAY.name(), Some("AMTRELAY"));
+        assert_eq!(Type::HHIT.name(), Some("HHIT"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -1073,6 +1080,7 @@ mod tests {
                 Type::NXT => assert_eq!(Type::NXT.name(), Some(*name)),
                 Type::A6 => assert_eq!(Type::A6.name(), Some(*name)),
                 Type::AMTRELAY => assert_eq!(Type::AMTRELAY.name(), Some(*name)),
+                Type::HHIT => assert_eq!(Type::HHIT.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -1226,6 +1234,8 @@ mod tests {
         assert!(Type::from_name("a6").is_err());
         assert_eq!(Type::from_name("AMTRELAY").unwrap(), Type::AMTRELAY);
         assert!(Type::from_name("amtrelay").is_err());
+        assert_eq!(Type::from_name("HHIT").unwrap(), Type::HHIT);
+        assert!(Type::from_name("hhit").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1377,6 +1387,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE38").unwrap(), Type::A6);
         assert_eq!(Type::from_str("AMTRELAY").unwrap(), Type::AMTRELAY);
         assert_eq!(Type::from_str("TYPE260").unwrap(), Type::AMTRELAY);
+        assert_eq!(Type::from_str("HHIT").unwrap(), Type::HHIT);
+        assert_eq!(Type::from_str("TYPE67").unwrap(), Type::HHIT);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1472,7 +1484,7 @@ mod tests {
         assert!(Type::HIP.is_defined());
         assert!(!Type::from(56).is_defined());
         assert!(Type::DSYNC.is_defined());
-        assert!(!Type::from(67).is_defined());
+        assert!(Type::HHIT.is_defined());
         assert!(Type::NID.is_defined());
         assert!(Type::L32.is_defined());
         assert!(Type::L64.is_defined());
