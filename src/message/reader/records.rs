@@ -371,6 +371,15 @@ impl<'a> Records<'a> {
                     Type::BRID => rrr!(self, Type::BRID, Brid, domain_name_pos, rclass, ttl, rdlen),
                     Type::DLV => rrr!(self, Type::DLV, Dlv, domain_name_pos, rclass, ttl, rdlen),
                     Type::EID => rrr!(self, Type::EID, Eid, domain_name_pos, rclass, ttl, rdlen),
+                    Type::NIMLOC => rrr!(
+                        self,
+                        Type::NIMLOC,
+                        Nimloc,
+                        domain_name_pos,
+                        rclass,
+                        ttl,
+                        rdlen
+                    ),
                     _ => {
                         self.cursor.skip(rdlen)?;
                         self.section_tracker
