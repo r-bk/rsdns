@@ -232,4 +232,6 @@ pub enum RecordData {
     Eui64(rfc7043::Eui64),
     /// Resolver information.
     Resinfo(rfc9606::Resinfo),
+    /// X.25 PSDN address.
+    X25(rfc1183::X25),
 }
