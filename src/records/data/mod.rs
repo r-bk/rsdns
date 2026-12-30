@@ -114,6 +114,9 @@ pub use rfc9606::*;
 mod rfc9859;
 pub use rfc9859::*;
 
+mod rfc9886;
+pub use rfc9886::*;
+
 mod rdata;
 pub use rdata::*;
 
@@ -257,4 +260,6 @@ pub enum RecordData {
     A6(rfc2874::A6),
     /// Automatic multicast tunneling relay.
     Amtrelay(rfc8777::Amtrelay),
+    /// Hierarchical host identity tag.
+    Hhit(rfc9886::Hhit),
 }
