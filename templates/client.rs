@@ -81,10 +81,15 @@ pub fn render(crate_name: &str, is_async: bool) -> TokenStream {
             /// This method allows data-type queries only.
             /// For meta-queries (e.g. [`Type::ANY`]) use [`query_raw`].
             ///
+            /// Fails with [`UNSUPPORTED_CLASS`] if `qclass` is not a data class,
+            /// or if *rsdns* does not read the data of the record type in `qclass`,
+            /// see [`Type::is_read_in`].
+            ///
             /// This method allocates.
             ///
             /// [`CNAME`]: crate::records::data::Cname
             /// [`query_raw`]: Self::query_raw
+            /// [`UNSUPPORTED_CLASS`]: crate::errors::kind::UNSUPPORTED_CLASS
             pub #async_kw fn query_rrset<D: RData>(&mut self, qname: &str, qclass: Class) -> Result<RecordSet<D>> {
                 self.internal.query_rrset(qname, qclass) #await_kw
             }

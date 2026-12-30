@@ -12,9 +12,10 @@ use crate::{
 /// [Authority](RecordsSection::Authority) and [Additional](RecordsSection::Additional)
 /// message sections sequentially in this order. On every iteration a single resource record
 /// is read and returned together with its corresponding section type.
-/// Records of an unknown type or class, of a meta class such as ANY, of a
-/// question or meta type such as ANY, and the OPT pseudo-record, are silently
-/// skipped.
+/// Records of an unknown type or class, of a meta class such as ANY, of a type
+/// that *rsdns* does not read in the class of the record (see
+/// [`Type::is_read_in`]), of a question or meta type such as ANY, and the OPT
+/// pseudo-record, are silently skipped.
 ///
 /// # Returns
 ///
@@ -88,6 +89,7 @@ impl<'a> Records<'a> {
                     || !rclass.is_defined()
                     || !rclass.is_data_class()
                     || !rtype.is_defined()
+                    || !rtype.is_read_in(rclass)
                 {
                     /* unsupported RCLASS or RTYPE */
                     self.cursor.skip(rdlen)?;
@@ -436,5 +438,36 @@ mod tests {
         let records: Vec<_> = mi.records().map(|r| r.unwrap().1).collect();
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].rclass, Class::IN);
+    }
+
+    // Exercises the records iterator on the types that their RFCs define in
+    // class IN alone. Simulates a response with an A record of class IN, an A
+    // record of class CH, an A and an AAAA record of class HS, and a TXT
+    // record of class CH: the iterator returns the A record of class IN and
+    // the TXT record, and skips the others.
+    #[test]
+    fn test_class_specific_types() {
+        // A of class IN, A of class CH, A and AAAA of class HS, TXT of class CH
+        let aaaa = [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+        let msg = message(&[
+            (1, 1, &[192, 0, 2, 1]),
+            (1, 3, b"\x07example\x03com\x00\x01\x2c"),
+            (1, 4, &[192, 0, 2, 2]),
+            (28, 4, &aaaa),
+            (16, 3, b"\x05chaos"),
+        ]);
+
+        // the A record of class IN and the TXT record are returned
+        let mi = MessageIterator::new(&msg).unwrap();
+        let records: Vec<_> = mi.records().map(|r| r.unwrap().1).collect();
+        assert_eq!(records.len(), 2);
+        assert_eq!((records[0].rtype, records[0].rclass), (Type::A, Class::IN));
+        assert!(
+            matches!(&records[0].rdata, RecordData::A(a) if a.address.octets() == [192, 0, 2, 1])
+        );
+        assert_eq!(
+            (records[1].rtype, records[1].rclass),
+            (Type::TXT, Class::CH)
+        );
     }
 }
