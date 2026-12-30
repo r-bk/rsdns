@@ -80,6 +80,14 @@ impl SshfpFingerprintType {
             _ => None,
         }
     }
+
+    fn fingerprint_len(self) -> Option<usize> {
+        match self {
+            Self::SHA1 => Some(20),
+            Self::SHA256 => Some(32),
+            _ => None,
+        }
+    }
 }
 
 registry!(SshfpFingerprintType, u8);
@@ -95,8 +103,9 @@ pub struct Sshfp {
     /// The algorithm of the fingerprint.
     pub fingerprint_type: SshfpFingerprintType,
 
-    /// The fingerprint of the public key, at least one octet.
-    /// Its length depends on `fingerprint_type`; this is not checked.
+    /// The fingerprint of the public key, at least one octet. Its length is
+    /// that of the hash that `fingerprint_type` names, such as 32 octets for
+    /// SHA-256, and any length for the other fingerprint types.
     pub fingerprint: Vec<u8>,
 }
 
@@ -105,11 +114,17 @@ rr_data!(Sshfp, Type::SSHFP);
 impl RrDataReader<Sshfp> for Cursor<'_> {
     fn read_rr_data(&mut self, _rd_len: usize) -> Result<Sshfp> {
         let algorithm = self.u8()?.into();
-        let fingerprint_type = self.u8()?.into();
+        let fingerprint_type: SshfpFingerprintType = self.u8()?.into();
         if self.is_empty() {
             return kind::END_OF_BUFFER.into();
         }
         let fingerprint_len = self.len();
+        if fingerprint_type
+            .fingerprint_len()
+            .is_some_and(|len| len != fingerprint_len)
+        {
+            return kind::BAD_RECORD_DATA.into();
+        }
         let fingerprint = self.slice(fingerprint_len)?.to_vec();
         Ok(Sshfp {
             algorithm,
@@ -161,6 +176,57 @@ mod tests {
                 fingerprint: vec![0x01, 0x02, 0x03],
             }
         );
+    }
+
+    // A fingerprint of the length of the hash that its fingerprint type names
+    // reads, one an octet shorter or longer fails, and a record without a
+    // fingerprint fails as for any fingerprint type. Simulates SHA-1 and
+    // SHA-256, and the unassigned fingerprint type 3, whose fingerprint reads
+    // at any length.
+    #[test]
+    fn test_fingerprint_length() {
+        // (fingerprint type, the length of its hash)
+        let cases = [
+            (SshfpFingerprintType::SHA1, 20),
+            (SshfpFingerprintType::SHA256, 32),
+        ];
+        for (fingerprint_type, len) in cases {
+            // a record of the algorithm, the fingerprint type and a
+            // fingerprint of the given length
+            let rdata = |fingerprint_len: usize| {
+                let mut rdata = vec![0x04, u8::from(fingerprint_type)];
+                rdata.resize(2 + fingerprint_len, 0xab);
+                rdata
+            };
+
+            // the fixed length reads
+            let sshfp = read(&rdata(len), 2 + len).expect("failed to read SSHFP record data");
+            assert_eq!(sshfp.fingerprint, vec![0xab; len], "{fingerprint_type}");
+
+            // a shorter or a longer fingerprint fails
+            for fingerprint_len in [len - 1, len + 1] {
+                let res = read(&rdata(fingerprint_len), 2 + fingerprint_len);
+                assert!(
+                    matches!(res, Err(e) if e.kind() == kind::BAD_RECORD_DATA),
+                    "{fingerprint_type} {fingerprint_len}"
+                );
+            }
+
+            // a record without a fingerprint fails as for any fingerprint type
+            let res = read(&rdata(0), 2);
+            assert!(
+                matches!(res, Err(e) if e.kind() == kind::END_OF_WINDOW),
+                "{fingerprint_type}"
+            );
+        }
+
+        // the unassigned fingerprint type 3 reads a fingerprint of any length
+        for fingerprint_len in [1, 20, 33] {
+            let mut rdata = vec![0x04, 0x03];
+            rdata.resize(2 + fingerprint_len, 0xab);
+            let sshfp = read(&rdata, rdata.len()).expect("failed to read SSHFP record data");
+            assert_eq!(sshfp.fingerprint.len(), fingerprint_len);
+        }
     }
 
     // The algorithm and the fingerprint type convert from and to u8 and
