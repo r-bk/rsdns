@@ -138,6 +138,9 @@ pub use rkey::*;
 mod sink;
 pub use sink::*;
 
+mod talink;
+pub use talink::*;
+
 mod wallet;
 pub use wallet::*;
 
@@ -306,4 +309,6 @@ pub enum RecordData {
     Wallet(wallet::Wallet),
     /// Resource key, a key that encrypts NAPTR records.
     Rkey(rkey::Rkey),
+    /// Trust anchor link, a link of a list of old DNSKEY records.
+    Talink(talink::Talink),
 }

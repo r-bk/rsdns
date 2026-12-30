@@ -402,6 +402,15 @@ impl<'a> Records<'a> {
                         rdlen
                     ),
                     Type::RKEY => rrr!(self, Type::RKEY, Rkey, domain_name_pos, rclass, ttl, rdlen),
+                    Type::TALINK => rrr!(
+                        self,
+                        Type::TALINK,
+                        Talink,
+                        domain_name_pos,
+                        rclass,
+                        ttl,
+                        rdlen
+                    ),
                     _ => {
                         self.cursor.skip(rdlen)?;
                         self.section_tracker
