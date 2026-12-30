@@ -141,6 +141,32 @@ especially on platforms where *dig* is not originally supported.
 [RFC 9859]: https://www.rfc-editor.org/rfc/rfc9859.html
 [RFC 9886]: https://www.rfc-editor.org/rfc/rfc9886.html
 
+## Supported Record Types Without an RFC
+
+These record types have no RFC; *rsdns* reads them as the documents that IANA cites define them.
+
+* [draft-ietf-nimrod-dns-01] - `EID` and `NIMLOC`
+* [AF-DANS-0152.000] - `ATMA`
+* [draft-eastlake-kitchen-sink-02] - `SINK`
+* [NINFO template] - `NINFO`
+* [RKEY template] - `RKEY`
+* [TALINK template] - `TALINK`
+* [AVC template] - `AVC`
+* [draft-durand-doa-over-dns-02] - `DOA`
+* [WALLET template] - `WALLET`
+* [Deploying DNSSEC Without a Signed Root] - `TA`
+
+[draft-ietf-nimrod-dns-01]: http://ana-3.lcs.mit.edu/~jnc/nimrod/dns.txt
+[AF-DANS-0152.000]: https://www.broadband-forum.org/download/af-dans-0152.000.pdf
+[draft-eastlake-kitchen-sink-02]: https://datatracker.ietf.org/doc/html/draft-eastlake-kitchen-sink-02
+[NINFO template]: https://www.iana.org/assignments/dns-parameters/NINFO/ninfo-completed-template
+[RKEY template]: https://www.iana.org/assignments/dns-parameters/RKEY/rkey-completed-template
+[TALINK template]: https://www.iana.org/assignments/dns-parameters/TALINK/talink-completed-template
+[AVC template]: https://www.iana.org/assignments/dns-parameters/AVC/avc-completed-template
+[draft-durand-doa-over-dns-02]: https://datatracker.ietf.org/doc/html/draft-durand-doa-over-dns-02
+[WALLET template]: https://www.iana.org/assignments/dns-parameters/WALLET/wallet-completed-template
+[Deploying DNSSEC Without a Signed Root]: http://www.watson.org/~weiler/INI1999-19.pdf
+
 ## Changelog
 
 The changelog is maintained in [CHANGELOG.md](CHANGELOG.md)
