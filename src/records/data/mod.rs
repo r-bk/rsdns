@@ -236,4 +236,6 @@ pub enum RecordData {
     X25(rfc1183::X25),
     /// ISDN address.
     Isdn(rfc1183::Isdn),
+    /// Route through.
+    Rt(rfc1183::Rt),
 }
