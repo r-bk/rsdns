@@ -7,6 +7,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `Class::NONE`, the class 254 of an update.
+
+### Changed
+
+- the records iterator skips the records of the meta classes `ANY` and `NONE`,
+  which mark the prerequisites and the deletions of an update. Until now it
+  read the records of class `ANY`, and failed on one without data.
+- `Class` displays class 254 as `NONE` instead of `CLASS254`, and parses
+  `NONE`. `Class::is_defined()` returns `true` for it.
+- `Class` displays class 2 as `CLASS2` instead of `CS`, and no longer parses
+  `CS`: RFC 6895 leaves class 2 available for assignment.
+  `Class::is_defined()` returns `false` for it, and the records iterator skips
+  the records of class 2, as those of every class without a name.
+
+### Removed
+
+- (breaking) remove `Class::CS`.
+
 ## [0.31.0] - 2026-12-30
 
 ### Added
