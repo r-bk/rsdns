@@ -380,6 +380,7 @@ impl<'a> Records<'a> {
                         ttl,
                         rdlen
                     ),
+                    Type::ATMA => rrr!(self, Type::ATMA, Atma, domain_name_pos, rclass, ttl, rdlen),
                     _ => {
                         self.cursor.skip(rdlen)?;
                         self.section_tracker

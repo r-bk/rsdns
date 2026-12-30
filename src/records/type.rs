@@ -16,7 +16,7 @@ const RFC3597_PFX: &str = "TYPE";
 static NAMES: [&str; 272] = [
     /*  0 */ "", "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MINFO", "MX",
     /*  1 */ "TXT", "RP", "AFSDB", "X25", "ISDN", "RT", "NSAP", "NSAP-PTR", "SIG", "KEY", "PX", "GPOS", "AAAA", "LOC", "NXT", "EID",
-    /*  2 */ "NIMLOC", "SRV", "", "NAPTR", "KX", "CERT", "A6", "DNAME", "", "OPT", "APL", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC",
+    /*  2 */ "NIMLOC", "SRV", "ATMA", "NAPTR", "KX", "CERT", "A6", "DNAME", "", "OPT", "APL", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC",
     /*  3 */ "DNSKEY", "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "", "HIP", "", "", "", "CDS", "CDNSKEY", "OPENPGPKEY", "CSYNC", "ZONEMD",
     /*  4 */ "SVCB", "HTTPS", "DSYNC", "HHIT", "BRID", "", "", "", "", "", "", "", "", "", "", "",
     /*  5 */ "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
@@ -37,7 +37,7 @@ static NAMES: [&str; 272] = [
 static KNOWN: [u8; 272] = [
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-    1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -225,6 +225,10 @@ impl Type {
     /// service locator
     /// [RFC 2782](https://www.rfc-editor.org/rfc/rfc2782.html)
     pub const SRV: Type = Type::new(33);
+
+    /// ATM address
+    /// [AF-DANS-0152.000 section 4.3](https://www.broadband-forum.org/download/af-dans-0152.000.pdf)
+    pub const ATMA: Type = Type::new(34);
 
     /// naming authority pointer
     /// [RFC 3403 section 4.1](https://www.rfc-editor.org/rfc/rfc3403.html#section-4.1)
@@ -435,7 +439,7 @@ impl Type {
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [Type; 86] = [
+    pub const VALUES: [Type; 87] = [
         Self::A,
         Self::NS,
         Self::MD,
@@ -469,6 +473,7 @@ impl Type {
         Self::EID,
         Self::NIMLOC,
         Self::SRV,
+        Self::ATMA,
         Self::NAPTR,
         Self::KX,
         Self::CERT,
@@ -690,6 +695,7 @@ impl Type {
                 "ISDN" => Ok(Type::ISDN),
                 "HHIT" => Ok(Type::HHIT),
                 "BRID" => Ok(Type::BRID),
+                "ATMA" => Ok(Type::ATMA),
                 _ => kind::UNKNOWN_TYPE_NAME.into(),
             },
             5 => match name {
@@ -766,8 +772,8 @@ impl Type {
     /// format that *rsdns* reads for the type.
     ///
     /// The specifications of a few types define them in class `IN` alone: `A`,
-    /// `A6`, `AAAA`, `APL`, `DHCID`, `EID`, `HTTPS`, `KX`, `NIMLOC`, `NSAP`,
-    /// `PX`, `SRV`, `SVCB` and `WKS`.
+    /// `A6`, `AAAA`, `APL`, `ATMA`, `DHCID`, `EID`, `HTTPS`, `KX`, `NIMLOC`,
+    /// `NSAP`, `PX`, `SRV`, `SVCB` and `WKS`.
     /// This method returns `false` for these types in other classes, and
     /// `true` otherwise, also for a type whose records *rsdns* skips for
     /// another reason, such as an unknown type.
@@ -795,6 +801,7 @@ impl Type {
             | Type::A6
             | Type::AAAA
             | Type::APL
+            | Type::ATMA
             | Type::DHCID
             | Type::EID
             | Type::HTTPS
@@ -915,6 +922,7 @@ mod tests {
             Type::A6,
             Type::AAAA,
             Type::APL,
+            Type::ATMA,
             Type::DHCID,
             Type::EID,
             Type::HTTPS,
@@ -1030,6 +1038,7 @@ mod tests {
         assert_eq!(Type::from(32770).name(), None);
         assert_eq!(Type::EID.name(), Some("EID"));
         assert_eq!(Type::NIMLOC.name(), Some("NIMLOC"));
+        assert_eq!(Type::ATMA.name(), Some("ATMA"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -1120,6 +1129,7 @@ mod tests {
                 Type::BRID => assert_eq!(Type::BRID.name(), Some(*name)),
                 Type::EID => assert_eq!(Type::EID.name(), Some(*name)),
                 Type::NIMLOC => assert_eq!(Type::NIMLOC.name(), Some(*name)),
+                Type::ATMA => assert_eq!(Type::ATMA.name(), Some(*name)),
                 _ => {
                     assert_eq!("", *name);
                     assert_eq!(type_.name(), None);
@@ -1283,6 +1293,8 @@ mod tests {
         assert!(Type::from_name("eid").is_err());
         assert_eq!(Type::from_name("NIMLOC").unwrap(), Type::NIMLOC);
         assert!(Type::from_name("nimloc").is_err());
+        assert_eq!(Type::from_name("ATMA").unwrap(), Type::ATMA);
+        assert!(Type::from_name("atma").is_err());
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1444,6 +1456,8 @@ mod tests {
         assert_eq!(Type::from_str("TYPE31").unwrap(), Type::EID);
         assert_eq!(Type::from_str("NIMLOC").unwrap(), Type::NIMLOC);
         assert_eq!(Type::from_str("TYPE32").unwrap(), Type::NIMLOC);
+        assert_eq!(Type::from_str("ATMA").unwrap(), Type::ATMA);
+        assert_eq!(Type::from_str("TYPE34").unwrap(), Type::ATMA);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
@@ -1498,7 +1512,7 @@ mod tests {
         assert!(Type::SSHFP.is_defined());
         assert!(Type::TLSA.is_defined());
         assert!(Type::NAPTR.is_defined());
-        assert!(!Type::from(34).is_defined());
+        assert!(Type::ATMA.is_defined());
         assert!(Type::SVCB.is_defined());
         assert!(Type::HTTPS.is_defined());
         assert!(Type::DNSKEY.is_defined());
