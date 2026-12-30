@@ -81,8 +81,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `query_rrset` fail on these types in another class with the
   `UNSUPPORTED_CLASS` error kind.
 - the records iterator skips the records of the meta classes `ANY` and `NONE`,
-  which mark the prerequisites and the deletions of an update. Until now it
-  read the records of class `ANY`, and failed on one without data.
+  which mark the prerequisites and the deletions of an update. Until now it read
+  the records of class `ANY`, and failed on those without data of a type that
+  needs data, such as `A`.
 - `Class` displays class 254 as `NONE` instead of `CLASS254`, and parses
   `NONE`. `Class::is_defined()` returns `true` for it.
 - `Class` displays class 2 as `CLASS2` instead of `CS`, and no longer parses
