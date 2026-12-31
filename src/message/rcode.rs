@@ -8,27 +8,36 @@ use core::{
 const RFC3597_PFX: &str = "RCODE";
 
 #[rustfmt::skip]
-static NAMES: [&str; 17] = [
+static NAMES: [&str; 24] = [
     "NOERROR",          // 0
     "FORMERR",          // 1
     "SERVFAIL",         // 2
     "NXDOMAIN",         // 3
     "NOTIMP",           // 4
     "REFUSED",          // 5
-    "",                 // 6
-    "",                 // 7
-    "",                 // 8
-    "",                 // 9
-    "",                 // 10
-    "",                 // 11
+    "YXDOMAIN",         // 6
+    "YXRRSET",          // 7
+    "NXRRSET",          // 8
+    "NOTAUTH",          // 9
+    "NOTZONE",          // 10
+    "DSOTYPENI",        // 11
     "",                 // 12
     "",                 // 13
     "",                 // 14
     "",                 // 15
     "BADVERS",          // 16
+    "BADKEY",           // 17
+    "BADTIME",          // 18
+    "BADMODE",          // 19
+    "BADNAME",          // 20
+    "BADALG",           // 21
+    "BADTRUNC",         // 22
+    "BADCOOKIE",        // 23
 ];
 
-static KNOWN: [u8; 17] = [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+static KNOWN: [u8; 24] = [
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1,
+];
 
 /// DNS response code.
 ///
@@ -100,20 +109,78 @@ impl RCode {
     pub const NOTIMP: RCode = RCode::new(4);
     /// Refused - the name server refuses to perform the specified operation for policy reasons.
     pub const REFUSED: RCode = RCode::new(5);
+    /// Name exists when it should not.
+    /// [RFC 2136 section 2.2](https://www.rfc-editor.org/rfc/rfc2136.html#section-2.2),
+    /// [RFC 6672](https://www.rfc-editor.org/rfc/rfc6672.html)
+    pub const YXDOMAIN: RCode = RCode::new(6);
+    /// RR set exists when it should not.
+    /// [RFC 2136 section 2.2](https://www.rfc-editor.org/rfc/rfc2136.html#section-2.2)
+    pub const YXRRSET: RCode = RCode::new(7);
+    /// RR set that should exist does not.
+    /// [RFC 2136 section 2.2](https://www.rfc-editor.org/rfc/rfc2136.html#section-2.2)
+    pub const NXRRSET: RCode = RCode::new(8);
+    /// Server not authoritative for the zone, or not authorized.
+    /// [RFC 2136 section 2.2](https://www.rfc-editor.org/rfc/rfc2136.html#section-2.2),
+    /// [RFC 8945](https://www.rfc-editor.org/rfc/rfc8945.html)
+    pub const NOTAUTH: RCode = RCode::new(9);
+    /// Name not contained in the zone.
+    /// [RFC 2136 section 2.2](https://www.rfc-editor.org/rfc/rfc2136.html#section-2.2)
+    pub const NOTZONE: RCode = RCode::new(10);
+    /// DSO-TYPE not implemented.
+    /// [RFC 8490](https://www.rfc-editor.org/rfc/rfc8490.html)
+    pub const DSOTYPENI: RCode = RCode::new(11);
     /// Bad version
     /// [RFC 6891 section 6.1.3](https://www.rfc-editor.org/rfc/rfc6891.html#section-6.1.3)
     pub const BADVERS: RCode = RCode::new(16);
+    /// TSIG signature failure, the value of [`BADVERS`](Self::BADVERS) in a TSIG record, whose
+    /// name it takes.
+    /// [RFC 8945](https://www.rfc-editor.org/rfc/rfc8945.html)
+    pub const BADSIG: RCode = RCode::new(16);
+    /// Key not recognized.
+    /// [RFC 8945](https://www.rfc-editor.org/rfc/rfc8945.html)
+    pub const BADKEY: RCode = RCode::new(17);
+    /// Signature out of time window.
+    /// [RFC 8945](https://www.rfc-editor.org/rfc/rfc8945.html)
+    pub const BADTIME: RCode = RCode::new(18);
+    /// Bad TKEY mode.
+    /// [RFC 2930 section 2.6](https://www.rfc-editor.org/rfc/rfc2930.html#section-2.6)
+    pub const BADMODE: RCode = RCode::new(19);
+    /// Duplicate key name.
+    /// [RFC 2930 section 2.6](https://www.rfc-editor.org/rfc/rfc2930.html#section-2.6)
+    pub const BADNAME: RCode = RCode::new(20);
+    /// Algorithm not supported.
+    /// [RFC 2930 section 2.6](https://www.rfc-editor.org/rfc/rfc2930.html#section-2.6)
+    pub const BADALG: RCode = RCode::new(21);
+    /// Bad truncation.
+    /// [RFC 8945](https://www.rfc-editor.org/rfc/rfc8945.html)
+    pub const BADTRUNC: RCode = RCode::new(22);
+    /// Bad or missing server cookie.
+    /// [RFC 7873 section 8](https://www.rfc-editor.org/rfc/rfc7873.html#section-8)
+    pub const BADCOOKIE: RCode = RCode::new(23);
 
     #[cfg(test)]
     #[allow(missing_docs)]
-    pub const VALUES: [RCode; 7] = [
+    pub const VALUES: [RCode; 20] = [
         Self::NOERROR,
         Self::FORMERR,
         Self::SERVFAIL,
         Self::NXDOMAIN,
         Self::NOTIMP,
         Self::REFUSED,
+        Self::YXDOMAIN,
+        Self::YXRRSET,
+        Self::NXRRSET,
+        Self::NOTAUTH,
+        Self::NOTZONE,
+        Self::DSOTYPENI,
         Self::BADVERS,
+        Self::BADKEY,
+        Self::BADTIME,
+        Self::BADMODE,
+        Self::BADNAME,
+        Self::BADALG,
+        Self::BADTRUNC,
+        Self::BADCOOKIE,
     ];
 
     #[inline]
@@ -204,18 +271,35 @@ impl RCode {
         match name.len() {
             6 => match name {
                 "NOTIMP" => Ok(RCode::NOTIMP),
+                "BADKEY" => Ok(RCode::BADKEY),
+                "BADALG" => Ok(RCode::BADALG),
+                "BADSIG" => Ok(RCode::BADSIG),
                 _ => kind::UNKNOWN_RCODE_NAME.into(),
             },
             7 => match name {
                 "NOERROR" => Ok(RCode::NOERROR),
                 "FORMERR" => Ok(RCode::FORMERR),
                 "REFUSED" => Ok(RCode::REFUSED),
+                "YXRRSET" => Ok(RCode::YXRRSET),
+                "NXRRSET" => Ok(RCode::NXRRSET),
+                "NOTAUTH" => Ok(RCode::NOTAUTH),
+                "NOTZONE" => Ok(RCode::NOTZONE),
                 "BADVERS" => Ok(RCode::BADVERS),
+                "BADTIME" => Ok(RCode::BADTIME),
+                "BADMODE" => Ok(RCode::BADMODE),
+                "BADNAME" => Ok(RCode::BADNAME),
                 _ => kind::UNKNOWN_RCODE_NAME.into(),
             },
             8 => match name {
                 "SERVFAIL" => Ok(RCode::SERVFAIL),
                 "NXDOMAIN" => Ok(RCode::NXDOMAIN),
+                "YXDOMAIN" => Ok(RCode::YXDOMAIN),
+                "BADTRUNC" => Ok(RCode::BADTRUNC),
+                _ => kind::UNKNOWN_RCODE_NAME.into(),
+            },
+            9 => match name {
+                "DSOTYPENI" => Ok(RCode::DSOTYPENI),
+                "BADCOOKIE" => Ok(RCode::BADCOOKIE),
                 _ => kind::UNKNOWN_RCODE_NAME.into(),
             },
             _ => kind::UNKNOWN_RCODE_NAME.into(),
@@ -344,6 +428,23 @@ mod test {
         assert_eq!(RCode::NOTIMP.name(), Some("NOTIMP"));
         assert_eq!(RCode::REFUSED.name(), Some("REFUSED"));
         assert_eq!(RCode::BADVERS.name(), Some("BADVERS"));
+        assert_eq!(RCode::YXDOMAIN.name(), Some("YXDOMAIN"));
+        assert_eq!(RCode::YXRRSET.name(), Some("YXRRSET"));
+        assert_eq!(RCode::NXRRSET.name(), Some("NXRRSET"));
+        assert_eq!(RCode::NOTAUTH.name(), Some("NOTAUTH"));
+        assert_eq!(RCode::NOTZONE.name(), Some("NOTZONE"));
+        assert_eq!(RCode::DSOTYPENI.name(), Some("DSOTYPENI"));
+        assert_eq!(RCode::BADKEY.name(), Some("BADKEY"));
+        assert_eq!(RCode::BADTIME.name(), Some("BADTIME"));
+        assert_eq!(RCode::BADMODE.name(), Some("BADMODE"));
+        assert_eq!(RCode::BADNAME.name(), Some("BADNAME"));
+        assert_eq!(RCode::BADALG.name(), Some("BADALG"));
+        assert_eq!(RCode::BADTRUNC.name(), Some("BADTRUNC"));
+        assert_eq!(RCode::BADCOOKIE.name(), Some("BADCOOKIE"));
+
+        // BADSIG is the value of BADVERS, and takes its name
+        assert_eq!(RCode::BADSIG, RCode::BADVERS);
+        assert_eq!(RCode::BADSIG.name(), Some("BADVERS"));
 
         // every value of the table: the name of its constant, or none
         for (i, name) in NAMES.iter().enumerate() {
@@ -368,6 +469,7 @@ mod test {
         assert_eq!(RCode::from_name("NOTIMP").unwrap(), RCode::NOTIMP);
         assert_eq!(RCode::from_name("REFUSED").unwrap(), RCode::REFUSED);
         assert_eq!(RCode::from_name("BADVERS").unwrap(), RCode::BADVERS);
+        assert_eq!(RCode::from_name("BADSIG").unwrap(), RCode::BADSIG);
 
         for (i, name) in NAMES.iter().enumerate() {
             if !name.is_empty() {
