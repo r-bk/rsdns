@@ -27,6 +27,7 @@ module errors {
         error EDNS_OPTION_WITHOUT_EDNS num=12 display="bad parameter: EDNS options require EDNS"
         error EDNS_OPTIONS_TOO_LONG num=13 display="bad parameter: EDNS options exceed the message size"
         error EDNS_KEEPALIVE_WITHOUT_TCP num=14 display="bad parameter: the edns-tcp-keepalive option requires the TCP protocol strategy"
+        error COOKIE_OPTION_WITH_DNS_COOKIES num=15 display="bad parameter: a COOKIE option and DNS cookies exclude each other"
     }
     category Name num=2 {
         spec {
