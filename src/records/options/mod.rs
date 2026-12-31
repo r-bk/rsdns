@@ -69,3 +69,6 @@ pub use rfc9660::*;
 
 mod rfc9664;
 pub use rfc9664::*;
+
+mod rfc10029;
+pub use rfc10029::*;

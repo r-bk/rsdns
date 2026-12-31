@@ -137,6 +137,7 @@ fn read_option_data(option: &EdnsOption) -> Result<()> {
         EdnsOptionCode::EXTENDED_DNS_ERROR => option.data_as::<ExtendedDnsError>().map(drop),
         EdnsOptionCode::REPORT_CHANNEL => option.data_as::<ReportChannel>().map(drop),
         EdnsOptionCode::ZONEVERSION => option.data_as::<ZoneVersion>().map(drop),
+        EdnsOptionCode::MQTYPE_RESPONSE => option.data_as::<MqtypeResponse>().map(drop),
         _ => Ok(()),
     }
 }
