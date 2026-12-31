@@ -24,5 +24,8 @@ pub trait OptionData:
     const CODE: EdnsOptionCode;
 }
 
+mod rfc7871;
+pub use rfc7871::*;
+
 mod rfc8914;
 pub use rfc8914::*;
