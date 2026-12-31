@@ -52,6 +52,9 @@ pub use rfc7871::*;
 mod rfc7873;
 pub use rfc7873::*;
 
+mod rfc7901;
+pub use rfc7901::*;
+
 mod rfc8764;
 pub use rfc8764::*;
 
