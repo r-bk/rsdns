@@ -3,7 +3,12 @@
 //! [`EdnsOption::data_as`](crate::records::EdnsOption::data_as) reads the data of an option as
 //! one of the types here.
 
-use crate::records::EdnsOptionCode;
+use crate::{
+    bytes::Cursor,
+    errors::{Result, kind},
+    names::{Name, NameBuf},
+    records::EdnsOptionCode,
+};
 use std::{fmt::Debug, hash::Hash};
 
 pub(crate) mod private {
@@ -24,6 +29,17 @@ pub trait OptionData:
     const CODE: EdnsOptionCode;
 }
 
+fn read_uncompressed_name(c: &mut Cursor<'_>) -> Result<Name> {
+    let mut name = NameBuf::new();
+    loop {
+        match c.u8()? {
+            0 => return Ok(name.finish()),
+            len if len & 0xC0 != 0 => return kind::BAD_OPTION_DATA.into(),
+            len => name.append_label(c.slice(len as usize)?)?,
+        }
+    }
+}
+
 mod rfc7314;
 pub use rfc7314::*;
 
@@ -38,3 +54,6 @@ pub use rfc7873::*;
 
 mod rfc8914;
 pub use rfc8914::*;
+
+mod rfc9567;
+pub use rfc9567::*;

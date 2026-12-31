@@ -132,6 +132,7 @@ fn read_option_data(option: &EdnsOption) -> Result<()> {
         EdnsOptionCode::COOKIE => option.data_as::<Cookie>().map(drop),
         EdnsOptionCode::EDNS_TCP_KEEPALIVE => option.data_as::<TcpKeepalive>().map(drop),
         EdnsOptionCode::EXTENDED_DNS_ERROR => option.data_as::<ExtendedDnsError>().map(drop),
+        EdnsOptionCode::REPORT_CHANNEL => option.data_as::<ReportChannel>().map(drop),
         _ => Ok(()),
     }
 }
