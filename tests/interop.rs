@@ -46,6 +46,11 @@ const PDNS: Server = Server {
     var: "RSDNS_INTEROP_PDNS",
 };
 
+const DNSMASQ: Server = Server {
+    name: "dnsmasq",
+    var: "RSDNS_INTEROP_DNSMASQ",
+};
+
 impl Server {
     // The address of the server, on port 53.
     fn addr(self) -> SocketAddr {
@@ -285,6 +290,46 @@ fn test_cookies() {
 
                 // the second query sent the client cookie of the first again
                 assert_eq!(cookies[0].client, cookies[1].client, "{what}");
+            }
+        }
+    }
+}
+
+// Checks that a client with cookies gets every answer of a forwarder that
+// sends the cookie of its server with a forwarded answer and no cookie with
+// an answer from its cache, with every protocol strategy: without TCP the
+// first answer from the cache comes to the query sent again after the query
+// timeout. Simulates dnsmasq, which forwards only the first query of a name
+// to BIND.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_cached_cookies() {
+    for strategy in [
+        ProtocolStrategy::Udp,
+        ProtocolStrategy::NoTcp,
+        ProtocolStrategy::Tcp,
+    ] {
+        let config = ClientConfig::with_nameserver(DNSMASQ.addr())
+            .set_protocol_strategy(strategy)
+            .set_dns_cookies(true);
+        for &(client, runner) in CLIENTS {
+            let what = format!("{client} {strategy:?}");
+
+            // query three times a name that no client queried before
+            let qname = format!("{client}-{strategy:?}.cache.example.").to_lowercase();
+            let responses = runner(config.clone(), &[(qname.as_str(), Type::A); 3]);
+
+            for (i, res) in responses.iter().enumerate() {
+                // every query is answered
+                let msg = res
+                    .as_ref()
+                    .unwrap_or_else(|e| panic!("{what} query {i}: {e}"));
+                assert_eq!(rcode(msg), RCode::NOERROR, "{what} query {i}");
+                assert_eq!(header(msg).an_count, 1, "{what} query {i}");
+
+                // only the forwarded answer, the first, carries a cookie
+                let cookies: Vec<Cookie> = options(msg, EdnsOptionCode::COOKIE);
+                assert_eq!(cookies.len(), usize::from(i == 0), "{what} query {i}");
             }
         }
     }
