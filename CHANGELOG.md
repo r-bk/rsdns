@@ -31,7 +31,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   octets with `NAME_TOO_LONG`. An EXPIRE, edns-tcp-keepalive or ZONEVERSION
   option that a query sends is empty and has no data to read: reading it fails
   with `END_OF_WINDOW`.
+- `ClientConfig::set_edns_options()` sets the EDNS options that every query
+  carries, such as NSID or a client subnet [RFC 6891 section 6.1.2], and
+  `ClientSubnet::query_data()` builds the data of a client subnet for a query.
+  Creating a client fails with the new `EDNS_OPTION_WITHOUT_EDNS` error kind
+  when it has options and EDNS is off, with the new `EDNS_OPTIONS_TOO_LONG`
+  when the options do not fit in a query for the longest name, and with the new
+  `EDNS_KEEPALIVE_WITHOUT_TCP` when it has the edns-tcp-keepalive option and a
+  protocol strategy other than TCP.
 
+[RFC 6891 section 6.1.2]: https://www.rfc-editor.org/rfc/rfc6891.html#section-6.1.2
 [RFC 7314 section 3]: https://www.rfc-editor.org/rfc/rfc7314.html#section-3
 [RFC 7828 section 3.1]: https://www.rfc-editor.org/rfc/rfc7828.html#section-3.1
 [RFC 7871 section 6]: https://www.rfc-editor.org/rfc/rfc7871.html#section-6
