@@ -102,6 +102,24 @@ jobs:
           RUSTDOCFLAGS: "--cfg docsrs --deny warnings"
         run: cargo doc --all-features --no-deps
 
+  interop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RUSTFLAGS: --deny warnings
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+
+      - name: build
+        run: cargo test --all-features --test interop --no-run
+
+      - name: test against real servers
+        run: tests/interop/run.sh
+
   fuzz:
     runs-on: ubuntu-latest
     timeout-minutes: 30
