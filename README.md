@@ -74,23 +74,33 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 6891] - EDNS0: the OPT record and its options
 * [RFC 7043] - `EUI48` and `EUI64`
 * [RFC 7208] - `SPF`, the record type 99 that this RFC discontinued
+* [RFC 7314] - the EDNS EXPIRE option
 * [RFC 7344] - `CDS` and `CDNSKEY`
 * [RFC 7477] - `CSYNC`
 * [RFC 7553] - `URI`
 * [RFC 7766] - DNS Transport over TCP: the message length field, matching a reply to its query,
   and TCP after a truncated UDP reply; one query per connection
+* [RFC 7828] - the edns-tcp-keepalive option
+* [RFC 7871] - the edns-client-subnet option
+* [RFC 7873] - the COOKIE option
+* [RFC 7901] - the CHAIN option
 * [RFC 7929] - `OPENPGPKEY`
 * [RFC 8005] - `HIP`
 * [RFC 8162] - `SMIMEA`
 * [RFC 8659] - `CAA`
+* [RFC 8764] - the LLQ option
 * [RFC 8777] - `AMTRELAY`
 * [RFC 8914] - the Extended DNS Error option
 * [RFC 8976] - `ZONEMD`
 * [RFC 9460] - `SVCB` and `HTTPS`
+* [RFC 9567] - the Report-Channel option
 * [RFC 9606] - `RESINFO`
+* [RFC 9660] - the ZONEVERSION option
+* [RFC 9664] - the Update Lease option
 * [RFC 9824] - the CO flag of the OPT record
 * [RFC 9859] - `DSYNC`
 * [RFC 9886] - `HHIT` and `BRID`
+* [RFC 10029] - the MQTYPE-Response option
 
 [RFC 1034]: https://www.rfc-editor.org/rfc/rfc1034.html
 [RFC 1035]: https://www.rfc-editor.org/rfc/rfc1035.html
@@ -126,22 +136,32 @@ especially on platforms where *dig* is not originally supported.
 [RFC 6891]: https://www.rfc-editor.org/rfc/rfc6891.html
 [RFC 7043]: https://www.rfc-editor.org/rfc/rfc7043.html
 [RFC 7208]: https://www.rfc-editor.org/rfc/rfc7208.html
+[RFC 7314]: https://www.rfc-editor.org/rfc/rfc7314.html
 [RFC 7344]: https://www.rfc-editor.org/rfc/rfc7344.html
 [RFC 7477]: https://www.rfc-editor.org/rfc/rfc7477.html
 [RFC 7553]: https://www.rfc-editor.org/rfc/rfc7553.html
 [RFC 7766]: https://www.rfc-editor.org/rfc/rfc7766.html
+[RFC 7828]: https://www.rfc-editor.org/rfc/rfc7828.html
+[RFC 7871]: https://www.rfc-editor.org/rfc/rfc7871.html
+[RFC 7873]: https://www.rfc-editor.org/rfc/rfc7873.html
+[RFC 7901]: https://www.rfc-editor.org/rfc/rfc7901.html
 [RFC 7929]: https://www.rfc-editor.org/rfc/rfc7929.html
 [RFC 8005]: https://www.rfc-editor.org/rfc/rfc8005.html
 [RFC 8162]: https://www.rfc-editor.org/rfc/rfc8162.html
 [RFC 8659]: https://www.rfc-editor.org/rfc/rfc8659.html
+[RFC 8764]: https://www.rfc-editor.org/rfc/rfc8764.html
 [RFC 8777]: https://www.rfc-editor.org/rfc/rfc8777.html
 [RFC 8914]: https://www.rfc-editor.org/rfc/rfc8914.html
 [RFC 8976]: https://www.rfc-editor.org/rfc/rfc8976.html
 [RFC 9460]: https://www.rfc-editor.org/rfc/rfc9460.html
+[RFC 9567]: https://www.rfc-editor.org/rfc/rfc9567.html
 [RFC 9606]: https://www.rfc-editor.org/rfc/rfc9606.html
+[RFC 9660]: https://www.rfc-editor.org/rfc/rfc9660.html
+[RFC 9664]: https://www.rfc-editor.org/rfc/rfc9664.html
 [RFC 9824]: https://www.rfc-editor.org/rfc/rfc9824.html
 [RFC 9859]: https://www.rfc-editor.org/rfc/rfc9859.html
 [RFC 9886]: https://www.rfc-editor.org/rfc/rfc9886.html
+[RFC 10029]: https://www.rfc-editor.org/rfc/rfc10029.html
 
 ## Supported Record Types Without an RFC
 
