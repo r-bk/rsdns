@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 #
 # Runs the tests of tests/interop.rs against real servers in containers:
-# BIND serves the zones of this directory. Every server runs from an image
-# pinned by digest, and the tests reach it at its address on the Docker
-# bridge network, on port 53 over UDP and TCP, from the environment
-# variable RSDNS_INTEROP_<SERVER>. The host reaches that network with
-# rootful Docker on Linux alone, and the image of BIND is for amd64.
+# BIND serves the zones of this directory, and PowerDNS Authoritative the
+# zone example. Every server runs from an image pinned by digest, and the
+# tests reach it at its address on the Docker bridge network, on port 53
+# over UDP and TCP, from the environment variable RSDNS_INTEROP_<SERVER>.
+# The host reaches that network with rootful Docker on Linux alone, and the
+# image of BIND is for amd64.
 #
 # Usage: tests/interop/run.sh
 
 set -euo pipefail
 
 bind_image=internetsystemsconsortium/bind9:9.20@sha256:1b79cac9c1f83c459a0171dd62130f2b195807afa192e9b4287cb67f07b84aed
+pdns_image=powerdns/pdns-auth-51:5.1.8@sha256:4818a2084b014ac8c2e137a2c16a05ee7e42dc7af062f833ee9d253009bea758
 dir=$(cd "$(dirname "$0")" && pwd)
 run=rsdns-interop-$$
 
@@ -19,12 +21,18 @@ run=rsdns-interop-$$
 # file is older than the expire time of the zone, and remove the containers
 # and the copy on exit.
 conf=$(mktemp -d)
-cp "$dir"/named.conf "$dir"/*.zone "$conf"
+cp "$dir"/*.conf "$dir"/*.zone "$conf"
 chmod -R a+rX "$conf"
-trap 'docker rm -f -v "$run-bind" >/dev/null 2>&1 || true; rm -rf "$conf"' EXIT
+trap 'docker rm -f -v "$run-bind" "$run-pdns" >/dev/null 2>&1 || true; rm -rf "$conf"' EXIT
 
 docker run -d --name "$run-bind" --cpus=1 --memory=256m \
     -v "$conf:/etc/bind:ro" "$bind_image" -g -c /etc/bind/named.conf >/dev/null
+
+# Replace the whole configuration of PowerDNS, since that of the image
+# sets options of a backend that pdns.conf does not load.
+docker run -d --name "$run-pdns" --cpus=1 --memory=256m \
+    -v "$conf:/zones:ro" -v "$conf/pdns.conf:/etc/powerdns/pdns.conf:ro" \
+    "$pdns_image" >/dev/null
 
 # Prints the address of a container on the bridge network.
 address() {
@@ -46,8 +54,10 @@ wait_for() {
 }
 
 wait_for "$run-bind" 'all zones loaded'
+wait_for "$run-pdns" 'ready to distribute questions'
 
 RSDNS_INTEROP_BIND=$(address "$run-bind")
-export RSDNS_INTEROP_BIND
+RSDNS_INTEROP_PDNS=$(address "$run-pdns")
+export RSDNS_INTEROP_BIND RSDNS_INTEROP_PDNS
 
 cargo test --all-features --test interop -- --ignored

@@ -41,6 +41,11 @@ const BIND: Server = Server {
     var: "RSDNS_INTEROP_BIND",
 };
 
+const PDNS: Server = Server {
+    name: "pdns",
+    var: "RSDNS_INTEROP_PDNS",
+};
+
 impl Server {
     // The address of the server, on port 53.
     fn addr(self) -> SocketAddr {
@@ -194,7 +199,7 @@ fn config(addr: SocketAddr, options: &[(EdnsOptionCode, &[u8])]) -> ClientConfig
 #[test]
 #[ignore = "needs the servers of tests/interop/run.sh"]
 fn test_nsid() {
-    for (server, id) in [(BIND, "bind-interop")] {
+    for (server, id) in [(BIND, "bind-interop"), (PDNS, "pdns-interop")] {
         let config = config(server.addr(), &[(EdnsOptionCode::NSID, b"")]);
         for (client, responses) in query(&config, &[("www.example.", Type::A)]) {
             // the response carries the identifier of the configuration
@@ -248,7 +253,7 @@ fn test_extended_errors() {
 fn test_cookies() {
     let queries = [("www.example.", Type::A), ("www.example.", Type::A)];
 
-    for server in [BIND] {
+    for server in [BIND, PDNS] {
         for strategy in [
             ProtocolStrategy::Udp,
             ProtocolStrategy::NoTcp,
@@ -297,7 +302,7 @@ fn test_badcookie() {
         (ProtocolStrategy::Tcp, RCode::NOERROR),
     ];
 
-    for server in [BIND] {
+    for server in [BIND, PDNS] {
         for (strategy, expected) in cases {
             let config = config(server.addr(), &[(EdnsOptionCode::COOKIE, &client_cookie)])
                 .set_protocol_strategy(strategy);
@@ -328,7 +333,7 @@ fn test_client_subnet() {
         ("2001:db8::".parse().unwrap(), 56),
     ];
 
-    for server in [BIND] {
+    for server in [BIND, PDNS] {
         for (address, source) in subnets {
             let data = ClientSubnet::query_data(address, source).unwrap();
             let config = config(
@@ -392,7 +397,7 @@ fn test_badvers() {
         udp_payload_size: 1232,
     };
 
-    for server in [BIND] {
+    for server in [BIND, PDNS] {
         let config = config(server.addr(), &[]).set_edns(edns);
         for (client, responses) in query(&config, &[("www.example.", Type::A)]) {
             // BADVERS, from the RCODE and its extension, with version 0
@@ -404,16 +409,23 @@ fn test_badvers() {
 }
 
 // Checks the response to a query whose name a DNAME substitution makes
-// longer than 255 octets, simulating a DNAME of BIND with a long target
+// longer than 255 octets, simulating servers with a DNAME of a long target
 // (RFC 6672 section 2.2).
 #[test]
 #[ignore = "needs the servers of tests/interop/run.sh"]
 fn test_yxdomain() {
     let qname = format!("{}.dname.example.", "b".repeat(63));
 
-    for (client, responses) in query(&config(BIND.addr(), &[]), &[(&qname, Type::A)]) {
-        // YXDOMAIN, which the RCODE of the header holds alone
-        assert_eq!(rcode(&responses[0]), RCode::YXDOMAIN, "{client}");
+    for server in [BIND, PDNS] {
+        for (client, responses) in query(&config(server.addr(), &[]), &[(&qname, Type::A)]) {
+            // YXDOMAIN, which the RCODE of the header holds alone
+            assert_eq!(
+                rcode(&responses[0]),
+                RCode::YXDOMAIN,
+                "{} {client}",
+                server.name
+            );
+        }
     }
 }
 
@@ -428,7 +440,7 @@ fn test_truncated() {
         udp_payload_size: 512,
     };
 
-    for server in [BIND] {
+    for server in [BIND, PDNS] {
         // the client goes on over TCP and gets the whole answer
         let config = config(server.addr(), &[]).set_edns(edns);
         for (client, responses) in query(&config, &[("big.example.", Type::TXT)]) {
