@@ -39,12 +39,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when the options do not fit in a query for the longest name, and with the new
   `EDNS_KEEPALIVE_WITHOUT_TCP` when it has the edns-tcp-keepalive option and a
   protocol strategy other than TCP.
+- `ClientConfig::set_dns_cookies()` turns on DNS cookies [RFC 7873 section 5]:
+  a client sends a COOKIE option in its queries, drops a reply whose cookie is
+  forged, goes on over TCP when a reply over UDP lacks the cookie once the
+  server has sent one, and sends a query again when the server answers
+  `BADCOOKIE`. When TCP is forbidden, a reply over UDP without the cookie is
+  dropped, and the query goes again over UDP without the server cookie once
+  the query timeout passes. A server without cookies gets no COOKIE option
+  for five minutes. Creating a client with cookies fails with
+  `EDNS_OPTION_WITHOUT_EDNS` when EDNS is off, and with the new
+  `COOKIE_OPTION_WITH_DNS_COOKIES` when its EDNS options hold a COOKIE option.
+- `RCode` constants name every response code that an RFC assigns, such as
+  `BADCOOKIE`, `YXDOMAIN` and `NOTAUTH`.
+
+### Changed
+
+- `RCode` prints the names of the codes 6 to 11 and 17 to 23 rather than
+  `RCODE<n>`, and `is_defined()` returns true for them.
 
 [RFC 6891 section 6.1.2]: https://www.rfc-editor.org/rfc/rfc6891.html#section-6.1.2
 [RFC 7314 section 3]: https://www.rfc-editor.org/rfc/rfc7314.html#section-3
 [RFC 7828 section 3.1]: https://www.rfc-editor.org/rfc/rfc7828.html#section-3.1
 [RFC 7871 section 6]: https://www.rfc-editor.org/rfc/rfc7871.html#section-6
 [RFC 7873 section 4]: https://www.rfc-editor.org/rfc/rfc7873.html#section-4
+[RFC 7873 section 5]: https://www.rfc-editor.org/rfc/rfc7873.html#section-5
 [RFC 7901 section 4]: https://www.rfc-editor.org/rfc/rfc7901.html#section-4
 [RFC 8764 section 3.2]: https://www.rfc-editor.org/rfc/rfc8764.html#section-3.2
 [RFC 8914 section 2]: https://www.rfc-editor.org/rfc/rfc8914.html#section-2
