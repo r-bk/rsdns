@@ -130,18 +130,19 @@ pub fn render(crate_name: &str) -> TokenStream {
 
     quote! {
         use crate::{
-            clients::{config::{ProtocolStrategy, ClientConfig, EDns}, reply::answer_flags},
+            clients::{
+                config::{ProtocolStrategy, ClientConfig},
+                query::{MsgBuf, write_query},
+                reply::answer_flags,
+            },
             constants::DNS_MESSAGE_BUFFER_MIN_LENGTH,
-            message::{Flags, QueryWriter},
+            message::Flags,
             names::Name,
-            records::{data::RData, Class, RecordSet, Opt, Type},
+            records::{data::RData, Class, RecordSet, Type},
             Result, errors::kind,
         };
 
         #runtime_imports
-
-        const QUERY_BUFFER_SIZE: usize = 288;
-        type MsgBuf = arrayvec::ArrayVec<u8, QUERY_BUFFER_SIZE>;
 
         pub struct ClientImpl {
             config: ClientConfig,
@@ -167,18 +168,18 @@ pub fn render(crate_name: &str) -> TokenStream {
                 if buf.len() < DNS_MESSAGE_BUFFER_MIN_LENGTH {
                     return kind::BUFFER_TOO_SHORT.into();
                 }
+                let name = Name::try_from(qname)?;
+                let (msg_id, msg) = write_query(&self.config, qname, qtype, qclass, buf.len())?;
                 let mut ctx = ClientCtx {
-                    qname,
-                    name: Name::try_from(qname)?,
+                    name,
                     qtype,
                     qclass,
                     sock: &self.sock,
                     config: &self.config,
-                    msg_id: 0,
-                    msg: MsgBuf::from([0; QUERY_BUFFER_SIZE]),
+                    msg_id,
+                    msg,
                     buf
                 };
-                ctx.prepare_message()?;
                 ctx.query_raw().await
             }
 
@@ -201,8 +202,7 @@ pub fn render(crate_name: &str) -> TokenStream {
             }
         }
 
-        struct ClientCtx<'a, 'b, 'c, 'd> {
-            qname: &'a str,
+        struct ClientCtx<'b, 'c, 'd> {
             name: Name,
             qtype: Type,
             qclass: Class,
@@ -213,7 +213,7 @@ pub fn render(crate_name: &str) -> TokenStream {
             buf: &'d mut [u8],
         }
 
-        impl ClientCtx<'_, '_, '_, '_> {
+        impl ClientCtx<'_, '_, '_> {
             async fn query_raw(&mut self) -> Result<usize> {
                 let query_lifetime = self.config.query_lifetime();
 
@@ -296,29 +296,6 @@ pub fn render(crate_name: &str) -> TokenStream {
                         return Ok((size, flags));
                     }
                 }
-            }
-
-            fn prepare_message(&mut self) -> Result<()> {
-                let opt = match self.config.edns_ {
-                    EDns::On {
-                        version,
-                        udp_payload_size
-                    } => {
-                        let ups = (udp_payload_size as usize).min(self.buf.len());
-                        Some(
-                            Opt::new(version, ups as u16)
-                                .with_dnssec_ok(self.config.dnssec_ok_)
-                                .with_compact_answers_ok(self.config.compact_answers_ok_),
-                        )
-                    },
-                    EDns::Off => None,
-                };
-                let mut qw = QueryWriter::new(&mut self.msg);
-                self.msg_id = qw.message_id();
-                let msg_len = qw.write(self.qname, self.qtype, self.qclass,
-                                       self.config.query_flags(), opt)?;
-                self.msg.truncate(msg_len);
-                Ok(())
             }
 
             #[inline]

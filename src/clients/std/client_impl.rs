@@ -1,13 +1,14 @@
 use crate::{
     clients::{
-        config::{ClientConfig, EDns, ProtocolStrategy},
+        config::{ClientConfig, ProtocolStrategy},
+        query::{MsgBuf, write_query},
         reply::answer_flags,
     },
     constants::DNS_MESSAGE_BUFFER_MIN_LENGTH,
     errors::{Result, kind},
-    message::{Flags, QueryWriter},
+    message::Flags,
     names::Name,
-    records::{Class, Opt, RecordSet, Type, data::RData},
+    records::{Class, RecordSet, Type, data::RData},
 };
 use std::{
     io::{Read, Write},
@@ -15,11 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const QUERY_BUFFER_SIZE: usize = 288;
-type MsgBuf = arrayvec::ArrayVec<u8, QUERY_BUFFER_SIZE>;
-
-struct ClientCtx<'a, 'b, 'c, 'd> {
-    qname: &'a str,
+struct ClientCtx<'b, 'c, 'd> {
     name: Name,
     qtype: Type,
     qclass: Class,
@@ -70,20 +67,20 @@ impl ClientImpl {
             return kind::BUFFER_TOO_SHORT.into();
         }
         let now = Instant::now();
+        let name = Name::try_from(qname)?;
+        let (msg_id, msg) = write_query(&self.config, qname, qtype, qclass, buf.len())?;
         let mut ctx = ClientCtx {
-            qname,
-            name: Name::try_from(qname)?,
+            name,
             qtype,
             qclass,
             sock: &self.socket,
             config: &self.config,
-            msg_id: 0,
-            msg: MsgBuf::from([0; QUERY_BUFFER_SIZE]),
+            msg_id,
+            msg,
             buf,
             start: now,
             query_start: now,
         };
-        ctx.prepare_message()?;
         ctx.query_raw()
     }
 
@@ -104,7 +101,7 @@ impl ClientImpl {
     }
 }
 
-impl ClientCtx<'_, '_, '_, '_> {
+impl ClientCtx<'_, '_, '_> {
     #[inline]
     fn query_raw(&mut self) -> Result<usize> {
         match self.query_raw_impl() {
@@ -193,38 +190,6 @@ impl ClientCtx<'_, '_, '_, '_> {
                 return Ok((size, flags));
             }
         }
-    }
-
-    fn prepare_message(&mut self) -> Result<()> {
-        let opt = match self.config.edns_ {
-            EDns::On {
-                version,
-                udp_payload_size,
-            } => {
-                let ups = (udp_payload_size as usize).min(self.buf.len());
-                Some(
-                    Opt::new(version, ups as u16)
-                        .with_dnssec_ok(self.config.dnssec_ok_)
-                        .with_compact_answers_ok(self.config.compact_answers_ok_),
-                )
-            }
-            EDns::Off => None,
-        };
-
-        let mut qw = QueryWriter::new(&mut self.msg);
-
-        self.msg_id = qw.message_id();
-        let msg_len = qw.write(
-            self.qname,
-            self.qtype,
-            self.qclass,
-            self.config.query_flags(),
-            opt,
-        )?;
-
-        self.msg.truncate(msg_len);
-
-        Ok(())
     }
 
     #[inline]
