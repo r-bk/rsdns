@@ -27,6 +27,9 @@ pub trait OptionData:
 mod rfc7314;
 pub use rfc7314::*;
 
+mod rfc7828;
+pub use rfc7828::*;
+
 mod rfc7871;
 pub use rfc7871::*;
 
