@@ -133,6 +133,7 @@ fn read_option_data(option: &EdnsOption) -> Result<()> {
         EdnsOptionCode::EDNS_TCP_KEEPALIVE => option.data_as::<TcpKeepalive>().map(drop),
         EdnsOptionCode::EXTENDED_DNS_ERROR => option.data_as::<ExtendedDnsError>().map(drop),
         EdnsOptionCode::REPORT_CHANNEL => option.data_as::<ReportChannel>().map(drop),
+        EdnsOptionCode::ZONEVERSION => option.data_as::<ZoneVersion>().map(drop),
         _ => Ok(()),
     }
 }
