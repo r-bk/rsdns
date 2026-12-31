@@ -2,7 +2,7 @@ use crate::{
     Result,
     bytes::{WCursor, Writer},
     message::{Flags, Header},
-    records::{Class, Opt, Type},
+    records::{Class, EdnsOption, Opt, Type},
 };
 
 pub struct QueryWriter<'a> {
@@ -23,13 +23,14 @@ impl<'a> QueryWriter<'a> {
         self.id
     }
 
-    pub fn write(
+    pub fn write<'o>(
         &mut self,
         qname: &str,
         qtype: Type,
         qclass: Class,
         flags: Flags,
         opt: Option<Opt>,
+        options: impl Iterator<Item = EdnsOption<'o>> + Clone,
     ) -> Result<usize> {
         let header = Header {
             id: self.id,
@@ -46,7 +47,7 @@ impl<'a> QueryWriter<'a> {
         self.wcursor.u16_be(qclass.value())?;
 
         if let Some(opt) = opt {
-            self.wcursor.write_opt(&opt)?;
+            self.wcursor.write_opt(&opt, options)?;
         }
 
         let pos = self.wcursor.reset_pos();
@@ -76,6 +77,7 @@ mod tests {
                 Class::IN,
                 Flags::new().with_recursion_desired(true),
                 None,
+                [].into_iter(),
             )
             .unwrap();
         assert_eq!(size, 34 + 2);
@@ -118,6 +120,7 @@ mod tests {
                 Class::IN,
                 Flags::new(),
                 Some(opt),
+                [].into_iter(),
             )
             .unwrap();
         assert_eq!(size, 34 + 11 + 2);
@@ -157,5 +160,47 @@ mod tests {
         assert_eq!(opt.rcode_extension(), 0);
         assert!(!opt.dnssec_ok());
         assert_eq!(opt_rdlen, 0);
+    }
+
+    // Writes the EDNS options in the OPT record, each with its code and
+    // length, and counts them in its RDLEN. Simulates a query that asks for
+    // the NSID of a server and sends a client subnet.
+    #[test]
+    fn test_opt_options() {
+        let mut query = [0u8; 512];
+        let mut qw = QueryWriter::new(&mut query[..]);
+
+        // write a query with an empty NSID and an ECS option
+        let options = [
+            EdnsOption {
+                code: crate::records::EdnsOptionCode::NSID,
+                data: b"",
+            },
+            EdnsOption {
+                code: crate::records::EdnsOptionCode::EDNS_CLIENT_SUBNET,
+                data: b"\x00\x01\x18\x00\xc0\x00\x02",
+            },
+        ];
+        let opt = Opt::from_msg(1232, 0);
+        let size = qw
+            .write(
+                "host.example.com",
+                Type::A,
+                Class::IN,
+                Flags::new(),
+                Some(opt),
+                options.into_iter(),
+            )
+            .unwrap();
+        assert_eq!(size, 2 + 34 + 11 + 15);
+
+        // the OPT record ends the message with the options in its RDATA
+        let rdata = &query[size - 15..size];
+        let rdlen = &query[size - 17..size - 15];
+        assert_eq!(rdlen, b"\x00\x0f");
+        assert_eq!(
+            rdata,
+            b"\x00\x03\x00\x00\x00\x08\x00\x07\x00\x01\x18\x00\xc0\x00\x02"
+        );
     }
 }

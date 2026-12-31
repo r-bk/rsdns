@@ -24,6 +24,9 @@ module errors {
         error BIND_DEVICE_FAILED num=9 display="failed to bind the socket to the interface"
         error QUERY_TIMEOUT_TOO_SHORT num=10 display="bad parameter: query_timeout min value is 1 ms"
         error EDNS_FLAG_WITHOUT_EDNS num=11 display="bad parameter: EDNS flags require EDNS"
+        error EDNS_OPTION_WITHOUT_EDNS num=12 display="bad parameter: EDNS options require EDNS"
+        error EDNS_OPTIONS_TOO_LONG num=13 display="bad parameter: EDNS options exceed the message size"
+        error EDNS_KEEPALIVE_WITHOUT_TCP num=14 display="bad parameter: the edns-tcp-keepalive option requires the TCP protocol strategy"
     }
     category Name num=2 {
         spec {

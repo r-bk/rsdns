@@ -68,6 +68,13 @@ impl<'a> WCursor<'a> {
         Ok(())
     }
 
+    #[inline]
+    pub fn bytes(&mut self, buf: &[u8]) -> Result<()> {
+        self.slice(buf.len())?.copy_from_slice(buf);
+        self.pos += buf.len();
+        Ok(())
+    }
+
     /// # Safety
     ///
     /// At least `buf.len()` bytes must be left after the position of the cursor.
