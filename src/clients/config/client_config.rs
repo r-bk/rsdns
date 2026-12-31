@@ -23,6 +23,8 @@ const QUERY_TIMEOUT_MIN: Duration = Duration::from_millis(1);
 #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))]
 type InterfaceName = arrayvec::ArrayString<INTERFACE_NAME_MAX_LENGTH>;
 
+pub(crate) const COOKIE_OPTION_MAX_LENGTH: usize = 4 + 8 + 32;
+
 const EDNS_OPTIONS_MAX_LENGTH: usize =
     DNS_MESSAGE_MAX_LENGTH - HEADER_LENGTH - DOMAIN_NAME_MAX_LENGTH - 4 - 11;
 
@@ -45,6 +47,7 @@ pub struct ClientConfig {
     pub(crate) buffer_size_: usize,
     pub(crate) edns_: EDns,
     pub(crate) edns_options_: Vec<(EdnsOptionCode, Vec<u8>)>,
+    pub(crate) dns_cookies_: bool,
 }
 
 impl ClientConfig {
@@ -495,11 +498,20 @@ impl ClientConfig {
             }
         } else if self.dnssec_ok_ || self.compact_answers_ok_ {
             return kind::EDNS_FLAG_WITHOUT_EDNS.into();
-        } else if !self.edns_options_.is_empty() {
+        } else if !self.edns_options_.is_empty() || self.dns_cookies_ {
             return kind::EDNS_OPTION_WITHOUT_EDNS.into();
         }
 
-        if self.edns_options_len() > EDNS_OPTIONS_MAX_LENGTH {
+        if self.dns_cookies_
+            && self
+                .edns_options_
+                .iter()
+                .any(|(code, _)| *code == EdnsOptionCode::COOKIE)
+        {
+            return kind::COOKIE_OPTION_WITH_DNS_COOKIES.into();
+        }
+
+        if self.query_options_len() > EDNS_OPTIONS_MAX_LENGTH {
             return kind::EDNS_OPTIONS_TOO_LONG.into();
         }
 
@@ -611,7 +623,8 @@ impl ClientConfig {
     /// The options need EDNS: creating a client with options and [`EDns::Off`] fails with
     /// [`EDNS_OPTION_WITHOUT_EDNS`]. Creating a client with options of more than 65253 octets, each
     /// counted with its code and length, fails with [`EDNS_OPTIONS_TOO_LONG`], as a query for the
-    /// longest name would not fit in a message. Creating a client with the edns-tcp-keepalive option
+    /// longest name would not fit in a message. With [`dns_cookies`] the limit is 44 octets lower,
+    /// the length of the longest COOKIE option. Creating a client with the edns-tcp-keepalive option
     /// and a protocol strategy other than [`ProtocolStrategy::Tcp`] fails with
     /// [`EDNS_KEEPALIVE_WITHOUT_TCP`], as
     /// [RFC 7828 section 3.2.1](https://www.rfc-editor.org/rfc/rfc7828.html#section-3.2.1)
@@ -626,6 +639,7 @@ impl ClientConfig {
     /// [`EDNS_OPTION_WITHOUT_EDNS`]: crate::errors::kind::EDNS_OPTION_WITHOUT_EDNS
     /// [`EDNS_OPTIONS_TOO_LONG`]: crate::errors::kind::EDNS_OPTIONS_TOO_LONG
     /// [`EDNS_KEEPALIVE_WITHOUT_TCP`]: crate::errors::kind::EDNS_KEEPALIVE_WITHOUT_TCP
+    /// [`dns_cookies`]: Self::dns_cookies
     pub fn edns_options(&self) -> impl Iterator<Item = EdnsOption<'_>> + Clone {
         self.edns_options_
             .iter()
@@ -660,12 +674,83 @@ impl ClientConfig {
         self
     }
 
+    /// Returns whether to send and check DNS cookies.
+    ///
+    /// A client sends a COOKIE option in every query: a client cookie of 64 random bits, followed
+    /// by the server cookie of the last reply that carried one. Until a server cookie arrives, every
+    /// query carries a new client cookie. A TCP connection that leaves from another local address
+    /// than the UDP socket keeps cookies of its own, and starts anew when its address changes. When
+    /// a reply to a query without a server cookie carries no COOKIE option, the server does not
+    /// support cookies, and the client sends no COOKIE option for five minutes.
+    ///
+    /// A client drops a reply whose COOKIE option is malformed or holds another client cookie, and a
+    /// reply that cannot be read. Over UDP the client waits for another reply, and over TCP the
+    /// query fails with [`UNEXPECTED_RESPONSE`]. A truncated reply over UDP leads on to TCP
+    /// unchecked, unless the protocol strategy forbids TCP.
+    ///
+    /// A reply without a COOKIE option to a query that carried a server cookie may be forged, or
+    /// come from a forwarder that answers from its cache without cookies, or from a server that
+    /// stopped sending them. Over UDP the client drops it and goes on over TCP, where an off-path
+    /// attacker cannot forge a reply. Over TCP the client takes it and forgets the server cookie.
+    /// When the protocol strategy forbids TCP, the client forgets the server cookie and keeps
+    /// waiting for a reply with the cookie. Once the [`query_timeout`] passes, it sends the query
+    /// again with a new client cookie alone, and takes a reply without a COOKIE option to it. With
+    /// no [`query_timeout`] the query fails with [`QUERY_TIMEOUT`].
+    ///
+    /// When a server answers `BADCOOKIE`, the client sends the query again with the new server
+    /// cookie. Over UDP it does so once, and on a second `BADCOOKIE` it goes on over TCP, unless the
+    /// protocol strategy forbids TCP. Over TCP it does so once. The last reply is the response.
+    ///
+    /// Cookies need EDNS: creating a client with cookies and [`EDns::Off`] fails with
+    /// [`EDNS_OPTION_WITHOUT_EDNS`], and with a COOKIE option in [`edns_options`] with
+    /// [`COOKIE_OPTION_WITH_DNS_COOKIES`].
+    ///
+    /// Default: `false`
+    ///
+    /// [RFC 7873 section 5](https://www.rfc-editor.org/rfc/rfc7873.html#section-5),
+    /// [RFC 9018 section 3](https://www.rfc-editor.org/rfc/rfc9018.html#section-3)
+    ///
+    /// [`UNEXPECTED_RESPONSE`]: crate::errors::kind::UNEXPECTED_RESPONSE
+    /// [`QUERY_TIMEOUT`]: crate::errors::kind::QUERY_TIMEOUT
+    /// [`query_timeout`]: Self::query_timeout
+    /// [`EDNS_OPTION_WITHOUT_EDNS`]: crate::errors::kind::EDNS_OPTION_WITHOUT_EDNS
+    /// [`COOKIE_OPTION_WITH_DNS_COOKIES`]: crate::errors::kind::COOKIE_OPTION_WITH_DNS_COOKIES
+    /// [`edns_options`]: Self::edns_options
+    pub fn dns_cookies(&self) -> bool {
+        self.dns_cookies_
+    }
+
+    /// Sets whether to send and check DNS cookies.
+    ///
+    /// See [`dns_cookies`] for more information.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// # use rsdns::clients::ClientConfig;
+    /// let conf = ClientConfig::new().set_dns_cookies(true);
+    /// assert!(conf.dns_cookies());
+    /// ```
+    ///
+    /// [`dns_cookies`]: Self::dns_cookies
+    pub fn set_dns_cookies(mut self, dns_cookies: bool) -> Self {
+        self.dns_cookies_ = dns_cookies;
+        self
+    }
+
     #[inline]
-    pub(crate) fn edns_options_len(&self) -> usize {
-        self.edns_options_
+    pub(crate) fn query_options_len(&self) -> usize {
+        let cookie_len = if self.dns_cookies_ {
+            COOKIE_OPTION_MAX_LENGTH
+        } else {
+            0
+        };
+        let options_len: usize = self
+            .edns_options_
             .iter()
             .map(|(_, data)| 4 + data.len())
-            .sum()
+            .sum();
+        options_len + cookie_len
     }
 
     fn ipv4_unspecified() -> SocketAddr {
@@ -698,6 +783,7 @@ impl Default for ClientConfig {
                 udp_payload_size: 1232,
             },
             edns_options_: Vec::new(),
+            dns_cookies_: false,
         }
     }
 }
@@ -810,6 +896,44 @@ mod tests {
         let data = vec![0u8; EDNS_OPTIONS_MAX_LENGTH + 1];
         let res = conf.set_edns_options([option(&data[4..])]).check();
         assert!(matches!(res, Err(e) if e.kind() == kind::EDNS_OPTIONS_TOO_LONG));
+    }
+
+    // Checks that DNS cookies need EDNS, exclude a COOKIE option of the
+    // caller, and count the longest COOKIE option in the length of the
+    // options. Simulates cookies with EDNS off, with a COOKIE option, and
+    // with options that leave room for the longest COOKIE option or one
+    // octet less.
+    #[test]
+    fn test_check_dns_cookies() {
+        let conf = ClientConfig::with_nameserver(SocketAddr::from(([127, 0, 0, 1], 53)));
+        let option = |code, data| EdnsOption { code, data };
+
+        // off by default, and on with EDNS pass
+        assert!(!conf.dns_cookies());
+        let cookies = conf.clone().set_dns_cookies(true);
+        assert!(cookies.check().is_ok());
+
+        // cookies without EDNS fail
+        let res = cookies.clone().set_edns(EDns::Off).check();
+        assert!(matches!(res, Err(e) if e.kind() == kind::EDNS_OPTION_WITHOUT_EDNS));
+
+        // cookies with a COOKIE option of the caller fail
+        let cookie = option(EdnsOptionCode::COOKIE, &[1; 8]);
+        let res = cookies.clone().set_edns_options([cookie]).check();
+        assert!(matches!(res, Err(e) if e.kind() == kind::COOKIE_OPTION_WITH_DNS_COOKIES));
+
+        // options that leave room for the longest COOKIE option pass
+        let data = vec![0u8; EDNS_OPTIONS_MAX_LENGTH - COOKIE_OPTION_MAX_LENGTH];
+        let padding = option(EdnsOptionCode::PADDING, &data[4..]);
+        let room = cookies.clone().set_edns_options([padding]);
+        assert!(room.check().is_ok());
+
+        // an octet more fails with cookies, and passes without
+        let data = vec![0u8; EDNS_OPTIONS_MAX_LENGTH - COOKIE_OPTION_MAX_LENGTH + 1];
+        let padding = option(EdnsOptionCode::PADDING, &data[4..]);
+        let res = cookies.set_edns_options([padding]).check();
+        assert!(matches!(res, Err(e) if e.kind() == kind::EDNS_OPTIONS_TOO_LONG));
+        assert!(conf.set_edns_options([padding]).check().is_ok());
     }
 
     // Checks that the edns-tcp-keepalive option is rejected unless queries

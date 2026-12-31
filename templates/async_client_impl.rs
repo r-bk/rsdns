@@ -132,6 +132,7 @@ pub fn render(crate_name: &str) -> TokenStream {
         use crate::{
             clients::{
                 config::{ProtocolStrategy, ClientConfig},
+                cookies::{Cookies, Sent, Verdict, check_cookie, forget_cookie},
                 query::{MsgBuf, write_query},
                 reply::answer_flags,
             },
@@ -148,6 +149,7 @@ pub fn render(crate_name: &str) -> TokenStream {
             config: ClientConfig,
             sock: UdpSocket,
             buf: Vec<u8>,
+            cookies: Option<Cookies>,
         }
 
         impl ClientImpl {
@@ -157,7 +159,12 @@ pub fn render(crate_name: &str) -> TokenStream {
                     0 => Vec::new(),
                     bs => vec![0; bs],
                 };
-                Ok(Self { config, sock, buf })
+                let cookies = if config.dns_cookies_ {
+                    Some(Cookies::new(sock.local_addr()?.ip()))
+                } else {
+                    None
+                };
+                Ok(Self { config, sock, buf, cookies })
             }
 
             pub fn config(&self) -> &ClientConfig {
@@ -169,13 +176,29 @@ pub fn render(crate_name: &str) -> TokenStream {
                     return kind::BUFFER_TOO_SHORT.into();
                 }
                 let name = Name::try_from(qname)?;
-                let (msg_id, msg) = write_query(&self.config, qname, qtype, qclass, buf.len())?;
+                let cookies = self.cookies.as_ref();
+                let cookie = match self.config.protocol_strategy_ {
+                    ProtocolStrategy::Tcp => None,
+                    _ => cookies.and_then(Cookies::udp_cookie),
+                };
+                let (msg_id, msg) = write_query(
+                    &self.config,
+                    cookie.as_ref().map(Sent::data),
+                    qname,
+                    qtype,
+                    qclass,
+                    buf.len(),
+                )?;
                 let mut ctx = ClientCtx {
+                    qname,
                     name,
                     qtype,
                     qclass,
                     sock: &self.sock,
                     config: &self.config,
+                    cookies,
+                    cookie,
+                    stale: false,
                     msg_id,
                     msg,
                     buf
@@ -202,18 +225,22 @@ pub fn render(crate_name: &str) -> TokenStream {
             }
         }
 
-        struct ClientCtx<'b, 'c, 'd> {
+        struct ClientCtx<'a, 'b, 'c, 'd> {
+            qname: &'a str,
             name: Name,
             qtype: Type,
             qclass: Class,
             sock: &'b UdpSocket,
             config: &'c ClientConfig,
+            cookies: Option<&'c Cookies>,
+            cookie: Option<Sent>,
+            stale: bool,
             msg_id: u16,
             msg: MsgBuf,
             buf: &'d mut [u8],
         }
 
-        impl ClientCtx<'_, '_, '_> {
+        impl ClientCtx<'_, '_, '_, '_> {
             async fn query_raw(&mut self) -> Result<usize> {
                 let query_lifetime = self.config.query_lifetime();
 
@@ -223,21 +250,52 @@ pub fn render(crate_name: &str) -> TokenStream {
             }
 
             async fn query_raw_impl(&mut self) -> Result<usize> {
-                if self.udp_first() {
-                    let (size, flags) = self.udp_exchange_loop().await?;
+                if !self.udp_first() {
+                    return self.tcp_query().await;
+                }
 
-                    if flags.truncated() && self.tcp_allowed() {
-                        self.tcp_exchange().await
-                    } else {
-                        Ok(size)
-                    }
+                let (mut size, mut flags, mut verdict) = self.udp_exchange_loop().await?;
+                if verdict == Verdict::BadCookie {
+                    self.rewrite(self.cookies.and_then(Cookies::udp_cookie))?;
+                    (size, flags, verdict) = self.udp_exchange_loop().await?;
+                }
+
+                if (flags.truncated() || verdict != Verdict::Take) && self.tcp_allowed() {
+                    self.tcp_query().await
                 } else {
-                    self.tcp_exchange().await
+                    Ok(size)
                 }
             }
 
-            async fn tcp_exchange(&mut self) -> Result<usize> {
+            async fn tcp_query(&mut self) -> Result<usize> {
+                let (size, badcookie) = self.tcp_exchange().await?;
+                if badcookie {
+                    Ok(self.tcp_exchange().await?.0)
+                } else {
+                    Ok(size)
+                }
+            }
+
+            fn rewrite(&mut self, cookie: Option<Sent>) -> Result<()> {
+                self.cookie = cookie;
+                self.stale = false;
+                (self.msg_id, self.msg) = write_query(
+                    self.config,
+                    self.cookie.as_ref().map(Sent::data),
+                    self.qname,
+                    self.qtype,
+                    self.qclass,
+                    self.buf.len(),
+                )?;
+                Ok(())
+            }
+
+            async fn tcp_exchange(&mut self) -> Result<(usize, bool)> {
                 let mut sock = tcp_socket(self.config).await?;
+
+                if let Some(cookies) = self.cookies {
+                    self.rewrite(cookies.tcp_cookie(sock.local_addr()?.ip()))?;
+                }
 
                 sock.write_all(&self.msg).await?;
 
@@ -261,12 +319,25 @@ pub fn render(crate_name: &str) -> TokenStream {
                     false,
                 )
                 .ok_or(kind::UNEXPECTED_RESPONSE)?;
+                let badcookie =
+                    match check_cookie(self.cookies, self.cookie.as_ref(), &self.buf[..response_size]) {
+                        Verdict::Take => false,
+                        Verdict::BadCookie => true,
+                        Verdict::Missing => {
+                            forget_cookie(self.cookies, self.cookie.as_ref());
+                            false
+                        }
+                        Verdict::Drop => return kind::UNEXPECTED_RESPONSE.into(),
+                    };
 
-                Ok(response_size)
+                Ok((response_size, badcookie))
             }
 
-            async fn udp_exchange_loop(&mut self) -> Result<(usize, Flags)> {
+            async fn udp_exchange_loop(&mut self) -> Result<(usize, Flags, Verdict)> {
                 loop {
+                    if self.stale {
+                        self.rewrite(self.cookies.and_then(Cookies::udp_cookie))?;
+                    }
                     self.sock.send(&self.msg[2..]).await?;
 
                     let query_timeout = self.config.query_timeout();
@@ -281,19 +352,30 @@ pub fn render(crate_name: &str) -> TokenStream {
                 }
             }
 
-            async fn udp_receive_loop(&mut self) -> Result<(usize, Flags)> {
+            async fn udp_receive_loop(&mut self) -> Result<(usize, Flags, Verdict)> {
                 loop {
                     let size = self.sock.recv(self.buf).await?;
 
-                    if let Some(flags) = answer_flags(
+                    let Some(flags) = answer_flags(
                         &self.buf[..size],
                         self.msg_id,
                         &self.name,
                         self.qtype,
                         self.qclass,
                         true,
-                    ) {
-                        return Ok((size, flags));
+                    ) else {
+                        continue;
+                    };
+                    if flags.truncated() && self.tcp_allowed() {
+                        return Ok((size, flags, Verdict::Take));
+                    }
+                    match check_cookie(self.cookies, self.cookie.as_ref(), &self.buf[..size]) {
+                        Verdict::Drop => {}
+                        Verdict::Missing if !self.tcp_allowed() => {
+                            forget_cookie(self.cookies, self.cookie.as_ref());
+                            self.stale = true;
+                        }
+                        verdict => return Ok((size, flags, verdict)),
                     }
                 }
             }

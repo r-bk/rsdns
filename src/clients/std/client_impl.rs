@@ -1,6 +1,7 @@
 use crate::{
     clients::{
         config::{ClientConfig, ProtocolStrategy},
+        cookies::{Cookies, Sent, Verdict, check_cookie, forget_cookie},
         query::{MsgBuf, write_query},
         reply::answer_flags,
     },
@@ -16,12 +17,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-struct ClientCtx<'b, 'c, 'd> {
+struct ClientCtx<'a, 'b, 'c, 'd> {
+    qname: &'a str,
     name: Name,
     qtype: Type,
     qclass: Class,
     sock: &'b UdpSocket,
     config: &'c ClientConfig,
+    cookies: Option<&'c Cookies>,
+    cookie: Option<Sent>,
+    stale: bool,
     msg_id: u16,
     msg: MsgBuf,
     buf: &'d mut [u8],
@@ -33,6 +38,7 @@ pub(crate) struct ClientImpl {
     config: ClientConfig,
     socket: UdpSocket,
     buf: Vec<u8>,
+    cookies: Option<Cookies>,
 }
 
 impl ClientImpl {
@@ -45,10 +51,17 @@ impl ClientImpl {
             bs => vec![0; bs],
         };
 
+        let cookies = if config.dns_cookies_ {
+            Some(Cookies::new(socket.local_addr()?.ip()))
+        } else {
+            None
+        };
+
         Ok(Self {
             config,
             socket,
             buf,
+            cookies,
         })
     }
 
@@ -68,13 +81,29 @@ impl ClientImpl {
         }
         let now = Instant::now();
         let name = Name::try_from(qname)?;
-        let (msg_id, msg) = write_query(&self.config, qname, qtype, qclass, buf.len())?;
+        let cookies = self.cookies.as_ref();
+        let cookie = match self.config.protocol_strategy_ {
+            ProtocolStrategy::Tcp => None,
+            _ => cookies.and_then(Cookies::udp_cookie),
+        };
+        let (msg_id, msg) = write_query(
+            &self.config,
+            cookie.as_ref().map(Sent::data),
+            qname,
+            qtype,
+            qclass,
+            buf.len(),
+        )?;
         let mut ctx = ClientCtx {
+            qname,
             name,
             qtype,
             qclass,
             sock: &self.socket,
             config: &self.config,
+            cookies,
+            cookie,
+            stale: false,
             msg_id,
             msg,
             buf,
@@ -101,7 +130,7 @@ impl ClientImpl {
     }
 }
 
-impl ClientCtx<'_, '_, '_> {
+impl ClientCtx<'_, '_, '_, '_> {
     #[inline]
     fn query_raw(&mut self) -> Result<usize> {
         match self.query_raw_impl() {
@@ -113,21 +142,52 @@ impl ClientCtx<'_, '_, '_> {
     }
 
     fn query_raw_impl(&mut self) -> Result<usize> {
-        if self.udp_first() {
-            let (size, flags) = self.udp_exchange()?;
+        if !self.udp_first() {
+            return self.tcp_query();
+        }
 
-            if flags.truncated() && self.tcp_allowed() {
-                self.tcp_exchange()
-            } else {
-                Ok(size)
-            }
+        let (mut size, mut flags, mut verdict) = self.udp_exchange()?;
+        if verdict == Verdict::BadCookie {
+            self.rewrite(self.cookies.and_then(Cookies::udp_cookie))?;
+            (size, flags, verdict) = self.udp_exchange()?;
+        }
+
+        if (flags.truncated() || verdict != Verdict::Take) && self.tcp_allowed() {
+            self.tcp_query()
         } else {
-            self.tcp_exchange()
+            Ok(size)
         }
     }
 
-    fn tcp_exchange(&mut self) -> Result<usize> {
+    fn tcp_query(&mut self) -> Result<usize> {
+        let (size, badcookie) = self.tcp_exchange()?;
+        if badcookie {
+            Ok(self.tcp_exchange()?.0)
+        } else {
+            Ok(size)
+        }
+    }
+
+    fn rewrite(&mut self, cookie: Option<Sent>) -> Result<()> {
+        self.cookie = cookie;
+        self.stale = false;
+        (self.msg_id, self.msg) = write_query(
+            self.config,
+            self.cookie.as_ref().map(Sent::data),
+            self.qname,
+            self.qtype,
+            self.qclass,
+            self.buf.len(),
+        )?;
+        Ok(())
+    }
+
+    fn tcp_exchange(&mut self) -> Result<(usize, bool)> {
         let mut sock = TcpStream::connect_timeout(&self.config.nameserver_, self.lifetime_left()?)?;
+
+        if let Some(cookies) = self.cookies {
+            self.rewrite(cookies.tcp_cookie(sock.local_addr()?.ip()))?;
+        }
 
         Self::set_timeout_tcp(&sock, self.lifetime_left()?)?;
         sock.write_all(&self.msg)?;
@@ -153,12 +213,28 @@ impl ClientCtx<'_, '_, '_> {
             false,
         )
         .ok_or(kind::UNEXPECTED_RESPONSE)?;
+        let badcookie = match check_cookie(
+            self.cookies,
+            self.cookie.as_ref(),
+            &self.buf[..response_size],
+        ) {
+            Verdict::Take => false,
+            Verdict::BadCookie => true,
+            Verdict::Missing => {
+                forget_cookie(self.cookies, self.cookie.as_ref());
+                false
+            }
+            Verdict::Drop => return kind::UNEXPECTED_RESPONSE.into(),
+        };
 
-        Ok(response_size)
+        Ok((response_size, badcookie))
     }
 
-    fn udp_exchange(&mut self) -> Result<(usize, Flags)> {
+    fn udp_exchange(&mut self) -> Result<(usize, Flags, Verdict)> {
         loop {
+            if self.stale {
+                self.rewrite(self.cookies.and_then(Cookies::udp_cookie))?;
+            }
             self.query_start = Instant::now();
             Self::set_timeout_udp(self.sock, self.lifetime_left()?)?;
 
@@ -173,21 +249,32 @@ impl ClientCtx<'_, '_, '_> {
         }
     }
 
-    fn udp_receive_loop(&mut self) -> Result<(usize, Flags)> {
+    fn udp_receive_loop(&mut self) -> Result<(usize, Flags, Verdict)> {
         loop {
             Self::set_timeout_udp(self.sock, self.query_left()?)?;
 
             let size = self.sock.recv(self.buf)?;
 
-            if let Some(flags) = answer_flags(
+            let Some(flags) = answer_flags(
                 &self.buf[..size],
                 self.msg_id,
                 &self.name,
                 self.qtype,
                 self.qclass,
                 true,
-            ) {
-                return Ok((size, flags));
+            ) else {
+                continue;
+            };
+            if flags.truncated() && self.tcp_allowed() {
+                return Ok((size, flags, Verdict::Take));
+            }
+            match check_cookie(self.cookies, self.cookie.as_ref(), &self.buf[..size]) {
+                Verdict::Drop => {}
+                Verdict::Missing if !self.tcp_allowed() => {
+                    forget_cookie(self.cookies, self.cookie.as_ref());
+                    self.stale = true;
+                }
+                verdict => return Ok((size, flags, verdict)),
             }
         }
     }
