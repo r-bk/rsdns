@@ -17,8 +17,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fails with the new `BAD_OPTION_DATA` error kind when the text is not UTF-8.
   `ExtendedDnsErrorCode` constants name the codes that an RFC assigns, and
   `name()` returns the name that the IANA registry gives them.
+- `LongLivedQuery`, `UpdateLease`, `ClientSubnet`, `Expire`, `Cookie`,
+  `TcpKeepalive`, `Chain`, `ReportChannel`, `ZoneVersion` and `MqtypeResponse`
+  hold the data of the LLQ [RFC 8764 section 3.2], Update Lease
+  [RFC 9664 section 4], edns-client-subnet [RFC 7871 section 6], EDNS EXPIRE
+  [RFC 7314 section 3], COOKIE [RFC 7873 section 4], edns-tcp-keepalive
+  [RFC 7828 section 3.1], CHAIN [RFC 7901 section 4], Report-Channel
+  [RFC 9567 section 5], ZONEVERSION [RFC 9660 section 2.1] and MQTYPE-Response
+  [RFC 10029 section 3.1] options. Reading one fails with `BAD_OPTION_DATA` on a
+  field that its RFC rules out, such as a server cookie of other than 8 to 32
+  octets or a compressed agent domain. Data that ends before or after its
+  fields fails with `END_OF_WINDOW` or `CURSOR_WINDOW`, and a name over 255
+  octets with `NAME_TOO_LONG`. An EXPIRE, edns-tcp-keepalive or ZONEVERSION
+  option that a query sends is empty and has no data to read: reading it fails
+  with `END_OF_WINDOW`.
 
+[RFC 7314 section 3]: https://www.rfc-editor.org/rfc/rfc7314.html#section-3
+[RFC 7828 section 3.1]: https://www.rfc-editor.org/rfc/rfc7828.html#section-3.1
+[RFC 7871 section 6]: https://www.rfc-editor.org/rfc/rfc7871.html#section-6
+[RFC 7873 section 4]: https://www.rfc-editor.org/rfc/rfc7873.html#section-4
+[RFC 7901 section 4]: https://www.rfc-editor.org/rfc/rfc7901.html#section-4
+[RFC 8764 section 3.2]: https://www.rfc-editor.org/rfc/rfc8764.html#section-3.2
 [RFC 8914 section 2]: https://www.rfc-editor.org/rfc/rfc8914.html#section-2
+[RFC 9567 section 5]: https://www.rfc-editor.org/rfc/rfc9567.html#section-5
+[RFC 9660 section 2.1]: https://www.rfc-editor.org/rfc/rfc9660.html#section-2.1
+[RFC 9664 section 4]: https://www.rfc-editor.org/rfc/rfc9664.html#section-4
+[RFC 10029 section 3.1]: https://www.rfc-editor.org/rfc/rfc10029.html#section-3.1
 
 ## [0.33.0] - 2026-12-31
 
