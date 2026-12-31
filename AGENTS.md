@@ -17,6 +17,8 @@ them over UDP and TCP.
 | `tighterror.kdl`           | the errors, generated at build              |
 | `bench/`                   | the benchmarks, run with criterion          |
 | `fuzz/`                    | the fuzz targets, a workspace of their own  |
+| `tests/`                   | the integration tests                       |
+| `tests/interop/`           | the real servers of `tests/interop.rs`      |
 | `.github/workflows/ci.yml` | the CI, on every pull request and on `main` |
 | `deny.toml`                | dependency policy, checked by cargo-deny    |
 | `CHANGELOG.md`             | what each release changes, for users        |
@@ -32,10 +34,13 @@ The CI runs on every pull request. Before pushing, run at least:
 - `cargo test --all-features` and `cargo test --no-default-features`
 - `cargo +nightly doc --all-features --no-deps`, with
   `RUSTDOCFLAGS="--cfg docsrs --deny warnings"`
+- `tests/interop/run.sh`, which needs rootful Docker on linux/amd64: it
+  starts real servers in containers and runs the tests of
+  `tests/interop.rs` against them
 
 The CI also builds and tests every feature on Linux and Windows, on stable,
-beta and the oldest supported Rust, runs cargo-deny and runs the tests under
-miri.
+beta and the oldest supported Rust, runs the interop tests, runs cargo-deny
+and runs the tests under miri.
 
 ## Code
 
@@ -140,6 +145,7 @@ The title is `topic: subject`.
   | `errors`                         | `src/errors.rs` and `tighterror.kdl`     |
   | `bench`                          | `bench/`                                 |
   | `fuzz`                           | `fuzz/`                                  |
+  | `tests`                          | `tests/`                                 |
   | `cargo`                          | manifests, `Cargo.lock` and dependencies |
   | `deny`                           | `deny.toml`                              |
   | `ci`                             | `.github/workflows/`                     |
