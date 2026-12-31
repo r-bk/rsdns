@@ -30,5 +30,8 @@ pub use rfc7314::*;
 mod rfc7871;
 pub use rfc7871::*;
 
+mod rfc7873;
+pub use rfc7873::*;
+
 mod rfc8914;
 pub use rfc8914::*;
