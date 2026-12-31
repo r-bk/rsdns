@@ -3,7 +3,7 @@ use libfuzzer_sys::fuzz_target;
 use rsdns::{
     Result,
     message::reader::{MessageIterator, MessageReader, RecordMarker},
-    records::{Type, data::*},
+    records::{EdnsOption, EdnsOptionCode, Type, data::*, options::*},
 };
 
 fuzz_target!(|data: &[u8]| {
@@ -116,11 +116,18 @@ fn read_record_data(mr: &mut MessageReader, marker: &RecordMarker) -> Result<()>
         Type::DOA => mr.record_data::<Doa>(marker).map(drop),
         Type::TA => mr.record_data::<Ta>(marker).map(drop),
         Type::OPT => {
-            for option in mr.edns_options_at(marker)? {
-                option.ok();
+            for option in mr.edns_options_at(marker)?.flatten() {
+                read_option_data(&option).ok();
             }
             mr.opt_record(marker).map(drop)
         }
         _ => mr.skip_record_data(marker),
+    }
+}
+
+fn read_option_data(option: &EdnsOption) -> Result<()> {
+    match option.code {
+        EdnsOptionCode::EXTENDED_DNS_ERROR => option.data_as::<ExtendedDnsError>().map(drop),
+        _ => Ok(()),
     }
 }

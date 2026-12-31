@@ -1,6 +1,6 @@
 #[cfg(any(client, test))]
 use crate::records::Type;
-use crate::{Result, bytes::Cursor, errors::kind};
+use crate::{Result, bytes::Cursor, errors::kind, records::options::OptionData};
 use core::fmt::{self, Display, Formatter};
 
 /// OPT pseudo-record.
@@ -235,6 +235,33 @@ pub struct EdnsOption<'a> {
 
     /// The option data. Its format depends on `code`.
     pub data: &'a [u8],
+}
+
+impl EdnsOption<'_> {
+    /// Reads the option data as `D`.
+    ///
+    /// The data is read as `D` whatever the option code is, so match the code with
+    /// [`OptionData::CODE`] first.
+    ///
+    /// Returns an error if the data is malformed or longer than `D` reads.
+    ///
+    /// # Examples
+    /// ```rust
+    /// # use rsdns::records::{EdnsOption, EdnsOptionCode, options::*};
+    /// let option = EdnsOption {
+    ///     code: EdnsOptionCode::EXTENDED_DNS_ERROR,
+    ///     data: b"\x00\x12denied",
+    /// };
+    /// let ede = option.data_as::<ExtendedDnsError>().unwrap();
+    /// assert_eq!(ede.info_code, ExtendedDnsErrorCode::PROHIBITED);
+    /// assert_eq!(ede.extra_text, "denied");
+    /// ```
+    ///
+    /// [`OptionData::CODE`]: crate::records::options::OptionData::CODE
+    #[inline]
+    pub fn data_as<D: OptionData>(&self) -> Result<D> {
+        Cursor::new(self.data).window(self.data.len(), D::from_cursor)
+    }
 }
 
 /// An iterator over the EDNS options of an `OPT` record.

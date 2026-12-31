@@ -2,6 +2,8 @@
 
 pub mod data;
 
+pub mod options;
+
 mod opt;
 pub use opt::*;
 
