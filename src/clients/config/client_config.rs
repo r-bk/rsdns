@@ -604,8 +604,9 @@ impl ClientConfig {
 
     /// Returns the EDNS options that the `OPT` record of a query carries, in their order.
     ///
-    /// A client sends the code and the data of each option as they are. A server may answer an
-    /// option with one of its own: read it from the response of [`Client::query_raw`].
+    /// A client sends the code and the data of each option as they are: build the data of an
+    /// edns-client-subnet option with [`ClientSubnet::query_data`]. A server may answer an option
+    /// with one of its own: read it from the response of [`Client::query_raw`].
     ///
     /// The options need EDNS: creating a client with options and [`EDns::Off`] fails with
     /// [`EDNS_OPTION_WITHOUT_EDNS`]. Creating a client with options of more than 65253 octets, each
@@ -620,6 +621,7 @@ impl ClientConfig {
     ///
     /// [RFC 6891 section 6.1.2](https://www.rfc-editor.org/rfc/rfc6891.html#section-6.1.2)
     ///
+    /// [`ClientSubnet::query_data`]: crate::records::options::ClientSubnet::query_data
     /// [`Client::query_raw`]: crate::clients::tokio::Client::query_raw
     /// [`EDNS_OPTION_WITHOUT_EDNS`]: crate::errors::kind::EDNS_OPTION_WITHOUT_EDNS
     /// [`EDNS_OPTIONS_TOO_LONG`]: crate::errors::kind::EDNS_OPTIONS_TOO_LONG
