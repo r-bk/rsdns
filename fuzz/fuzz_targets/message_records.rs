@@ -127,6 +127,7 @@ fn read_record_data(mr: &mut MessageReader, marker: &RecordMarker) -> Result<()>
 
 fn read_option_data(option: &EdnsOption) -> Result<()> {
     match option.code {
+        EdnsOptionCode::LLQ => option.data_as::<LongLivedQuery>().map(drop),
         EdnsOptionCode::EDNS_CLIENT_SUBNET => option.data_as::<ClientSubnet>().map(drop),
         EdnsOptionCode::EDNS_EXPIRE => option.data_as::<Expire>().map(drop),
         EdnsOptionCode::COOKIE => option.data_as::<Cookie>().map(drop),
