@@ -129,6 +129,7 @@ fn read_option_data(option: &EdnsOption) -> Result<()> {
     match option.code {
         EdnsOptionCode::EDNS_CLIENT_SUBNET => option.data_as::<ClientSubnet>().map(drop),
         EdnsOptionCode::EDNS_EXPIRE => option.data_as::<Expire>().map(drop),
+        EdnsOptionCode::COOKIE => option.data_as::<Cookie>().map(drop),
         EdnsOptionCode::EXTENDED_DNS_ERROR => option.data_as::<ExtendedDnsError>().map(drop),
         _ => Ok(()),
     }
