@@ -82,7 +82,7 @@ especially on platforms where *dig* is not originally supported.
   and TCP after a truncated UDP reply; one query per connection
 * [RFC 7828] - the edns-tcp-keepalive option
 * [RFC 7871] - the edns-client-subnet option
-* [RFC 7873] - the COOKIE option
+* [RFC 7873] - the COOKIE option, and DNS cookies in the clients
 * [RFC 7901] - the CHAIN option
 * [RFC 7929] - `OPENPGPKEY`
 * [RFC 8005] - `HIP`
@@ -92,6 +92,7 @@ especially on platforms where *dig* is not originally supported.
 * [RFC 8777] - `AMTRELAY`
 * [RFC 8914] - the Extended DNS Error option
 * [RFC 8976] - `ZONEMD`
+* [RFC 9018] - the client cookie: 64 random bits, new after a change of the client address
 * [RFC 9460] - `SVCB` and `HTTPS`
 * [RFC 9567] - the Report-Channel option
 * [RFC 9606] - `RESINFO`
@@ -153,6 +154,7 @@ especially on platforms where *dig* is not originally supported.
 [RFC 8777]: https://www.rfc-editor.org/rfc/rfc8777.html
 [RFC 8914]: https://www.rfc-editor.org/rfc/rfc8914.html
 [RFC 8976]: https://www.rfc-editor.org/rfc/rfc8976.html
+[RFC 9018]: https://www.rfc-editor.org/rfc/rfc9018.html
 [RFC 9460]: https://www.rfc-editor.org/rfc/rfc9460.html
 [RFC 9567]: https://www.rfc-editor.org/rfc/rfc9567.html
 [RFC 9606]: https://www.rfc-editor.org/rfc/rfc9606.html
