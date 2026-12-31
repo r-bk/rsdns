@@ -107,12 +107,24 @@ impl Opt {
 
 #[cfg(any(client, test))]
 impl crate::bytes::WCursor<'_> {
-    pub(crate) fn write_opt(&mut self, opt: &Opt) -> Result<()> {
+    pub(crate) fn write_opt<'o>(
+        &mut self,
+        opt: &Opt,
+        options: impl Iterator<Item = EdnsOption<'o>> + Clone,
+    ) -> Result<()> {
+        let rdlen = options.clone().map(|o| 4 + o.data.len()).sum::<usize>();
+        let rdlen = u16::try_from(rdlen).map_err(|_| kind::MESSAGE_TOO_LONG)?;
         self.u8(0)?; // DNAME
         self.u16_be(Type::OPT.value())?; // TYPE
         self.u16_be(opt.udp_payload_size)?; // CLASS
         self.u32_be(opt.ttl())?; // TTL
-        self.u16_be(0)?; // RDLEN
+        self.u16_be(rdlen)?; // RDLEN
+        for option in options {
+            let len = u16::try_from(option.data.len()).map_err(|_| kind::MESSAGE_TOO_LONG)?;
+            self.u16_be(option.code.value())?;
+            self.u16_be(len)?;
+            self.bytes(option.data)?;
+        }
         Ok(())
     }
 }
@@ -225,7 +237,7 @@ impl Display for EdnsOptionCode {
     }
 }
 
-/// An EDNS option of an `OPT` record, borrowed from the message.
+/// An EDNS option of an `OPT` record, borrowed from a message or from the data of a query.
 ///
 /// [RFC 6891 section 6.1.2](https://www.rfc-editor.org/rfc/rfc6891.html#section-6.1.2)
 #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]

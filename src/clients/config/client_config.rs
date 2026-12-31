@@ -2,9 +2,13 @@
 use crate::{
     Result,
     clients::{EDns, ProtocolStrategy, Recursion},
-    constants::{DNS_MESSAGE_BUFFER_MIN_LENGTH, DNS_MESSAGE_MAX_LENGTH},
+    constants::{
+        DNS_MESSAGE_BUFFER_MIN_LENGTH, DNS_MESSAGE_MAX_LENGTH, DOMAIN_NAME_MAX_LENGTH,
+        HEADER_LENGTH,
+    },
     errors::kind,
     message::Flags,
+    records::{EdnsOption, EdnsOptionCode},
 };
 use std::{
     net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6},
@@ -18,6 +22,9 @@ const QUERY_TIMEOUT_MIN: Duration = Duration::from_millis(1);
 
 #[cfg(all(target_os = "linux", feature = "net-tokio", feature = "socket2"))]
 type InterfaceName = arrayvec::ArrayString<INTERFACE_NAME_MAX_LENGTH>;
+
+const EDNS_OPTIONS_MAX_LENGTH: usize =
+    DNS_MESSAGE_MAX_LENGTH - HEADER_LENGTH - DOMAIN_NAME_MAX_LENGTH - 4 - 11;
 
 /// Configuration for clients.
 #[derive(Clone, Eq, PartialEq, Debug)]
@@ -37,6 +44,7 @@ pub struct ClientConfig {
     pub(crate) compact_answers_ok_: bool,
     pub(crate) buffer_size_: usize,
     pub(crate) edns_: EDns,
+    pub(crate) edns_options_: Vec<(EdnsOptionCode, Vec<u8>)>,
 }
 
 impl ClientConfig {
@@ -487,6 +495,21 @@ impl ClientConfig {
             }
         } else if self.dnssec_ok_ || self.compact_answers_ok_ {
             return kind::EDNS_FLAG_WITHOUT_EDNS.into();
+        } else if !self.edns_options_.is_empty() {
+            return kind::EDNS_OPTION_WITHOUT_EDNS.into();
+        }
+
+        if self.edns_options_len() > EDNS_OPTIONS_MAX_LENGTH {
+            return kind::EDNS_OPTIONS_TOO_LONG.into();
+        }
+
+        if self.protocol_strategy_ != ProtocolStrategy::Tcp
+            && self
+                .edns_options_
+                .iter()
+                .any(|(code, _)| *code == EdnsOptionCode::EDNS_TCP_KEEPALIVE)
+        {
+            return kind::EDNS_KEEPALIVE_WITHOUT_TCP.into();
         }
 
         Ok(())
@@ -579,6 +602,70 @@ impl ClientConfig {
         self
     }
 
+    /// Returns the EDNS options that the `OPT` record of a query carries, in their order.
+    ///
+    /// A client sends the code and the data of each option as they are. A server may answer an
+    /// option with one of its own: read it from the response of [`Client::query_raw`].
+    ///
+    /// The options need EDNS: creating a client with options and [`EDns::Off`] fails with
+    /// [`EDNS_OPTION_WITHOUT_EDNS`]. Creating a client with options of more than 65253 octets, each
+    /// counted with its code and length, fails with [`EDNS_OPTIONS_TOO_LONG`], as a query for the
+    /// longest name would not fit in a message. Creating a client with the edns-tcp-keepalive option
+    /// and a protocol strategy other than [`ProtocolStrategy::Tcp`] fails with
+    /// [`EDNS_KEEPALIVE_WITHOUT_TCP`], as
+    /// [RFC 7828 section 3.2.1](https://www.rfc-editor.org/rfc/rfc7828.html#section-3.2.1)
+    /// forbids the option in a query over UDP.
+    ///
+    /// Default: none
+    ///
+    /// [RFC 6891 section 6.1.2](https://www.rfc-editor.org/rfc/rfc6891.html#section-6.1.2)
+    ///
+    /// [`Client::query_raw`]: crate::clients::tokio::Client::query_raw
+    /// [`EDNS_OPTION_WITHOUT_EDNS`]: crate::errors::kind::EDNS_OPTION_WITHOUT_EDNS
+    /// [`EDNS_OPTIONS_TOO_LONG`]: crate::errors::kind::EDNS_OPTIONS_TOO_LONG
+    /// [`EDNS_KEEPALIVE_WITHOUT_TCP`]: crate::errors::kind::EDNS_KEEPALIVE_WITHOUT_TCP
+    pub fn edns_options(&self) -> impl Iterator<Item = EdnsOption<'_>> + Clone {
+        self.edns_options_
+            .iter()
+            .map(|(code, data)| EdnsOption { code: *code, data })
+    }
+
+    /// Sets the EDNS options that the `OPT` record of a query carries.
+    ///
+    /// See [`edns_options`] for more information.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// # use rsdns::{clients::ClientConfig, records::{EdnsOption, EdnsOptionCode}};
+    /// let nsid = EdnsOption {
+    ///     code: EdnsOptionCode::NSID,
+    ///     data: &[],
+    /// };
+    /// let conf = ClientConfig::new().set_edns_options([nsid]);
+    /// assert_eq!(conf.edns_options().collect::<Vec<_>>(), [nsid]);
+    /// ```
+    ///
+    /// [`edns_options`]: Self::edns_options
+    pub fn set_edns_options<'a>(
+        mut self,
+        options: impl IntoIterator<Item = EdnsOption<'a>>,
+    ) -> Self {
+        self.edns_options_ = options
+            .into_iter()
+            .map(|o| (o.code, o.data.to_vec()))
+            .collect();
+        self
+    }
+
+    #[inline]
+    pub(crate) fn edns_options_len(&self) -> usize {
+        self.edns_options_
+            .iter()
+            .map(|(_, data)| 4 + data.len())
+            .sum()
+    }
+
     fn ipv4_unspecified() -> SocketAddr {
         SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0))
     }
@@ -608,6 +695,7 @@ impl Default for ClientConfig {
                 version: 0,
                 udp_payload_size: 1232,
             },
+            edns_options_: Vec::new(),
         }
     }
 }
@@ -684,6 +772,64 @@ mod tests {
         // the CO flag without EDNS fails
         let res = co.set_edns(EDns::Off).check();
         assert!(matches!(res, Err(e) if e.kind() == kind::EDNS_FLAG_WITHOUT_EDNS));
+    }
+
+    // Checks that EDNS options are rejected without EDNS and when a query
+    // for the longest name would not fit them in a message. Simulates a
+    // configuration that sends options with EDNS off, and options of the
+    // longest length and of one octet more.
+    #[test]
+    fn test_check_edns_options() {
+        let conf = ClientConfig::with_nameserver(SocketAddr::from(([127, 0, 0, 1], 53)));
+        let option = |data| EdnsOption {
+            code: EdnsOptionCode::PADDING,
+            data,
+        };
+
+        // no options by default, and options with EDNS pass
+        assert_eq!(conf.edns_options().count(), 0);
+        let nsid = conf.clone().set_edns_options([option(b"")]);
+        assert!(nsid.check().is_ok());
+
+        // options without EDNS fail
+        let res = nsid.set_edns(EDns::Off).check();
+        assert!(matches!(res, Err(e) if e.kind() == kind::EDNS_OPTION_WITHOUT_EDNS));
+
+        // 65253 octets of options pass, in one option or in two
+        let data = vec![0u8; EDNS_OPTIONS_MAX_LENGTH];
+        let longest = conf.clone().set_edns_options([option(&data[4..])]);
+        assert!(longest.check().is_ok());
+        let two = conf
+            .clone()
+            .set_edns_options([option(&data[8..]), option(b"")]);
+        assert!(two.check().is_ok());
+
+        // an octet more fails
+        let data = vec![0u8; EDNS_OPTIONS_MAX_LENGTH + 1];
+        let res = conf.set_edns_options([option(&data[4..])]).check();
+        assert!(matches!(res, Err(e) if e.kind() == kind::EDNS_OPTIONS_TOO_LONG));
+    }
+
+    // Checks that the edns-tcp-keepalive option is rejected unless queries
+    // go over TCP alone. Simulates the option with each protocol strategy.
+    #[test]
+    fn test_check_edns_keepalive() {
+        let keepalive = EdnsOption {
+            code: EdnsOptionCode::EDNS_TCP_KEEPALIVE,
+            data: b"",
+        };
+        let conf = ClientConfig::with_nameserver(SocketAddr::from(([127, 0, 0, 1], 53)))
+            .set_edns_options([keepalive]);
+
+        // UDP first and UDP only reject the option
+        for strategy in [ProtocolStrategy::Udp, ProtocolStrategy::NoTcp] {
+            let res = conf.clone().set_protocol_strategy(strategy).check();
+            assert!(matches!(res, Err(e) if e.kind() == kind::EDNS_KEEPALIVE_WITHOUT_TCP));
+        }
+
+        // TCP takes it
+        let tcp = conf.set_protocol_strategy(ProtocolStrategy::Tcp);
+        assert!(tcp.check().is_ok());
     }
 
     // Checks the header flags of a query for each setting of recursion, AD
