@@ -124,3 +124,25 @@ l64.types.test. 3600 IN L64 10 2001:0db8:1140:1000
 lp.types.test. 3600 IN LP 10 l64-subnet1.types.test.
 eui48.types.test. 3600 IN EUI48 00-00-5e-00-53-2a
 eui64.types.test. 3600 IN EUI64 00-00-5e-ef-10-00-00-2a
+svcb.types.test. 3600 IN SVCB 1 svc.types.test. alpn=h2,h3 port=8443 ipv4hint=192.0.2.1,192.0.2.2 ipv6hint=2001:db8::1
+svcb.types.test. 3600 IN SVCB 0 alias.types.test.
+svcb-escape.types.test. 3600 IN SVCB 16 foo.example.org. alpn="f\\\\oo\\,bar,h2"
+svcb-key.types.test. 3600 IN SVCB 1 foo.example.com. key667="hello\210qoo"
+svcb-keys.types.test. 3600 IN SVCB 1 . mandatory=key8,key11 dohpath=/dns-query{?dns} key8 key10="\003dns" key11
+https.types.test. 3600 IN HTTPS 1 . alpn=h3 no-default-alpn ech=ACYnOrve1OMiZJr12DxVvlNaTKf9rYQCVgKfPTj59yZ90pa2dVwAGw== mandatory=alpn
+smimea.types.test. 3600 IN SMIMEA 3 0 1 18ADA18BEFF24C38A194819E1D02E38400B821851EE222F7D4EFF2FBA5166C55
+zonemd.types.test. 3600 IN ZONEMD 2018031500 1 1 96F598DEE3663D0C5979A36C41F6209B83956C1B6E7011147CA474135AAF4153C2AA901BF9E9855FFD89BC0B6B7A5AAF
+zonemd.types.test. 3600 IN ZONEMD 1 200 200 27770C29154DE994B45D47FA
+hip.types.test. 3600 IN HIP 2 12DD63A582A31C40CD3B0554A26A6021 Yhb1B6HOj9P+Dd3AHJRiQUHB/ibf7OZI3XxnjCi7Ie1fQDO6vqFbl4eDgJcKK2x23X5JhknXWyGRQllMPMgcaStsBsCnT4S8PIUYTaEk8hiFL/WF2Vpce7jwxPc8cNfMzBJd2fP3sFxOWPVPhwImRkOf+Z5H76VQuxPhXm2moFNCdqIK rvs1.types.test. rvs2.types.test.
+hip.types.test. 3600 IN HIP 8 22BBA4057FA7ABD4C828515C1D5CABD1 A4C2SZxO0DJFciEmB6kAijVZd5EWZCYbGk7xrGzf1aQWW56DH5aXrTPn7KZ3GuIGb4XzZrS4eN+mrYxWN3XB5w==
+dsync.types.test. 3600 IN DSYNC CDS NOTIFY 5359 notify.types.test.
+dsync.types.test. 3600 IN DSYNC TYPE65000 200 0 .
+resinfo.types.test. 3600 IN RESINFO qnamemin exterr=15,16,17 "infourl=https://resolver.example.com/guide"
+resinfo2.types.test. 3600 IN RESINFO "a b" "\"q\"" "\027"
+amtrelay.types.test. 3600 IN AMTRELAY 0 0 0 .
+amtrelay.types.test. 3600 IN AMTRELAY 10 0 1 203.0.113.15
+amtrelay.types.test. 3600 IN AMTRELAY 10 1 2 2001:db8::15
+amtrelay.types.test. 3600 IN AMTRELAY 128 1 3 amtrelays.types.test.
+amtrelay-unknown.types.test. 3600 IN AMTRELAY \# 4 0A840102
+hhit.types.test. 3600 IN HHIT AQIDBAUGBwgJCgsMDQ4P
+brid.types.test. 3600 IN BRID AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4/QA==
