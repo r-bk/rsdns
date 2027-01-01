@@ -15,3 +15,10 @@ big TXT "07xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 big TXT "08xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 big TXT "09xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 *.cache A 192.0.2.5
+multi 300 A 192.0.2.10
+multi 100 A 192.0.2.11
+multi A 192.0.2.12
+alias CNAME alias2
+alias2 CNAME multi
+@ MX 10 mail.example.
+mail A 192.0.2.3

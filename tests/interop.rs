@@ -2,17 +2,18 @@
 
 use rsdns::{
     clients::{ClientConfig, EDns, ProtocolStrategy},
-    errors::Error,
+    errors::{Error, kind},
     message::{Header, RCode, RecordsSection, reader::MessageReader},
     records::{
-        Class, EdnsOption, EdnsOptionCode, Opt, Type,
+        Class, EdnsOption, EdnsOptionCode, Opt, RecordSet, Type,
+        data::{A, Mx, RData, Soa, Txt},
         options::{
             ClientSubnet, Cookie, Expire, ExtendedDnsError, ExtendedDnsErrorCode, OptionData,
             TcpKeepalive,
         },
     },
 };
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 type Response = Result<Vec<u8>, Error>;
 
@@ -121,6 +122,77 @@ fn query(config: &ClientConfig, queries: &[(&str, Type)]) -> Vec<(&'static str, 
             (name, responses)
         })
         .collect()
+}
+
+// Queries the record set of a name in a class with one std client.
+#[cfg(feature = "net-std")]
+fn rrset_std<D: RData>(
+    config: ClientConfig,
+    qname: &str,
+    qclass: Class,
+) -> Result<RecordSet<D>, Error> {
+    let mut client = rsdns::clients::std::Client::new(config).unwrap();
+    client.query_rrset(qname, qclass)
+}
+
+// Queries the record set of a name in a class with one tokio client.
+#[cfg(feature = "net-tokio")]
+fn rrset_tokio<D: RData>(
+    config: ClientConfig,
+    qname: &str,
+    qclass: Class,
+) -> Result<RecordSet<D>, Error> {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        let mut client = rsdns::clients::tokio::Client::new(config).await.unwrap();
+        client.query_rrset(qname, qclass).await
+    })
+}
+
+// Queries the record set of a name in a class with one smol client.
+#[cfg(feature = "net-smol")]
+fn rrset_smol<D: RData>(
+    config: ClientConfig,
+    qname: &str,
+    qclass: Class,
+) -> Result<RecordSet<D>, Error> {
+    smol::block_on(async {
+        let mut client = rsdns::clients::smol::Client::new(config).await.unwrap();
+        client.query_rrset(qname, qclass).await
+    })
+}
+
+type RrsetRunner<D> = fn(ClientConfig, &str, Class) -> Result<RecordSet<D>, Error>;
+
+// Queries the record set of a name in a class with one client of each kind,
+// and returns what each client got, by its name.
+fn rrsets<D: RData>(
+    config: &ClientConfig,
+    qname: &str,
+    qclass: Class,
+) -> Vec<(&'static str, Result<RecordSet<D>, Error>)> {
+    let runners: &[(&str, RrsetRunner<D>)] = &[
+        #[cfg(feature = "net-std")]
+        ("std", rrset_std::<D>),
+        #[cfg(feature = "net-tokio")]
+        ("tokio", rrset_tokio::<D>),
+        #[cfg(feature = "net-smol")]
+        ("smol", rrset_smol::<D>),
+    ];
+    runners
+        .iter()
+        .map(|&(name, runner)| (name, runner(config.clone(), qname, qclass)))
+        .collect()
+}
+
+// The addresses of a record set of A records, in ascending order.
+fn addresses(rrset: &RecordSet<A>) -> Vec<Ipv4Addr> {
+    let mut addresses: Vec<Ipv4Addr> = rrset.rdata.iter().map(|a| a.address).collect();
+    addresses.sort();
+    addresses
 }
 
 // The header of a response.
@@ -499,6 +571,178 @@ fn test_truncated() {
         for (client, responses) in query(&config, &[("big.example.", Type::TXT)]) {
             let truncated = header(&responses[0]).flags.truncated();
             assert!(truncated, "{} {client}", server.name);
+        }
+    }
+}
+
+// The addresses of the A records of multi.example.
+const MULTI: [Ipv4Addr; 3] = [
+    Ipv4Addr::new(192, 0, 2, 10),
+    Ipv4Addr::new(192, 0, 2, 11),
+    Ipv4Addr::new(192, 0, 2, 12),
+];
+
+// Checks the record set of a name with three A records of differing TTLs,
+// simulating servers that send the TTL of each record, as PowerDNS does with
+// the lowest between the other two, or the TTL of the first for all, as BIND
+// does. RFC 2181 section 5.2 asks to treat an RRset as if all its TTLs were
+// the lowest.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_rrset() {
+    for (server, ttl) in [(BIND, 300), (PDNS, 100)] {
+        let config = config(server.addr(), &[]);
+        for (client, res) in rrsets::<A>(&config, "multi.example.", Class::IN) {
+            let what = format!("{} {client}", server.name);
+            let rrset = res.unwrap_or_else(|e| panic!("{what}: {e}"));
+
+            // the set has the name and class of the question, and the lowest
+            // TTL that the server sent
+            assert_eq!(rrset.name, "multi.example.", "{what}");
+            assert_eq!(rrset.rclass, Class::IN, "{what}");
+            assert_eq!(rrset.ttl, ttl, "{what}");
+
+            // the set holds every address
+            assert_eq!(addresses(&rrset), MULTI, "{what}");
+        }
+    }
+}
+
+// Checks the record set of a name at the start of a chain of two CNAME
+// records, simulating servers that send the whole chain in the answer, with
+// the names in the case of the question, as PowerDNS does, or in that of
+// the zone, as BIND does (RFC 1034 section 3.6.2, RFC 4343).
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_rrset_cname() {
+    for server in [BIND, PDNS] {
+        let config = config(server.addr(), &[]);
+        for (client, res) in rrsets::<A>(&config, "ALIAS.Example.", Class::IN) {
+            let what = format!("{} {client}", server.name);
+            let rrset = res.unwrap_or_else(|e| panic!("{what}: {e}"));
+
+            // the set is that of the end of the chain, whatever the case of
+            // its name
+            assert_eq!(rrset.name, "multi.example.", "{what}");
+            assert_eq!(addresses(&rrset), MULTI, "{what}");
+        }
+    }
+}
+
+// Checks the names in the data of MX and SOA records, simulating servers
+// that compress them against the question name, as BIND and PowerDNS do
+// (RFC 1035 section 4.1.4).
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_rrset_compressed() {
+    for server in [BIND, PDNS] {
+        let config = config(server.addr(), &[]);
+
+        // the exchange of the MX record
+        for (client, res) in rrsets::<Mx>(&config, "example.", Class::IN) {
+            let what = format!("{} {client}", server.name);
+            let rrset = res.unwrap_or_else(|e| panic!("{what}: {e}"));
+            assert_eq!(rrset.rdata.len(), 1, "{what}");
+            assert_eq!(rrset.rdata[0].preference, 10, "{what}");
+            assert_eq!(rrset.rdata[0].exchange, "mail.example.", "{what}");
+        }
+
+        // the names and numbers of the SOA record
+        for (client, res) in rrsets::<Soa>(&config, "example.", Class::IN) {
+            let what = format!("{} {client}", server.name);
+            let rrset = res.unwrap_or_else(|e| panic!("{what}: {e}"));
+            assert_eq!(rrset.rdata.len(), 1, "{what}");
+            let soa = &rrset.rdata[0];
+            assert_eq!(soa.mname, "ns.example.", "{what}");
+            assert_eq!(soa.rname, "hostmaster.example.", "{what}");
+            let numbers = [soa.serial, soa.refresh, soa.retry, soa.expire, soa.minimum];
+            assert_eq!(numbers, [1, 7200, 3600, 1_209_600, 300], "{what}");
+        }
+    }
+}
+
+// Checks the record set of a name in class CH, simulating servers that
+// answer the TXT record of id.server. in that class with their server-id.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_rrset_class() {
+    for (server, id) in [(BIND, "bind-interop"), (PDNS, "pdns-interop")] {
+        let config = config(server.addr(), &[]);
+        for (client, res) in rrsets::<Txt>(&config, "id.server.", Class::CH) {
+            let what = format!("{} {client}", server.name);
+            let rrset = res.unwrap_or_else(|e| panic!("{what}: {e}"));
+
+            // the set is of class CH and holds the server-id
+            assert_eq!(rrset.rclass, Class::CH, "{what}");
+            let strings: Vec<&[u8]> = rrset
+                .rdata
+                .iter()
+                .flat_map(|t| &t.strings)
+                .map(Vec::as_slice)
+                .collect();
+            assert_eq!(strings, [id.as_bytes()], "{what}");
+        }
+    }
+}
+
+// Checks the errors of a query for a record set, simulating servers that
+// answer a name that does not exist, a name without A records, and a name
+// in a zone that they do not serve.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_rrset_errors() {
+    let cases = [
+        ("nx.example.", kind::NXDOMAIN),
+        ("example.", kind::NO_ANSWER),
+        ("www.other.test.", kind::REFUSED),
+    ];
+
+    for server in [BIND, PDNS] {
+        let config = config(server.addr(), &[]);
+        for (qname, expected) in cases {
+            for (client, res) in rrsets::<A>(&config, qname, Class::IN) {
+                // the query fails with the error of the response
+                let what = format!("{} {client} {qname}", server.name);
+                assert!(
+                    matches!(res, Err(ref e) if e.kind() == expected),
+                    "{what}: {res:?}"
+                );
+            }
+        }
+    }
+}
+
+// Checks the record set of an answer of ten TXT records, simulating servers
+// whose answer does not fit in a UDP payload of 512 octets.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_rrset_truncated() {
+    let edns = EDns::On {
+        version: 0,
+        udp_payload_size: 512,
+    };
+
+    for server in [BIND, PDNS] {
+        // the client goes on over TCP, and the set holds the ten records
+        let config = config(server.addr(), &[]).set_edns(edns);
+        for (client, res) in rrsets::<Txt>(&config, "big.example.", Class::IN) {
+            let what = format!("{} {client}", server.name);
+            let rrset = res.unwrap_or_else(|e| panic!("{what}: {e}"));
+            let mut prefixes: Vec<Vec<u8>> =
+                rrset.rdata.iter().map(|t| t.text()[..2].to_vec()).collect();
+            prefixes.sort();
+            let expected: Vec<Vec<u8>> = (0..10).map(|i| format!("{i:02}").into_bytes()).collect();
+            assert_eq!(prefixes, expected, "{what}");
+        }
+
+        // without TCP the query fails, since the answer is cut
+        let config = config.set_protocol_strategy(ProtocolStrategy::NoTcp);
+        for (client, res) in rrsets::<Txt>(&config, "big.example.", Class::IN) {
+            let what = format!("{} {client}", server.name);
+            assert!(
+                matches!(res, Err(ref e) if e.kind() == kind::MESSAGE_TRUNCATED),
+                "{what}: {res:?}"
+            );
         }
     }
 }
