@@ -1,9 +1,10 @@
 use super::{BIND, config, rrsets};
 use rsdns::{
+    errors::{ErrorKind, kind},
     names::Name,
     records::{Class, data::*},
 };
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, Ipv6Addr};
 
 // Checks with every client that the record set of a name holds the data of
 // the records that the zone gives the name, in any order.
@@ -17,6 +18,18 @@ fn check<D: RData>(qname: &str, mut expected: Vec<D>) {
     }
 }
 
+// Checks with every client that reading the record set of a name fails with
+// an error of the kind.
+fn check_error<D: RData>(qname: &str, expected: ErrorKind) {
+    for (client, res) in rrsets::<D>(&config(BIND.addr(), &[]), qname, Class::IN) {
+        let what = format!("{client} {qname} {}", D::RTYPE);
+        assert!(
+            matches!(res, Err(ref e) if e.kind() == expected),
+            "{what}: {res:?}"
+        );
+    }
+}
+
 // A name in the presentation format of a zone file.
 fn name(s: &str) -> Name {
     s.parse().unwrap()
@@ -25,6 +38,17 @@ fn name(s: &str) -> Name {
 // The character-strings of a record, each as the octets it holds.
 fn strings(strings: &[&[u8]]) -> Vec<Vec<u8>> {
     strings.iter().map(|s| s.to_vec()).collect()
+}
+
+// The octets of data written in hexadecimal digits, with dots between
+// them as the zone may write them.
+fn hex(s: &str) -> Vec<u8> {
+    let digits: Vec<u8> = s
+        .bytes()
+        .filter(|&c| c != b'.')
+        .map(|c| char::from(c).to_digit(16).unwrap() as u8)
+        .collect();
+    digits.chunks(2).map(|d| d[0] << 4 | d[1]).collect()
 }
 
 // The bitmap of a WKS record with the bits of the ports set (RFC 1035
@@ -158,4 +182,280 @@ fn test_rfc1035_strings() {
     check("null.types.test.", vec![Null { anything }]);
     let anything = Vec::new();
     check("null-empty.types.test.", vec![Null { anything }]);
+}
+
+// Checks the data of the types of RFC 1183, simulating a server that sends
+// names of the root, strings of digits and an ISDN record with and without
+// its subaddress.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_rfc1183() {
+    // AFSDB, one of them with the root as its host
+    let afsdb = |subtype, hostname| Afsdb {
+        subtype,
+        hostname: name(hostname),
+    };
+    let expected = vec![afsdb(1, "afs.types.test."), afsdb(65535, ".")];
+    check("afsdb.types.test.", expected);
+
+    // RP, one of them with the root as both its names
+    let rp = |mbox_dname, txt_dname| Rp {
+        mbox_dname: name(mbox_dname),
+        txt_dname: name(txt_dname),
+    };
+    let expected = vec![rp("mbox.types.test.", "txt.types.test."), rp(".", ".")];
+    check("rp.types.test.", expected);
+
+    // X25
+    let psdn_address = b"311061700956".to_vec();
+    check("x25.types.test.", vec![X25 { psdn_address }]);
+
+    // ISDN, with and without its subaddress
+    let isdn = |sa: Option<&[u8]>| Isdn {
+        isdn_address: b"150862028003217".to_vec(),
+        sa: sa.map(<[u8]>::to_vec),
+    };
+    check("isdn.types.test.", vec![isdn(Some(b"004")), isdn(None)]);
+
+    // RT
+    let rt = Rt {
+        preference: 10,
+        intermediate_host: name("relay.types.test."),
+    };
+    check("rt.types.test.", vec![rt]);
+}
+
+// Checks the data of NSAP and NSAP-PTR records (RFC 1706, RFC 1348),
+// simulating a server that sends an NSAP address of 20 octets and one of
+// 30.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_nsap() {
+    // NSAP, of 20 octets and of 30
+    let address = hex("47.0005.80.005a00.0000.0001.e133.ffffff000162.00");
+    check("nsap.types.test.", vec![Nsap { address }]);
+    let address = hex(&"ab".repeat(30));
+    check("nsap-long.types.test.", vec![Nsap { address }]);
+
+    // NSAP-PTR
+    let owner = name("host.types.test.");
+    check("nsap-ptr.types.test.", vec![NsapPtr { owner }]);
+}
+
+// Checks the data of GPOS records (RFC 1712), simulating a server that
+// sends coordinates and strings with escaped octets.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_gpos() {
+    let gpos = |latitude: &[u8], longitude: &[u8], altitude: &[u8]| Gpos {
+        latitude: latitude.to_vec(),
+        longitude: longitude.to_vec(),
+        altitude: altitude.to_vec(),
+    };
+
+    // the coordinates of a point, and strings with quotes, a backslash and
+    // an escaped octet
+    let expected = vec![
+        gpos(b"-32.6882", b"116.8652", b"10.0"),
+        gpos(b"\"1\"", b"2\\", b"\x1b3"),
+    ];
+    check("gpos.types.test.", expected);
+}
+
+// Checks the data of LOC records (RFC 1876), simulating a server that
+// sends coordinates of both hemispheres, the highest altitude, and sizes
+// and precisions from zero to the largest, and the error of reading a LOC
+// record of version 1, whose data the RFC leaves undefined.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_loc() {
+    // the latitude and longitude of 2^31 stand for the equator and the
+    // prime meridian, in thousandths of a second of arc; the altitude of
+    // 10000000 for the reference spheroid, in centimeters from 100000 m
+    // below it; a size or precision of 0xBE for B * 10^E centimeters
+    const ZERO: u32 = 1 << 31;
+    let loc = |size, horizontal_precision, vertical_precision, latitude, longitude, altitude| Loc {
+        size,
+        horizontal_precision,
+        vertical_precision,
+        latitude,
+        longitude,
+        altitude,
+    };
+    let expected = vec![
+        // 51 28 38.000 N 0 0 5.300 W 46.00m 1m 10000m 10m
+        loc(
+            0x12,
+            0x16,
+            0x13,
+            ZERO + (51 * 3600 + 28 * 60 + 38) * 1000,
+            ZERO - 5300,
+            10_000_000 + 4600,
+        ),
+        // 33 51 25.512 S 151 12 54.000 E -10.50m 0.10m 0.00m 90000000m
+        loc(
+            0x11,
+            0x00,
+            0x99,
+            ZERO - ((33 * 3600 + 51 * 60 + 25) * 1000 + 512),
+            ZERO + (151 * 3600 + 12 * 60 + 54) * 1000,
+            10_000_000 - 1050,
+        ),
+        // 0 0 0.000 N 180 0 0.000 E 42849672.95m 0m 0m 0m
+        loc(0, 0, 0, ZERO, ZERO + 180 * 3600 * 1000, u32::MAX),
+    ];
+    check("loc.types.test.", expected);
+
+    // version 1, which the server sends as the zone holds it, in the
+    // generic form of RFC 3597
+    check_error::<Loc>("loc-v1.types.test.", kind::BAD_RECORD_DATA);
+}
+
+// Checks the data of the types of RFC 2163, RFC 2230, RFC 2782 and RFC 3596,
+// which hold numbers, names and addresses, simulating a server that sends
+// an IPv4-mapped IPv6 address.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_px_kx_srv_aaaa() {
+    // PX
+    let px = Px {
+        preference: 10,
+        map822: name("map822.types.test."),
+        mapx400: name("mapx400.types.test."),
+    };
+    check("px.types.test.", vec![px]);
+
+    // KX
+    let kx = Kx {
+        preference: 10,
+        exchanger: name("kx.types.test."),
+    };
+    check("kx.types.test.", vec![kx]);
+
+    // SRV
+    let srv = Srv {
+        priority: 10,
+        weight: 60,
+        port: 5060,
+        target: name("sip.types.test."),
+    };
+    check("srv.types.test.", vec![srv]);
+
+    // AAAA, one of them an IPv4-mapped address
+    let aaaa = |address: &str| Aaaa {
+        address: address.parse().unwrap(),
+    };
+    check(
+        "aaaa.types.test.",
+        vec![aaaa("2001:db8::1"), aaaa("::ffff:192.0.2.1")],
+    );
+}
+
+// Checks the data of A6 records (RFC 2874), simulating a server that sends
+// prefix lengths of 0, 28, 64 and 128: a suffix of the whole address and no
+// prefix name, a suffix whose first octet holds bits of the prefix, and no
+// suffix at all.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_a6() {
+    let a6 = |prefix_len, address_suffix: &str, prefix_name: Option<&str>| A6 {
+        prefix_len,
+        address_suffix: address_suffix.parse::<Ipv6Addr>().unwrap(),
+        prefix_name: prefix_name.map(name),
+    };
+
+    // the prefix length 0: the whole address, and no prefix name
+    check("a6-0.types.test.", vec![a6(0, "2001:db8::1", None)]);
+
+    // the prefix length 28: a suffix of 13 octets, whose first octet holds
+    // 4 bits of the prefix
+    let expected = vec![a6(28, "0:1:ca00::", Some("C.NET.ALPHA-TLA.ORG."))];
+    check("a6-28.types.test.", expected);
+
+    // the prefix length 64: a suffix of 8 octets
+    let expected = vec![a6(64, "::1:2:3:4", Some("prefix.types.test."))];
+    check("a6.types.test.", expected);
+
+    // the prefix length 128: no suffix
+    check(
+        "a6-128.types.test.",
+        vec![a6(128, "::", Some("prefix.types.test."))],
+    );
+}
+
+// Checks the data of APL records (RFC 3123), simulating a server that
+// sends negated items, prefixes of IPv4 and IPv6 whose trailing zero octets
+// it leaves out, a record without items, and an item of an address family
+// that the RFC does not define.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_apl() {
+    let item = |negation, prefix, address| AplItem {
+        negation,
+        prefix,
+        address,
+    };
+    let v4 = |a: &str| AplAddress::Ipv4(a.parse().unwrap());
+    let v6 = |a: &str| AplAddress::Ipv6(a.parse().unwrap());
+
+    // 1:192.168.32.0/21 !1:192.168.38.0/28, and
+    // 2:2001:db8::/32 !2:ff00::/8 1:0.0.0.0/0
+    let expected = vec![
+        Apl {
+            items: vec![
+                item(false, 21, v4("192.168.32.0")),
+                item(true, 28, v4("192.168.38.0")),
+            ],
+        },
+        Apl {
+            items: vec![
+                item(false, 32, v6("2001:db8::")),
+                item(true, 8, v6("ff00::")),
+                item(false, 0, v4("0.0.0.0")),
+            ],
+        },
+    ];
+    check("apl.types.test.", expected);
+
+    // no items
+    check("apl-empty.types.test.", vec![Apl { items: Vec::new() }]);
+
+    // the generic form 0001 15 03 c0a820, 0003 08 82 abcd,
+    // 0002 20 04 20010db8, 0001 00 80: an item of family 3 between items of
+    // IPv4 and IPv6
+    let other = AplAddress::Other {
+        family: 3,
+        data: vec![0xab, 0xcd],
+    };
+    let items = vec![
+        item(false, 21, v4("192.168.32.0")),
+        item(true, 8, other),
+        item(false, 32, v6("2001:db8::")),
+        item(true, 0, v4("0.0.0.0")),
+    ];
+    check("apl-other.types.test.", vec![Apl { items }]);
+}
+
+// Checks the data of NAPTR records (RFC 3403), simulating a server that
+// sends an empty regexp with a replacement, and a regexp with the root as
+// its replacement.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_naptr() {
+    let naptr = |preference, flags: &[u8], services: &[u8], regexp: &[u8], replacement| Naptr {
+        order: 100,
+        preference,
+        flags: flags.to_vec(),
+        services: services.to_vec(),
+        regexp: regexp.to_vec(),
+        replacement: name(replacement),
+    };
+
+    // a record that replaces the name, and one that rewrites it with a
+    // regexp
+    let expected = vec![
+        naptr(10, b"S", b"SIP+D2U", b"", "_sip._udp.types.test."),
+        naptr(20, b"u", b"E2U+sip", b"!^.*$!sip:info@example.com!", "."),
+    ];
+    check("naptr.types.test.", expected);
 }
