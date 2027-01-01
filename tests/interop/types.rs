@@ -1,8 +1,9 @@
-use super::{BIND, config, rrsets};
+use super::{BIND, config, query, rrsets};
 use rsdns::{
     errors::{ErrorKind, kind},
+    message::{RecordsSection, reader::MessageReader},
     names::Name,
-    records::{Class, data::*},
+    records::{Class, Type, data::*},
 };
 use std::net::{Ipv4Addr, Ipv6Addr};
 
@@ -30,6 +31,33 @@ fn check_error<D: RData>(qname: &str, expected: ErrorKind) {
     }
 }
 
+// Checks with every client the data of the records of a type in a section
+// of the response to a query with the DO flag, which makes the server send
+// DNSSEC records (RFC 3225).
+fn check_dnssec<D: RData>(qname: &str, qtype: Type, section: RecordsSection, mut expected: Vec<D>) {
+    expected.sort();
+    let config = config(BIND.addr(), &[]).set_dnssec_ok(true);
+    for (client, responses) in query(&config, &[(qname, qtype)]) {
+        let mut mr = MessageReader::new(&responses[0]).unwrap();
+        mr.header().unwrap();
+        mr.seek(section).unwrap();
+        let mut data = Vec::new();
+        while mr.has_records() {
+            let marker = mr.record_marker().unwrap();
+            if marker.section() != section {
+                break;
+            }
+            if marker.rtype() == D::RTYPE {
+                data.push(mr.record_data::<D>(&marker).unwrap());
+            } else {
+                mr.skip_record_data(&marker).unwrap();
+            }
+        }
+        data.sort();
+        assert_eq!(data, expected, "{client} {qname} {}", D::RTYPE);
+    }
+}
+
 // A name in the presentation format of a zone file.
 fn name(s: &str) -> Name {
     s.parse().unwrap()
@@ -49,6 +77,54 @@ fn hex(s: &str) -> Vec<u8> {
         .map(|c| char::from(c).to_digit(16).unwrap() as u8)
         .collect();
     digits.chunks(2).map(|d| d[0] << 4 | d[1]).collect()
+}
+
+// The octets of data written in base64 (RFC 4648 section 4), as a zone
+// writes keys, signatures and certificates.
+fn b64(s: &str) -> Vec<u8> {
+    decode(
+        s,
+        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/",
+    )
+}
+
+// The octets of data written in base32hex without padding (RFC 4648
+// section 7), as a zone writes the next hashed owner name of an NSEC3
+// record.
+fn b32hex(s: &str) -> Vec<u8> {
+    decode(s, b"0123456789ABCDEFGHIJKLMNOPQRSTUV")
+}
+
+// The octets of data written with the digits of an alphabet of 32 or 64,
+// each digit standing for 5 or 6 bits, the most significant first, up to
+// the padding.
+fn decode(s: &str, alphabet: &[u8]) -> Vec<u8> {
+    let width = alphabet.len().trailing_zeros();
+    let (mut octets, mut bits, mut len) = (Vec::new(), 0u32, 0);
+    for c in s.bytes().take_while(|&c| c != b'=') {
+        let digit = alphabet.iter().position(|&a| a == c).unwrap() as u32;
+        bits = (bits << width | digit) & 0xffff;
+        len += width;
+        if len >= 8 {
+            len -= 8;
+            octets.push((bits >> len) as u8);
+        }
+    }
+    octets
+}
+
+// The seconds since 1970 of a time of a SIG or RRSIG record that a zone
+// writes as YYYYMMDDHHmmSS in UTC (RFC 4034 section 3.2).
+fn time(s: &str) -> u32 {
+    let n = |i: usize, len: usize| s[i..i + len].parse::<i64>().unwrap();
+    let (year, month) = match n(4, 2) {
+        m @ 1..=2 => (n(0, 4) - 1, m + 9),
+        m => (n(0, 4), m - 3),
+    };
+    let days = 365 * year + year / 4 - year / 100 + year / 400 + (153 * month + 2) / 5 + n(6, 2)
+        - 1
+        - 719_468;
+    u32::try_from(days * 86_400 + n(8, 2) * 3_600 + n(10, 2) * 60 + n(12, 2)).unwrap()
 }
 
 // The bitmap of a WKS record with the bits of the ports set (RFC 1035
@@ -458,4 +534,265 @@ fn test_naptr() {
         naptr(20, b"u", b"E2U+sip", b"!^.*$!sip:info@example.com!", "."),
     ];
     check("naptr.types.test.", expected);
+}
+
+// Checks the data of DNSKEY, DS and NSEC records (RFC 4034) and of CDS and
+// CDNSKEY records (RFC 7344), simulating a server that sends an algorithm
+// and a digest type that IANA does not assign, a digest and a key of one
+// octet, and type bitmaps of several windows.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_rfc4034() {
+    // DNSKEY of ECDSA P-256 and of RSA/SHA-256
+    let dnskey = |flags: u16, algorithm: u8, key| Dnskey {
+        flags: flags.into(),
+        protocol: 3,
+        algorithm: algorithm.into(),
+        public_key: b64(key),
+    };
+    let expected = vec![
+        dnskey(
+            257,
+            13,
+            "oO+c4eLISIC5rkTdKklakr5lsy8nzluovqdZmQsKLbcyUV39JztY9XGbz3n6cZ68dafnzM2gkeDSBoBe6rrOxg==",
+        ),
+        dnskey(
+            256,
+            8,
+            "Dk8i6rGfLoT3cfQhTHojmUMYU8uGCX1QMWkQoik+ih+TWEzUQim6AU/STm6Y9yLAVlODyJvNqFfGH9gOjgmbTitQOwd2dgT0XufCrFhgNvO2nNMTbIKd9K0qeKE1E6XztClaFv9/E2YkrEadOwAkc4wJEQX0Sm24f7CYxs4RWNP8IJiQat+kWW0J9d+NqdDRpGuDjywPzoaTQ6AsVC9sgW7/Oq4E6WhVL30wOqGXTSZbDVxphhGmqLpTV24ZG1Idhvw1ZkbI9f2ludzPEhNcTrdwl3m6Y7DEujlyYbJebAoNPGGXpP4VnMlTR8Dts7YC5EXlD9ZsOqmXGyj2Uh9ce6oKC8M=",
+        ),
+    ];
+    check("dnskey.types.test.", expected);
+
+    // CDNSKEY, one of them of the algorithm 0 with a key of one octet
+    let cdnskey = |flags: u16, algorithm: u8, key| Cdnskey {
+        flags: flags.into(),
+        protocol: 3,
+        algorithm: algorithm.into(),
+        public_key: b64(key),
+    };
+    let expected = vec![
+        cdnskey(
+            257,
+            13,
+            "33ZGFURdknfeoL5XsLCEqxBNu2T98T0lZFFJRxqxKRhMWoYdl/OPa/GQH0eT1RcBsbgkZt0o2RCRZWRYZykvBQ==",
+        ),
+        cdnskey(0, 0, "AA=="),
+    ];
+    check("cdnskey.types.test.", expected);
+
+    // DS, one of them of an algorithm and a digest type that IANA does not
+    // assign
+    let ds = |key_tag, algorithm: u8, digest_type: u8, digest| Ds {
+        key_tag,
+        algorithm: algorithm.into(),
+        digest_type: digest_type.into(),
+        digest: hex(digest),
+    };
+    let expected = vec![
+        ds(
+            2371,
+            13,
+            2,
+            "789B34CAF54F2E220ACD941E71B88D5836866D0D858B63549E94BE2CACC67F5B",
+        ),
+        ds(
+            65535,
+            200,
+            200,
+            "7EF28F2D9903959F63D3D893DCE752779C84162917EC8FF1AF4A6422D367E18D5EB6DFA465A5331F758E793EA95A94EB0D15B62A92A709A593A44ED2279662E3",
+        ),
+    ];
+    check("ds.types.test.", expected);
+
+    // CDS, one of them with a digest of one octet
+    let cds = |key_tag, algorithm: u8, digest_type: u8, digest| Cds {
+        key_tag,
+        algorithm: algorithm.into(),
+        digest_type: digest_type.into(),
+        digest: hex(digest),
+    };
+    let expected = vec![
+        cds(
+            2371,
+            13,
+            2,
+            "0195D9212FAD56661F1F2147DF4535A6AD8D443C240250168BD99BB74EB9E97E",
+        ),
+        cds(0, 0, 0, "00"),
+    ];
+    check("cds.types.test.", expected);
+
+    // NSEC, with types in the windows 0 and 4, and with one type
+    let nsec = |next_domain_name, types| Nsec {
+        next_domain_name: name(next_domain_name),
+        types,
+    };
+    let types = vec![
+        Type::A,
+        Type::NS,
+        Type::SOA,
+        Type::MX,
+        Type::TXT,
+        Type::AAAA,
+        Type::RRSIG,
+        Type::NSEC,
+        Type::DNSKEY,
+        Type::from(1234),
+    ];
+    check("nsec.types.test.", vec![nsec("nsec2.types.test.", types)]);
+    check(
+        "nsec2.types.test.",
+        vec![nsec("types.test.", vec![Type::TXT])],
+    );
+}
+
+// Checks the data of RRSIG records (RFC 4034), simulating a server that
+// sends the signature of an answer to a query with the DO flag.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_rrsig() {
+    // the signature of the A record of a.signed.test. by the key 51073 of
+    // the zone
+    let rrsig = Rrsig {
+        type_covered: Type::A,
+        algorithm: 13.into(),
+        labels: 3,
+        original_ttl: 3600,
+        signature_expiration: time("20561201000000"),
+        signature_inception: time("20261201000000"),
+        key_tag: 51073,
+        signer_name: name("signed.test."),
+        signature: b64(
+            "lGwW+FYHszeD0lUKbG9/fSwyVW3lGEjjfUJsbOQV8i1HtW3pT0hgqQVSqQKCzlL30zlhKMzLeBX0x45hVqf/1g==",
+        ),
+    };
+
+    // the RRSIG record in the answer section, next to the A record
+    check_dnssec(
+        "a.signed.test.",
+        Type::A,
+        RecordsSection::Answer,
+        vec![rrsig],
+    );
+}
+
+// Checks the data of NSEC3 and NSEC3PARAM records (RFC 5155), simulating a
+// server that sends the NSEC3 records of the denial of a name to a query
+// with the DO flag, and NSEC3PARAM records with and without a salt.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_rfc5155() {
+    // NSEC3PARAM, one of them without a salt, written "-"
+    let nsec3param = |flags: u8, iterations, salt| Nsec3param {
+        hash_algorithm: 1.into(),
+        flags: flags.into(),
+        iterations,
+        salt,
+    };
+    let expected = vec![
+        nsec3param(0, 0, Vec::new()),
+        nsec3param(1, 10, hex("AABBCCDD")),
+    ];
+    check("nsec3param.types.test.", expected);
+
+    // the two NSEC3 records of the zone signed.test, which cover every name
+    let nsec3 = |next, types| Nsec3 {
+        hash_algorithm: 1.into(),
+        flags: 0.into(),
+        iterations: 0,
+        salt: hex("AABBCCDD"),
+        next_hashed_owner_name: b32hex(next),
+        types,
+    };
+    let expected = vec![
+        nsec3(
+            "LNU59RGTR5A135MBHNF920BQLHAKP56T",
+            vec![Type::A, Type::RRSIG, Type::from(1234)],
+        ),
+        nsec3(
+            "BKRM7Q4OH6LEKTPPS6INEF2ID6G8AAMU",
+            vec![
+                Type::NS,
+                Type::SOA,
+                Type::RRSIG,
+                Type::DNSKEY,
+                Type::NSEC3PARAM,
+            ],
+        ),
+    ];
+    check_dnssec(
+        "nx.signed.test.",
+        Type::A,
+        RecordsSection::Authority,
+        expected,
+    );
+}
+
+// Checks the data of KEY, SIG and NXT records (RFC 2535) and of DLV records
+// (RFC 4431), simulating a server that sends a KEY without a key, a SIG of
+// a type without a mnemonic, and an NXT whose bitmap ends at the type 127.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_rfc2535() {
+    // KEY, one of them with the flags 0xC000 of no key, and no key
+    let key = |flags: u16, public_key| Key {
+        flags: flags.into(),
+        protocol: 3,
+        algorithm: 13.into(),
+        public_key,
+    };
+    let expected = vec![
+        key(
+            256,
+            b64(
+                "0JczpUL640RebzHJcsKDjDIdveABHazz/dtZVtZPso6U/NXI1VNXM2jlT7O7GeoEudplwZtIAcVGQzCplRr9Hw==",
+            ),
+        ),
+        key(49152, Vec::new()),
+    ];
+    check("key.types.test.", expected);
+
+    // SIG, one of them of a type without a mnemonic
+    let sig = |type_covered, algorithm: u8, labels, original_ttl, key_tag, signature| Sig {
+        type_covered,
+        algorithm: algorithm.into(),
+        labels,
+        original_ttl,
+        signature_expiration: time("20270101000000"),
+        signature_inception: time("20261201000000"),
+        key_tag,
+        signer_name: name("types.test."),
+        signature: b64(signature),
+    };
+    let expected = vec![sig(
+        Type::A,
+        15,
+        2,
+        3600,
+        12345,
+        "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4/QA==",
+    )];
+    check("sig.types.test.", expected);
+    let expected = vec![sig(Type::from(65000), 13, 3, 300, 54321, "AQID")];
+    check("sig-unknown.types.test.", expected);
+
+    // NXT, one of them with the type 127, the last of its bitmap
+    let nxt = |next_domain_name, types| Nxt {
+        next_domain_name: name(next_domain_name),
+        types,
+    };
+    let types = vec![Type::A, Type::MX, Type::SIG, Type::NXT];
+    check("nxt.types.test.", vec![nxt("rt.types.test.", types)]);
+    let types = vec![Type::NS, Type::SOA, Type::NXT, Type::from(127)];
+    check("nxt-unknown.types.test.", vec![nxt("types.test.", types)]);
+
+    // DLV
+    let dlv = Dlv {
+        key_tag: 12345,
+        algorithm: 13.into(),
+        digest_type: 2.into(),
+        digest: hex("0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20"),
+    };
+    check("dlv.types.test.", vec![dlv]);
 }
