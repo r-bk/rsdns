@@ -1,0 +1,31 @@
+; Records of the data types that rsdns reads, each type at names of its
+; own. The tests of tests/interop/types.rs expect the data that they hold.
+; MD and MF records are in obsolete.zone, since BIND refuses them in a
+; primary zone.
+$TTL 3600
+types.test. 3600 IN SOA ns.types.test. hostmaster.types.test. 2026123001 7200 3600 1209600 300
+types.test. 3600 IN NS ns.types.test.
+ns.types.test. 3600 IN A 192.0.2.53
+a.types.test. 3600 IN A 192.0.2.1
+a.types.test. 3600 IN A 198.51.100.255
+cname.types.test. 3600 IN CNAME target.types.test.
+mb.types.test. 3600 IN MB madname.types.test.
+mg.types.test. 3600 IN MG mgmname.types.test.
+mr.types.test. 3600 IN MR newname.types.test.
+null.types.test. 3600 IN NULL \# 4 0102feff
+null-empty.types.test. 3600 IN NULL \# 0
+wks.types.test. 3600 IN WKS 192.0.2.1 6 21 25 80 443
+ptr.types.test. 3600 IN PTR host.types.test.
+ptr-escape.types.test. 3600 IN PTR \(a\)\.b\032c\\.types.test.
+hinfo.types.test. 3600 IN HINFO "x86\"64" "Linux\010"
+minfo.types.test. 3600 IN MINFO rmailbx.types.test. emailbx.types.test.
+mx.types.test. 3600 IN MX 10 mail.types.test.
+mx.types.test. 3600 IN MX 0 .
+txt.types.test. 3600 IN TXT "v=spf1 -all"
+txt.types.test. 3600 IN TXT "a\"b\\c"
+txt.types.test. 3600 IN TXT "sp ace~\031\000"
+txt.types.test. 3600 IN TXT "\027[2Jx\127"
+txt.types.test. 3600 IN TXT "caf\195\169"
+txt.types.test. 3600 IN TXT ""
+txt.types.test. 3600 IN TXT "v=spf1 ip4:192.0.2.0/24 " "-all"
+txt.types.test. 3600 IN TXT "a" "" "b"

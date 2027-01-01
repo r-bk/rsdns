@@ -15,6 +15,9 @@ use rsdns::{
 };
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
+#[path = "interop/types.rs"]
+mod types;
+
 type Response = Result<Vec<u8>, Error>;
 
 type Runner = fn(ClientConfig, &[(&str, Type)]) -> Vec<Response>;

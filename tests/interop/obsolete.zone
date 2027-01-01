@@ -1,0 +1,7 @@
+; MD and MF records. BIND refuses them in the file of a primary zone, so
+; named.conf serves this zone as a secondary one.
+$TTL 3600
+@ SOA ns.types.test. hostmaster.types.test. 1 7200 3600 1209600 300
+@ NS ns.types.test.
+md MD madname.types.test.
+mf MF madname.types.test.
