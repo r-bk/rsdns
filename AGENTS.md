@@ -19,6 +19,7 @@ them over UDP and TCP.
 | `fuzz/`                    | the fuzz targets, a workspace of their own  |
 | `tests/`                   | the integration tests                       |
 | `tests/interop/`           | the real servers of `tests/interop.rs`      |
+| `tests/interop/types.rs`   | the interop tests of the data types         |
 | `.github/workflows/ci.yml` | the CI, on every pull request and on `main` |
 | `deny.toml`                | dependency policy, checked by cargo-deny    |
 | `CHANGELOG.md`             | what each release changes, for users        |
@@ -67,6 +68,10 @@ and runs the tests under miri.
 - Reading a message never panics, whatever bytes arrive: the bytes come from
   the network, and a malformed message is an error. The fuzz targets in
   `fuzz/` exercise this.
+- When rsdns starts to read the data of a type, add records of the type to
+  a zone in `tests/interop/`, usually `types.zone`, and a test of their data
+  to `tests/interop/types.rs`, so that the interop tests read every type
+  from a real server.
 - `build.rs` generates the clients from the files in `templates/`. Edit the
   templates, never the generated code.
 - `build.rs` generates the errors from `tighterror.kdl` with
