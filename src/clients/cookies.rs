@@ -132,8 +132,9 @@ impl Cookies {
                     Verdict::Take
                 }
             }
-            ReplyCookie::Found(..) | ReplyCookie::Unreadable => Verdict::Drop,
-            ReplyCookie::Absent if sent.data.len() > 8 => Verdict::Missing,
+            ReplyCookie::Found(..) => Verdict::Drop,
+            _ if sent.data.len() > 8 => Verdict::Missing,
+            ReplyCookie::Unreadable => Verdict::Take,
             ReplyCookie::Absent => {
                 self.lock().pause = Instant::now().checked_add(UNSUPPORTED_PAUSE);
                 Verdict::Take
@@ -179,20 +180,20 @@ fn reply_cookie_impl(reply: &[u8]) -> Result<ReplyCookie> {
     while mr.has_records() {
         let marker = mr.record_marker()?;
         if marker.section() == RecordsSection::Additional && marker.rtype() == Type::OPT {
-            let mut option = None;
-            for o in mr.edns_options_at(&marker)? {
-                let o = o?;
-                if o.code == EdnsOptionCode::COOKIE {
-                    option = Some(o);
-                    break;
+            let mut options = mr.edns_options_at(&marker)?;
+            let option = loop {
+                let code = options.next_code();
+                match options.next() {
+                    Some(Ok(o)) if o.code == EdnsOptionCode::COOKIE => break Ok(o),
+                    Some(Ok(_)) => {}
+                    Some(Err(e)) if code == Some(EdnsOptionCode::COOKIE) => break Err(e),
+                    Some(Err(e)) => return Err(e),
+                    None => return Ok(ReplyCookie::Absent),
                 }
-            }
-            let Some(option) = option else {
-                return Ok(ReplyCookie::Absent);
             };
             let opt = mr.opt_record(&marker)?;
             let rcode = RCode::extended(header.flags.response_code(), opt.rcode_extension());
-            return Ok(ReplyCookie::Found(rcode, option.data_as()));
+            return Ok(ReplyCookie::Found(rcode, option.and_then(|o| o.data_as())));
         }
         mr.skip_record_data(&marker)?;
     }
@@ -295,10 +296,21 @@ mod tests {
         assert_eq!(cookies.udp_cookie().unwrap().data(), sent.data());
     }
 
+    // Builds the replies that cannot be read as far as their COOKIE option:
+    // one whose NSID option runs past the OPT record over a COOKIE option
+    // with the client cookie, and one cut in the middle of a record.
+    fn unreadable(client: &[u8]) -> [Vec<u8>; 2] {
+        let mut past = vec![0, 3, 0, 30];
+        past.extend_from_slice(&cookie(client, &[0xaa; 8]));
+        let mut cut = reply(RCode::NOERROR, &cookie(client, &[0xaa; 8]));
+        cut[7] = 1;
+        cut.truncate(12 + 17 + 4);
+        [reply(RCode::NOERROR, &past), cut]
+    }
+
     // Drops a reply whose COOKIE option holds another client cookie, has an
-    // illegal length or runs past the OPT record, and a reply that cannot be
-    // read, and keeps the cache. Simulates a forged reply, malformed options
-    // and a reply cut in the middle of a record.
+    // illegal length or runs past the OPT record, and keeps the cache.
+    // Simulates a forged reply and malformed options.
     #[test]
     fn test_check_bad() {
         let cookies = Cookies::new(UDP_LOCAL);
@@ -308,16 +320,13 @@ mod tests {
         other[0] ^= 0xff;
         let mut past = cookie(client, &[0xaa; 8]);
         past[3] += 1;
-        let mut cut = reply(RCode::NOERROR, &cookie(client, &[0xaa; 8]));
-        cut[7] = 1;
-        cut.truncate(12 + 17 + 4);
         let bad = [
             reply(RCode::NOERROR, &cookie(&other, &[0xaa; 8])),
             reply(RCode::NOERROR, &cookie(&client[..7], b"")),
             reply(RCode::NOERROR, &cookie(client, &[0xaa; 7])),
             reply(RCode::NOERROR, &cookie(client, &[0xaa; 33])),
             reply(RCode::NOERROR, &past),
-            cut,
+            reply(RCode::NOERROR, &past[..2]),
         ];
         for r in bad {
             // the reply is dropped and the cached pair is sent again
@@ -326,22 +335,35 @@ mod tests {
         }
     }
 
-    // Drops a reply that cannot be read to a query without a server cookie,
-    // and keeps sending cookies. Simulates a COOKIE option that runs past
-    // the OPT record from a server not heard from yet.
+    // Takes a reply that cannot be read to a query without a server cookie,
+    // and keeps sending cookies, as a reply without a COOKIE option to such
+    // a query is taken too. Simulates an option that runs past the OPT
+    // record and a reply cut in the middle of a record, from a server not
+    // heard from yet.
     #[test]
     fn test_check_unreadable() {
         let cookies = Cookies::new(UDP_LOCAL);
         let sent = cookies.udp_cookie().unwrap();
-        let mut past = cookie(sent.data(), &[0xaa; 8]);
-        past[3] += 1;
+        for r in unreadable(sent.data()) {
+            // the reply is taken, and the next query sends a cookie
+            assert_eq!(cookies.check(Some(&sent), &r), Verdict::Take);
+            assert!(cookies.udp_cookie().is_some());
+        }
+    }
 
-        // the reply is dropped, and the next query sends a cookie
-        assert_eq!(
-            cookies.check(Some(&sent), &reply(RCode::NOERROR, &past)),
-            Verdict::Drop
-        );
-        assert!(cookies.udp_cookie().is_some());
+    // Tells a reply that cannot be read to a query that sent a server cookie
+    // apart as one without a COOKIE option, and keeps the cache. Simulates
+    // an option that runs past the OPT record and a reply cut in the middle
+    // of a record, from a server whose cookie is cached.
+    #[test]
+    fn test_check_unreadable_cached() {
+        let cookies = Cookies::new(UDP_LOCAL);
+        let sent = cached(&cookies, &[0xaa; 8]);
+        for r in unreadable(&sent.data()[..8]) {
+            // the reply is told apart, and the cached pair is sent again
+            assert_eq!(cookies.check(Some(&sent), &r), Verdict::Missing);
+            assert_eq!(cookies.udp_cookie().unwrap().data(), sent.data());
+        }
     }
 
     // Tells a reply without a COOKIE option to a query that sent a server

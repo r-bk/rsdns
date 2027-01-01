@@ -14,14 +14,15 @@ use {
 
 // What the server sends back to a query: a reply with the RCODE and a
 // COOKIE option that echoes the client cookie, one with another client
-// cookie, one without a COOKIE option, or a truncated reply cut in the
-// middle of a record.
+// cookie, one without a COOKIE option, one whose OPT record holds an option
+// that runs past it, or a truncated reply cut in the middle of a record.
 #[cfg(any(feature = "net-tokio", feature = "net-smol", feature = "net-std"))]
 #[derive(Clone, Copy)]
 enum Reply {
     Good(u16),
     Forged(u16),
     NoCookie(u16),
+    Unreadable(u16),
     Cut,
 }
 
@@ -232,6 +233,74 @@ const CASES: &[Case] = &[
             (Via::Tcp, Some(16)),
         ],
     },
+    // a reply that cannot be read to a query without a server cookie: it is
+    // taken, and the next query carries a client cookie again
+    Case {
+        strategy: ProtocolStrategy::Udp,
+        query_timeout: None,
+        script: &[
+            (Via::Udp, &[Reply::Unreadable(5)]),
+            (Via::Udp, &[Reply::Good(0)]),
+        ],
+        outcomes: &[Some(5), Some(0)],
+        seen: &[(Via::Udp, Some(8)), (Via::Udp, Some(8))],
+    },
+    // a reply that cannot be read before the real one over UDP, once the
+    // server cookie is known: the query goes on over TCP with the server
+    // cookie
+    Case {
+        strategy: ProtocolStrategy::Udp,
+        query_timeout: None,
+        script: &[
+            (Via::Udp, &[Reply::Good(0)]),
+            (Via::Udp, &[Reply::Unreadable(5), Reply::Good(0)]),
+            (Via::Tcp, &[Reply::Good(0)]),
+        ],
+        outcomes: &[Some(0), Some(0)],
+        seen: &[
+            (Via::Udp, Some(8)),
+            (Via::Udp, Some(16)),
+            (Via::Tcp, Some(16)),
+        ],
+    },
+    // the same when TCP is forbidden: the reply that cannot be read is
+    // dropped, and the real one caches the server cookie again
+    Case {
+        strategy: ProtocolStrategy::NoTcp,
+        query_timeout: None,
+        script: &[
+            (Via::Udp, &[Reply::Good(0)]),
+            (Via::Udp, &[Reply::Unreadable(5), Reply::Good(0)]),
+            (Via::Udp, &[Reply::Good(0)]),
+        ],
+        outcomes: &[Some(0), Some(0), Some(0)],
+        seen: &[
+            (Via::Udp, Some(8)),
+            (Via::Udp, Some(16)),
+            (Via::Udp, Some(16)),
+        ],
+    },
+    // replies that cannot be read over TCP: the one to a query without a
+    // server cookie is taken, and so is the one to a query with the server
+    // cookie, which forgets it; the next query sends a new client cookie
+    // alone
+    Case {
+        strategy: ProtocolStrategy::Tcp,
+        query_timeout: None,
+        script: &[
+            (Via::Tcp, &[Reply::Unreadable(5)]),
+            (Via::Tcp, &[Reply::Good(0)]),
+            (Via::Tcp, &[Reply::Unreadable(5)]),
+            (Via::Tcp, &[Reply::Good(0)]),
+        ],
+        outcomes: &[Some(5), Some(0), Some(5), Some(0)],
+        seen: &[
+            (Via::Tcp, Some(8)),
+            (Via::Tcp, Some(8)),
+            (Via::Tcp, Some(16)),
+            (Via::Tcp, Some(8)),
+        ],
+    },
     // a server without cookies: its reply is taken, and the next query
     // carries no COOKIE option
     Case {
@@ -273,7 +342,7 @@ fn build(query: &[u8], reply: Reply) -> Vec<u8> {
     let (rcode, cookie) = match reply {
         Reply::Good(rcode) => (rcode, client),
         Reply::Forged(rcode) => (rcode, client.map(|c| c.iter().map(|b| !b).collect())),
-        Reply::NoCookie(rcode) => (rcode, None),
+        Reply::NoCookie(rcode) | Reply::Unreadable(rcode) => (rcode, None),
         Reply::Cut => {
             msg[2] |= 0x02;
             msg[7] = 1;
@@ -283,6 +352,9 @@ fn build(query: &[u8], reply: Reply) -> Vec<u8> {
     };
 
     let mut options = Vec::new();
+    if let Reply::Unreadable(_) = reply {
+        options.extend_from_slice(&[0, 3, 0, 20]);
+    }
     if let Some(client) = cookie {
         options.extend_from_slice(&[0, 10, 0, 16]);
         options.extend_from_slice(&client);
@@ -393,8 +465,9 @@ fn check(res: Result<usize, Error>, buf: &[u8], expected: Option<u8>) {
 }
 
 // Checks that the std client sends and checks DNS cookies, simulating
-// servers that answer BADCOOKIE, send forged or truncated replies, answer
-// from a cache without cookies, stop sending cookies or never send them.
+// servers that answer BADCOOKIE, send forged, truncated or unreadable
+// replies, answer from a cache without cookies, stop sending cookies or
+// never send them.
 #[cfg(feature = "net-std")]
 #[test]
 #[cfg_attr(miri, ignore)]
@@ -420,8 +493,9 @@ fn test_std_cookies() {
 }
 
 // Checks that the tokio client sends and checks DNS cookies, simulating
-// servers that answer BADCOOKIE, send forged or truncated replies, answer
-// from a cache without cookies, stop sending cookies or never send them.
+// servers that answer BADCOOKIE, send forged, truncated or unreadable
+// replies, answer from a cache without cookies, stop sending cookies or
+// never send them.
 #[cfg(feature = "net-tokio")]
 #[tokio::test]
 #[cfg_attr(miri, ignore)]
@@ -449,8 +523,9 @@ async fn test_tokio_cookies() {
 }
 
 // Checks that the smol client sends and checks DNS cookies, simulating
-// servers that answer BADCOOKIE, send forged or truncated replies, answer
-// from a cache without cookies, stop sending cookies or never send them.
+// servers that answer BADCOOKIE, send forged, truncated or unreadable
+// replies, answer from a cache without cookies, stop sending cookies or
+// never send them.
 #[cfg(feature = "net-smol")]
 #[test]
 #[cfg_attr(miri, ignore)]
