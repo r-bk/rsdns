@@ -11,9 +11,10 @@ use core::fmt::{self, Display, Formatter};
 
 /// An extended DNS error code.
 ///
-/// It holds any value. The constants name the values that a published RFC assigns in the IANA
+/// It holds any value. The constants name every value that the IANA
 /// [Extended DNS Error Codes](https://www.iana.org/assignments/dns-parameters/dns-parameters.xhtml#extended-dns-error-codes)
-/// registry. It displays as a number, and [`ExtendedDnsErrorCode::name`] returns its name.
+/// registry assigns, those that no RFC defines included. It displays as a number, and
+/// [`ExtendedDnsErrorCode::name`] returns its name.
 #[derive(Copy, Clone, Eq, PartialEq, Hash, Default, Debug, Ord, PartialOrd)]
 pub struct ExtendedDnsErrorCode(u16);
 
@@ -68,12 +69,28 @@ impl ExtendedDnsErrorCode {
     pub const NETWORK_ERROR: Self = Self(23);
     /// Invalid Data
     pub const INVALID_DATA: Self = Self(24);
+    /// Signature Expired before Valid
+    pub const SIGNATURE_EXPIRED_BEFORE_VALID: Self = Self(25);
     /// Too Early
     pub const TOO_EARLY: Self = Self(26);
     /// Unsupported NSEC3 Iterations Value
     pub const UNSUPPORTED_NSEC3_ITERATIONS_VALUE: Self = Self(27);
+    /// Unable to conform to policy
+    pub const UNABLE_TO_CONFORM_TO_POLICY: Self = Self(28);
+    /// Synthesized
+    pub const SYNTHESIZED: Self = Self(29);
     /// Invalid Query Type
     pub const INVALID_QUERY_TYPE: Self = Self(30);
+    /// Rate Limited
+    pub const RATE_LIMITED: Self = Self(31);
+    /// Over Quota
+    pub const OVER_QUOTA: Self = Self(32);
+    /// Negative Trust Anchor
+    pub const NEGATIVE_TRUST_ANCHOR: Self = Self(33);
+    /// New Delegation Only
+    pub const NEW_DELEGATION_ONLY: Self = Self(34);
+    /// Blocked by Upstream DNS Server
+    pub const BLOCKED_BY_UPSTREAM_DNS_SERVER: Self = Self(35);
 
     /// Returns the numerical value.
     #[inline]
@@ -89,7 +106,7 @@ impl ExtendedDnsErrorCode {
     /// ```rust
     /// # use rsdns::records::options::ExtendedDnsErrorCode;
     /// assert_eq!(ExtendedDnsErrorCode::DNSKEY_MISSING.name(), Some("DNSKEY Missing"));
-    /// assert_eq!(ExtendedDnsErrorCode::from(25).name(), None);
+    /// assert_eq!(ExtendedDnsErrorCode::from(36).name(), None);
     /// ```
     pub fn name(self) -> Option<&'static str> {
         match self {
@@ -118,9 +135,17 @@ impl ExtendedDnsErrorCode {
             Self::NO_REACHABLE_AUTHORITY => Some("No Reachable Authority"),
             Self::NETWORK_ERROR => Some("Network Error"),
             Self::INVALID_DATA => Some("Invalid Data"),
+            Self::SIGNATURE_EXPIRED_BEFORE_VALID => Some("Signature Expired before Valid"),
             Self::TOO_EARLY => Some("Too Early"),
             Self::UNSUPPORTED_NSEC3_ITERATIONS_VALUE => Some("Unsupported NSEC3 Iterations Value"),
+            Self::UNABLE_TO_CONFORM_TO_POLICY => Some("Unable to conform to policy"),
+            Self::SYNTHESIZED => Some("Synthesized"),
             Self::INVALID_QUERY_TYPE => Some("Invalid Query Type"),
+            Self::RATE_LIMITED => Some("Rate Limited"),
+            Self::OVER_QUOTA => Some("Over Quota"),
+            Self::NEGATIVE_TRUST_ANCHOR => Some("Negative Trust Anchor"),
+            Self::NEW_DELEGATION_ONLY => Some("New Delegation Only"),
+            Self::BLOCKED_BY_UPSTREAM_DNS_SERVER => Some("Blocked by Upstream DNS Server"),
             _ => None,
         }
     }
@@ -297,9 +322,17 @@ mod tests {
             (22, "No Reachable Authority"),
             (23, "Network Error"),
             (24, "Invalid Data"),
+            (25, "Signature Expired before Valid"),
             (26, "Too Early"),
             (27, "Unsupported NSEC3 Iterations Value"),
+            (28, "Unable to conform to policy"),
+            (29, "Synthesized"),
             (30, "Invalid Query Type"),
+            (31, "Rate Limited"),
+            (32, "Over Quota"),
+            (33, "Negative Trust Anchor"),
+            (34, "New Delegation Only"),
+            (35, "Blocked by Upstream DNS Server"),
         ];
         for (code, name) in names {
             assert_eq!(ExtendedDnsErrorCode::from(code).name(), Some(name));
