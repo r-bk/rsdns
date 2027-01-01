@@ -387,12 +387,13 @@ fn accept(listener: &TcpListener) -> TcpStream {
 }
 
 // Binds a TCP listener and a UDP socket to one free local port, trying
-// another port while UDP cannot bind to the one that TCP got. TCP binds
-// first, since on Windows it cannot bind to some of the ports that UDP
-// hands out.
+// another port while UDP cannot bind to the one that TCP got. Windows
+// excludes runs of ports from one protocol alone and hands out the ports
+// of a protocol one after another, so try as many ports as there are to
+// get past such a run.
 #[cfg(any(feature = "net-tokio", feature = "net-smol", feature = "net-std"))]
 fn bind() -> (UdpSocket, TcpListener) {
-    for _ in 0..100 {
+    for _ in 0..u16::MAX {
         let tcp = TcpListener::bind("127.0.0.1:0").unwrap();
         if let Ok(udp) = UdpSocket::bind(tcp.local_addr().unwrap()) {
             return (udp, tcp);
