@@ -297,6 +297,12 @@ impl<'a> EdnsOptions<'a> {
         }
     }
 
+    #[cfg(any(client, test))]
+    #[inline]
+    pub(crate) fn next_code(&self) -> Option<EdnsOptionCode> {
+        self.cursor.clone().u16_be().ok().map(Into::into)
+    }
+
     #[inline]
     fn read(&mut self) -> Result<EdnsOption<'a>> {
         let code = self.cursor.u16_be()?.into();

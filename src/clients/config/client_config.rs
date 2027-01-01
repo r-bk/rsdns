@@ -683,10 +683,13 @@ impl ClientConfig {
     /// a reply to a query without a server cookie carries no COOKIE option, the server does not
     /// support cookies, and the client sends no COOKIE option for five minutes.
     ///
-    /// A client drops a reply whose COOKIE option is malformed or holds another client cookie, and a
-    /// reply that cannot be read. Over UDP the client waits for another reply, and over TCP the
-    /// query fails with [`UNEXPECTED_RESPONSE`]. A truncated reply over UDP leads on to TCP
-    /// unchecked, unless the protocol strategy forbids TCP.
+    /// A client drops a reply whose COOKIE option is malformed, runs past the OPT record or holds
+    /// another client cookie. Over UDP the client waits for another reply, and over TCP the query
+    /// fails with [`UNEXPECTED_RESPONSE`]. A truncated reply over UDP leads on to TCP unchecked,
+    /// unless the protocol strategy forbids TCP.
+    ///
+    /// A client treats a reply that it cannot read as far as its COOKIE option as a reply without
+    /// one, but does not stop sending cookies after it.
     ///
     /// A reply without a COOKIE option to a query that carried a server cookie may be forged, or
     /// come from a forwarder that answers from its cache without cookies, or from a server that
