@@ -54,8 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `RCode` prints the names of the codes 6 to 11 and 17 to 23 rather than
-  `RCODE<n>`, and `is_defined()` returns true for them.
+- `RCode` names the codes 6 to 11 and 17 to 23. It prints their names rather
+  than `RCODE<n>`, `name()` returns them rather than `None`, `from_name()` and
+  `from_str()` accept them and `BADSIG`, and `is_defined()` returns true for
+  them.
 
 [RFC 6891 section 6.1.2]: https://www.rfc-editor.org/rfc/rfc6891.html#section-6.1.2
 [RFC 7314 section 3]: https://www.rfc-editor.org/rfc/rfc7314.html#section-3
