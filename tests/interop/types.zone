@@ -29,3 +29,35 @@ txt.types.test. 3600 IN TXT "caf\195\169"
 txt.types.test. 3600 IN TXT ""
 txt.types.test. 3600 IN TXT "v=spf1 ip4:192.0.2.0/24 " "-all"
 txt.types.test. 3600 IN TXT "a" "" "b"
+aaaa.types.test. 3600 IN AAAA 2001:db8::1
+aaaa.types.test. 3600 IN AAAA ::ffff:192.0.2.1
+srv.types.test. 3600 IN SRV 10 60 5060 sip.types.test.
+naptr.types.test. 3600 IN NAPTR 100 10 "S" "SIP+D2U" "" _sip._udp.types.test.
+naptr.types.test. 3600 IN NAPTR 100 20 "u" "E2U+sip" "!^.*$!sip:info@example.com!" .
+rp.types.test. 3600 IN RP mbox.types.test. txt.types.test.
+rp.types.test. 3600 IN RP . .
+loc.types.test. 3600 IN LOC 51 28 38.000 N 0 0 5.300 W 46.00m 1m 10000m 10m
+loc.types.test. 3600 IN LOC 33 51 25.512 S 151 12 54.000 E -10.50m 0.10m 0.00m 90000000m
+loc.types.test. 3600 IN LOC 0 0 0.000 N 180 0 0.000 E 42849672.95m 0m 0m 0m
+afsdb.types.test. 3600 IN AFSDB 1 afs.types.test.
+afsdb.types.test. 3600 IN AFSDB 65535 .
+nsap.types.test. 3600 IN NSAP 0x47.0005.80.005a00.0000.0001.e133.ffffff000162.00
+px.types.test. 3600 IN PX 10 map822.types.test. mapx400.types.test.
+gpos.types.test. 3600 IN GPOS "-32.6882" "116.8652" "10.0"
+gpos.types.test. 3600 IN GPOS "\"1\"" "2\\" "\0273"
+kx.types.test. 3600 IN KX 10 kx.types.test.
+apl.types.test. 3600 IN APL 1:192.168.32.0/21 !1:192.168.38.0/28
+apl.types.test. 3600 IN APL 2:2001:db8::/32 !2:ff00::/8 1:0.0.0.0/0
+apl-empty.types.test. 3600 IN APL 
+loc-v1.types.test. 3600 IN LOC \# 16 011216138a8c5c407b8b2a2400989680
+nsap-long.types.test. 3600 IN NSAP 0xabababababababababababababababababababababababababababababab
+apl-other.types.test. 3600 IN APL \# 25 00011503c0a82000030882abcd0002200420010db800010080
+x25.types.test. 3600 IN X25 "311061700956"
+isdn.types.test. 3600 IN ISDN "150862028003217" "004"
+isdn.types.test. 3600 IN ISDN "150862028003217"
+rt.types.test. 3600 IN RT 10 relay.types.test.
+nsap-ptr.types.test. 3600 IN NSAP-PTR host.types.test.
+a6.types.test. 3600 IN A6 64 ::1:2:3:4 prefix.types.test.
+a6-0.types.test. 3600 IN A6 0 2001:db8::1
+a6-128.types.test. 3600 IN A6 128 prefix.types.test.
+a6-28.types.test. 3600 IN A6 28 0:0001:CA00:: C.NET.ALPHA-TLA.ORG.
