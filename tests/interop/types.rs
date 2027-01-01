@@ -1059,3 +1059,221 @@ fn test_later_rfcs() {
     ];
     check("uri.types.test.", expected);
 }
+
+// Checks the data of SVCB and HTTPS records (RFC 9460), simulating a server
+// that sends an alias form, the parameters of every key that rsdns names,
+// values with escaped commas and backslashes, and a key without a name.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_svcb() {
+    let svcb = |priority, target, params| Svcb {
+        priority,
+        target: name(target),
+        params,
+    };
+
+    // the service form and the alias form, whose parameters the server
+    // sends in the ascending order of their keys
+    let expected = vec![
+        svcb(
+            1,
+            "svc.types.test.",
+            vec![
+                SvcParam::Alpn(strings(&[b"h2", b"h3"])),
+                SvcParam::Port(8443),
+                SvcParam::Ipv4Hint(vec![
+                    Ipv4Addr::new(192, 0, 2, 1),
+                    Ipv4Addr::new(192, 0, 2, 2),
+                ]),
+                SvcParam::Ipv6Hint(vec!["2001:db8::1".parse().unwrap()]),
+            ],
+        ),
+        svcb(0, "alias.types.test.", Vec::new()),
+    ];
+    check("svcb.types.test.", expected);
+
+    // alpn="f\\\\oo\\,bar,h2", the protocols "f\oo,bar" and "h2"
+    let params = vec![SvcParam::Alpn(strings(&[b"f\\oo,bar", b"h2"]))];
+    check(
+        "svcb-escape.types.test.",
+        vec![svcb(16, "foo.example.org.", params)],
+    );
+
+    // key667="hello\210qoo", a key without a name
+    let params = vec![SvcParam::Unknown {
+        key: 667.into(),
+        value: b"hello\xd2qoo".to_vec(),
+    }];
+    check(
+        "svcb-key.types.test.",
+        vec![svcb(1, "foo.example.com.", params)],
+    );
+
+    // mandatory=key8,key11 dohpath=/dns-query{?dns} key8 key10="\003dns"
+    // key11, the keys ohttp, docpath and pvd written by number
+    let params = vec![
+        SvcParam::Mandatory(vec![SvcParamKey::OHTTP, SvcParamKey::PVD]),
+        SvcParam::DohPath(b"/dns-query{?dns}".to_vec()),
+        SvcParam::Ohttp,
+        SvcParam::DocPath(strings(&[b"dns"])),
+        SvcParam::Pvd,
+    ];
+    check("svcb-keys.types.test.", vec![svcb(1, ".", params)]);
+
+    // HTTPS, whose parameters the zone writes out of order
+    let https = Https {
+        priority: 1,
+        target: name("."),
+        params: vec![
+            SvcParam::Mandatory(vec![SvcParamKey::ALPN]),
+            SvcParam::Alpn(strings(&[b"h3"])),
+            SvcParam::NoDefaultAlpn,
+            SvcParam::Ech(b64(
+                "ACYnOrve1OMiZJr12DxVvlNaTKf9rYQCVgKfPTj59yZ90pa2dVwAGw==",
+            )),
+        ],
+    };
+    check("https.types.test.", vec![https]);
+}
+
+// Checks the data of HIP records (RFC 8005), simulating a server that sends
+// a record with rendezvous servers and one without.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_hip() {
+    let hip = |algorithm: u8, hit, public_key, rendezvous_servers: &[&str]| Hip {
+        hit: hex(hit),
+        algorithm: algorithm.into(),
+        public_key: b64(public_key),
+        rendezvous_servers: rendezvous_servers.iter().copied().map(name).collect(),
+    };
+
+    // a record with two rendezvous servers, and one with none
+    let expected = vec![
+        hip(
+            2,
+            "12DD63A582A31C40CD3B0554A26A6021",
+            "Yhb1B6HOj9P+Dd3AHJRiQUHB/ibf7OZI3XxnjCi7Ie1fQDO6vqFbl4eDgJcKK2x23X5JhknXWyGRQllMPMgcaStsBsCnT4S8PIUYTaEk8hiFL/WF2Vpce7jwxPc8cNfMzBJd2fP3sFxOWPVPhwImRkOf+Z5H76VQuxPhXm2moFNCdqIK",
+            &["rvs1.types.test.", "rvs2.types.test."],
+        ),
+        hip(
+            8,
+            "22BBA4057FA7ABD4C828515C1D5CABD1",
+            "A4C2SZxO0DJFciEmB6kAijVZd5EWZCYbGk7xrGzf1aQWW56DH5aXrTPn7KZ3GuIGb4XzZrS4eN+mrYxWN3XB5w==",
+            &[],
+        ),
+    ];
+    check("hip.types.test.", expected);
+}
+
+// Checks the data of AMTRELAY records (RFC 8777), simulating a server that
+// sends a relay of every type, with and without the discovery optional
+// flag, and a relay of a type that the RFC does not define.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_amtrelay() {
+    let amtrelay = |precedence, discovery_optional, relay| Amtrelay {
+        precedence,
+        discovery_optional,
+        relay,
+    };
+    let expected = vec![
+        amtrelay(0, false, AmtrelayRelay::None),
+        amtrelay(
+            10,
+            false,
+            AmtrelayRelay::Ipv4(Ipv4Addr::new(203, 0, 113, 15)),
+        ),
+        amtrelay(
+            10,
+            true,
+            AmtrelayRelay::Ipv6("2001:db8::15".parse().unwrap()),
+        ),
+        amtrelay(
+            128,
+            true,
+            AmtrelayRelay::Name(name("amtrelays.types.test.")),
+        ),
+    ];
+    check("amtrelay.types.test.", expected);
+
+    // the generic form 0A 84 0102: the precedence 10, the discovery optional
+    // flag and the relay type 4, with the relay 0102
+    let expected = vec![amtrelay(10, true, AmtrelayRelay::Unknown(4, vec![1, 2]))];
+    check("amtrelay-unknown.types.test.", expected);
+}
+
+// Checks the data of the types of RFC 8162, RFC 8976, RFC 9606, RFC 9859 and
+// RFC 9886, simulating a server that sends numbers without a mnemonic, and
+// RESINFO strings with and without a value.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_recent_rfcs() {
+    // SMIMEA
+    let smimea = Smimea {
+        certificate_usage: 3.into(),
+        selector: 0.into(),
+        matching_type: 1.into(),
+        association_data: hex("18ADA18BEFF24C38A194819E1D02E38400B821851EE222F7D4EFF2FBA5166C55"),
+    };
+    check("smimea.types.test.", vec![smimea]);
+
+    // ZONEMD, one of them of a scheme and a hash algorithm that IANA does
+    // not assign
+    let zonemd = |serial, scheme: u8, hash_algorithm: u8, digest| Zonemd {
+        serial,
+        scheme: scheme.into(),
+        hash_algorithm: hash_algorithm.into(),
+        digest: hex(digest),
+    };
+    let expected = vec![
+        zonemd(
+            2018031500,
+            1,
+            1,
+            "96F598DEE3663D0C5979A36C41F6209B83956C1B6E7011147CA474135AAF4153C2AA901BF9E9855FFD89BC0B6B7A5AAF",
+        ),
+        zonemd(1, 200, 200, "27770C29154DE994B45D47FA"),
+    ];
+    check("zonemd.types.test.", expected);
+
+    // RESINFO, a key alone and keys with values, and strings of no key
+    // and value syntax
+    let pair = |key: &[u8], value: Option<&[u8]>| ResinfoPair {
+        key: key.to_vec(),
+        value: value.map(<[u8]>::to_vec),
+    };
+    let pairs = vec![
+        pair(b"qnamemin", None),
+        pair(b"exterr", Some(b"15,16,17")),
+        pair(b"infourl", Some(b"https://resolver.example.com/guide")),
+    ];
+    check("resinfo.types.test.", vec![Resinfo { pairs }]);
+    let pairs = vec![
+        pair(b"a b", None),
+        pair(b"\"q\"", None),
+        pair(b"\x1b", None),
+    ];
+    check("resinfo2.types.test.", vec![Resinfo { pairs }]);
+
+    // DSYNC, one of them of a type and a scheme without a mnemonic
+    let dsync = |rrtype, scheme, port, target| Dsync {
+        rrtype,
+        scheme,
+        port,
+        target: name(target),
+    };
+    let expected = vec![
+        dsync(Type::CDS, DsyncScheme::NOTIFY, 5359, "notify.types.test."),
+        dsync(Type::from(65000), 200.into(), 0, "."),
+    ];
+    check("dsync.types.test.", expected);
+
+    // HHIT and BRID
+    let data = b64("AQIDBAUGBwgJCgsMDQ4P");
+    check("hhit.types.test.", vec![Hhit { data }]);
+    let data = b64(
+        "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4/QA==",
+    );
+    check("brid.types.test.", vec![Brid { data }]);
+}
