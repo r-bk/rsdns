@@ -796,3 +796,266 @@ fn test_rfc2535() {
     };
     check("dlv.types.test.", vec![dlv]);
 }
+
+// Checks the data of CERT records (RFC 4398), simulating a server that
+// sends the numbers of the mnemonics of every certificate type and of
+// algorithms, and numbers for which BIND has no mnemonic. The expected
+// values take the
+// constants of rsdns of the same names, so that the test checks them too.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_cert() {
+    let cert = |cert_type, key_tag, algorithm, certificate| Cert {
+        cert_type,
+        key_tag,
+        algorithm,
+        certificate,
+    };
+
+    // mnemonics and numbers, with certificates of several lengths
+    let expected = vec![
+        cert(
+            CertType::PKIX,
+            12345,
+            DnssecAlgorithm::RSASHA256,
+            b64(
+                "51f3DWOF56pSm1KhmaFr95WJvFShMXeoY1rhMZ4QAhcBW3J9vsnFe+LdlC2vFjFeHNACyFPeFnG/r7JDALG6McFt+rTdLshQLOXGaw0vkjNAQengstCizZ7KNK7AJ/nevHRT25E/qxJ5XvV2tdjh1T/9Bty38I9kSKq4Tof3RfrF9LIQ3oJfWgnrnEMXAXeuT6Gn5naMHCAS4Th8c/IgU1lkAmNhcAf3p7KHz0OtPICHMR2sHMQjaX8Z+sa7IytL5NvAN1dJEVbp8eG73X6AigOIy6qSPVBgUsdCXmAkJJwPKeswA46HZGA7gsyKiwM0zLlT+69h+31UVqoQa2DupUFXutzmuqcn6/iLhU45guD66iuJvzKaBFHEWsT2WxCjcHzMVWHw6prGi6rf",
+            ),
+        ),
+        cert(65000.into(), 0, 200.into(), b64("ahIcYRH8qoMdQA==")),
+        cert(
+            CertType::URI,
+            1,
+            DnssecAlgorithm::PRIVATEOID,
+            b64("vxrN1r5/suC7yw3GQUbx0IBW47k="),
+        ),
+    ];
+    check("cert.types.test.", expected);
+
+    // the other mnemonics of certificate types and of algorithms, and the
+    // algorithms 17 and 23, for which BIND has no mnemonic, with the key tag
+    // counting the records
+    let types = [
+        CertType::SPKI,
+        CertType::PGP,
+        CertType::IPKIX,
+        CertType::ISPKI,
+        CertType::IPGP,
+        CertType::ACPKIX,
+        CertType::IACPKIX,
+        CertType::OID,
+    ];
+    let algorithms = [
+        DnssecAlgorithm::RSAMD5,
+        DnssecAlgorithm::DH,
+        DnssecAlgorithm::DSA,
+        DnssecAlgorithm::RSASHA1,
+        DnssecAlgorithm::DSA_NSEC3_SHA1,
+        DnssecAlgorithm::RSASHA1_NSEC3_SHA1,
+        DnssecAlgorithm::RSASHA512,
+        DnssecAlgorithm::ECC_GOST,
+        DnssecAlgorithm::ECDSAP256SHA256,
+        DnssecAlgorithm::ECDSAP384SHA384,
+        DnssecAlgorithm::ED25519,
+        DnssecAlgorithm::ED448,
+        DnssecAlgorithm::INDIRECT,
+        DnssecAlgorithm::PRIVATEDNS,
+        17.into(),
+        23.into(),
+    ];
+    let expected = (1..)
+        .zip(types.iter().cycle())
+        .zip(algorithms)
+        .map(|((key_tag, &cert_type), algorithm)| {
+            cert(cert_type, key_tag, algorithm, vec![1, 2, 3])
+        })
+        .collect();
+    check("cert-names.types.test.", expected);
+}
+
+// Checks the data of the types of RFC 4025, RFC 4255, RFC 4701, RFC 6698 and
+// RFC 7929, which hold keys, digests and fingerprints, simulating a server
+// that sends an IPSECKEY of every type of gateway.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_keys() {
+    // IPSECKEY, without a gateway and with a gateway of IPv4, IPv6 and a name
+    let ipseckey = |gateway, public_key| Ipseckey {
+        precedence: 10,
+        gateway,
+        algorithm: 2.into(),
+        public_key: b64(public_key),
+    };
+    let expected = vec![
+        ipseckey(
+            IpseckeyGateway::None,
+            "vDRcS5tOIPwTj2YB3NCK/1UON0XQjOclpoTgVwuugYKFxq8eWtqHM3k0Mv2N0T/H3+/lU/NZkrOOJOFil8WF76sfpuy/sUhwd7wmhNflk9VXzXHHkKBHguFtZ/Uz/VAggwhMog==",
+        ),
+        ipseckey(
+            IpseckeyGateway::Ipv4(Ipv4Addr::new(192, 0, 2, 38)),
+            "y6i7Rygf771Ssbostzfu4fhfQKM=",
+        ),
+        ipseckey(
+            IpseckeyGateway::Ipv6("2001:db8::1".parse().unwrap()),
+            "0UOZ7VVYc+Bh0EIPnlF7q090ods=",
+        ),
+        ipseckey(
+            IpseckeyGateway::Name(name("gw.types.test.")),
+            "MxSwmVfgMZNoVyOhLw9FRiRahlc=",
+        ),
+    ];
+    check("ipseckey.types.test.", expected);
+
+    // SSHFP
+    let sshfp = Sshfp {
+        algorithm: 4.into(),
+        fingerprint_type: 2.into(),
+        fingerprint: hex("954580C351A904BA16E856BAB99431E06AD96A3A1E1F1C564C14FB7FA4123E95"),
+    };
+    check("sshfp.types.test.", vec![sshfp]);
+
+    // DHCID
+    let data = b64("AAIBY2/AuCccgoJbsaxcQc9TUapptP69lOjxfNuVAA2kjEA=");
+    check("dhcid.types.test.", vec![Dhcid { data }]);
+
+    // TLSA, one of them of the certificate usage, selector and matching type 0
+    let tlsa = |usage: u8, selector: u8, matching_type: u8, data| Tlsa {
+        certificate_usage: usage.into(),
+        selector: selector.into(),
+        matching_type: matching_type.into(),
+        association_data: hex(data),
+    };
+    let expected = vec![
+        tlsa(
+            3,
+            1,
+            1,
+            "D166F4677BE0D2FB1270D7E37FDB6EFF60101282817C6A76D58548A61AA13BCE",
+        ),
+        tlsa(
+            0,
+            0,
+            0,
+            "14FDC62FDC6B54AC97F1A1D76E89ADC8FE268F6116CA41891E55EDF1CEC76F016C5006833BCAC3711B6752A9F1E10D281139FA834715B9280598B1262BE8C3699FC677F9CC30",
+        ),
+    ];
+    check("tlsa.types.test.", expected);
+
+    // OPENPGPKEY
+    let public_key = b64(
+        "ypK1+hCLS9Zu17w1bdeGfOQ8XDsn9UrOMnV1VFZVIohAh22YKSzZyeiSyWwkxePp94yYtmKLYPhxYvmk3Um8/HCFePMMTXkcsu/LDZ51TSBg2mVTVjvxlUAQSmuww4sKqcJvy5lF2lCaPTd5MYXKyItjX6Eigw+Q6ei4csiU3visIt/MDUEJ/LSnQtdwlLn2a3bFJ0myZn2IMEWJ1/RfNAU1OzDYKkJqmN4zQr1Q6w7/k9Fw+lvH8AZygYr6WDocIa95UdpI8+M=",
+    );
+    check("openpgpkey.types.test.", vec![Openpgpkey { public_key }]);
+}
+
+// Checks the data of the types of RFC 6742, simulating a server that sends
+// node identifiers and locators written in groups of hexadecimal digits.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_rfc6742() {
+    // NID, 0014:4fff:ff20:ee64 and 0000:0000:0000:0001
+    let expected = vec![
+        Nid {
+            preference: 10,
+            node_id: 0x0014_4fff_ff20_ee64,
+        },
+        Nid {
+            preference: 65535,
+            node_id: 1,
+        },
+    ];
+    check("nid.types.test.", expected);
+
+    // L32
+    let l32 = L32 {
+        preference: 10,
+        locator32: Ipv4Addr::new(10, 1, 2, 0),
+    };
+    check("l32.types.test.", vec![l32]);
+
+    // L64, 2001:0db8:1140:1000
+    let l64 = L64 {
+        preference: 10,
+        locator64: 0x2001_0db8_1140_1000,
+    };
+    check("l64.types.test.", vec![l64]);
+
+    // LP
+    let lp = Lp {
+        preference: 10,
+        fqdn: name("l64-subnet1.types.test."),
+    };
+    check("lp.types.test.", vec![lp]);
+}
+
+// Checks the data of the types of RFC 6672, RFC 6844, RFC 7043, RFC 7208,
+// RFC 7477 and RFC 7553, simulating a server that sends strings with
+// escaped octets, a CAA record with the issuer critical flag, and a CSYNC
+// record without types.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_later_rfcs() {
+    // DNAME
+    let target = name("target.types.test.");
+    check("dname.types.test.", vec![Dname { target }]);
+
+    // CAA, one of them with the issuer critical flag
+    let caa = |flags, tag: &[u8], value: &[u8]| Caa {
+        flags,
+        tag: tag.to_vec(),
+        value: value.to_vec(),
+    };
+    let expected = vec![
+        caa(0.into(), b"issue", b"letsencrypt.org"),
+        caa(
+            CaaFlags::ISSUER_CRITICAL,
+            b"iodef",
+            b"mailto:a\"b@example.com",
+        ),
+    ];
+    check("caa.types.test.", expected);
+
+    // EUI48 and EUI64
+    let address = [0x00, 0x00, 0x5e, 0x00, 0x53, 0x2a];
+    check("eui48.types.test.", vec![Eui48 { address }]);
+    let address = [0x00, 0x00, 0x5e, 0xef, 0x10, 0x00, 0x00, 0x2a];
+    check("eui64.types.test.", vec![Eui64 { address }]);
+
+    // SPF, one of them of two strings
+    let expected = vec![
+        Spf {
+            strings: strings(&[b"v=spf1 \"x\" -all\x1b"]),
+        },
+        Spf {
+            strings: strings(&[b"v=spf1 ", b"-all"]),
+        },
+    ];
+    check("spf.types.test.", expected);
+
+    // CSYNC, one of them without types
+    let expected = vec![
+        Csync {
+            soa_serial: 66,
+            flags: 3.into(),
+            types: vec![Type::A, Type::NS, Type::AAAA],
+        },
+        Csync {
+            soa_serial: 1,
+            flags: 0.into(),
+            types: Vec::new(),
+        },
+    ];
+    check("csync.types.test.", expected);
+
+    // URI, one of them with escaped octets in its target
+    let uri = |priority, weight, target: &[u8]| Uri {
+        priority,
+        weight,
+        target: target.to_vec(),
+    };
+    let expected = vec![
+        uri(10, 1, b"ftp://ftp1.example.com/public"),
+        uri(65535, 65535, b"https://example.com/a\"b\\c\x1b"),
+    ];
+    check("uri.types.test.", expected);
+}

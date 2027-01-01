@@ -80,3 +80,47 @@ sig-unknown.types.test. 3600 IN SIG TYPE65000 13 3 300 20270101000000 2026120100
 nxt.types.test. 3600 IN NXT rt.types.test. A MX SIG NXT
 nxt-unknown.types.test. 3600 IN NXT types.test. NS SOA NXT TYPE127
 dlv.types.test. 3600 IN DLV 12345 13 2 0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20
+spf.types.test. 3600 IN SPF "v=spf1 \"x\" -all\027"
+spf.types.test. 3600 IN SPF "v=spf1 " "-all"
+caa.types.test. 3600 IN CAA 0 issue "letsencrypt.org"
+caa.types.test. 3600 IN CAA 128 iodef "mailto:a\"b@example.com"
+sshfp.types.test. 3600 IN SSHFP 4 2 954580C351A904BA16E856BAB99431E06AD96A3A1E1F1C564C14FB7FA4123E95
+tlsa.types.test. 3600 IN TLSA 3 1 1 D166F4677BE0D2FB1270D7E37FDB6EFF60101282817C6A76D58548A61AA13BCE
+tlsa.types.test. 3600 IN TLSA 0 0 0 14FDC62FDC6B54AC97F1A1D76E89ADC8FE268F6116CA41891E55EDF1CEC76F016C5006833BCAC3711B6752A9F1E10D281139FA834715B9280598B1262BE8C3699FC677F9CC30
+cert.types.test. 3600 IN CERT PKIX 12345 RSASHA256 51f3DWOF56pSm1KhmaFr95WJvFShMXeoY1rhMZ4QAhcBW3J9vsnFe+LdlC2vFjFeHNACyFPeFnG/r7JDALG6McFt+rTdLshQLOXGaw0vkjNAQengstCizZ7KNK7AJ/nevHRT25E/qxJ5XvV2tdjh1T/9Bty38I9kSKq4Tof3RfrF9LIQ3oJfWgnrnEMXAXeuT6Gn5naMHCAS4Th8c/IgU1lkAmNhcAf3p7KHz0OtPICHMR2sHMQjaX8Z+sa7IytL5NvAN1dJEVbp8eG73X6AigOIy6qSPVBgUsdCXmAkJJwPKeswA46HZGA7gsyKiwM0zLlT+69h+31UVqoQa2DupUFXutzmuqcn6/iLhU45guD66iuJvzKaBFHEWsT2WxCjcHzMVWHw6prGi6rf
+cert.types.test. 3600 IN CERT 65000 0 200 ahIcYRH8qoMdQA==
+cert.types.test. 3600 IN CERT URI 1 PRIVATEOID vxrN1r5/suC7yw3GQUbx0IBW47k=
+cert-names.types.test. 3600 IN CERT SPKI 1 RSAMD5 AQID
+cert-names.types.test. 3600 IN CERT PGP 2 DH AQID
+cert-names.types.test. 3600 IN CERT IPKIX 3 DSA AQID
+cert-names.types.test. 3600 IN CERT ISPKI 4 RSASHA1 AQID
+cert-names.types.test. 3600 IN CERT IPGP 5 NSEC3DSA AQID
+cert-names.types.test. 3600 IN CERT ACPKIX 6 NSEC3RSASHA1 AQID
+cert-names.types.test. 3600 IN CERT IACPKIX 7 RSASHA512 AQID
+cert-names.types.test. 3600 IN CERT OID 8 ECCGOST AQID
+cert-names.types.test. 3600 IN CERT SPKI 9 ECDSAP256SHA256 AQID
+cert-names.types.test. 3600 IN CERT PGP 10 ECDSAP384SHA384 AQID
+cert-names.types.test. 3600 IN CERT IPKIX 11 ED25519 AQID
+cert-names.types.test. 3600 IN CERT ISPKI 12 ED448 AQID
+cert-names.types.test. 3600 IN CERT IPGP 13 INDIRECT AQID
+cert-names.types.test. 3600 IN CERT ACPKIX 14 PRIVATEDNS AQID
+cert-names.types.test. 3600 IN CERT IACPKIX 15 17 AQID
+cert-names.types.test. 3600 IN CERT OID 16 23 AQID
+dname.types.test. 3600 IN DNAME target.types.test.
+ipseckey.types.test. 3600 IN IPSECKEY 10 0 2 . vDRcS5tOIPwTj2YB3NCK/1UON0XQjOclpoTgVwuugYKFxq8eWtqHM3k0Mv2N0T/H3+/lU/NZkrOOJOFil8WF76sfpuy/sUhwd7wmhNflk9VXzXHHkKBHguFtZ/Uz/VAggwhMog==
+ipseckey.types.test. 3600 IN IPSECKEY 10 1 2 192.0.2.38 y6i7Rygf771Ssbostzfu4fhfQKM=
+ipseckey.types.test. 3600 IN IPSECKEY 10 2 2 2001:db8::1 0UOZ7VVYc+Bh0EIPnlF7q090ods=
+ipseckey.types.test. 3600 IN IPSECKEY 10 3 2 gw.types.test. MxSwmVfgMZNoVyOhLw9FRiRahlc=
+dhcid.types.test. 3600 IN DHCID AAIBY2/AuCccgoJbsaxcQc9TUapptP69lOjxfNuVAA2kjEA=
+openpgpkey.types.test. 3600 IN OPENPGPKEY ypK1+hCLS9Zu17w1bdeGfOQ8XDsn9UrOMnV1VFZVIohAh22YKSzZyeiSyWwkxePp94yYtmKLYPhxYvmk3Um8/HCFePMMTXkcsu/LDZ51TSBg2mVTVjvxlUAQSmuww4sKqcJvy5lF2lCaPTd5MYXKyItjX6Eigw+Q6ei4csiU3visIt/MDUEJ/LSnQtdwlLn2a3bFJ0myZn2IMEWJ1/RfNAU1OzDYKkJqmN4zQr1Q6w7/k9Fw+lvH8AZygYr6WDocIa95UdpI8+M=
+uri.types.test. 3600 IN URI 10 1 "ftp://ftp1.example.com/public"
+uri.types.test. 3600 IN URI 65535 65535 "https://example.com/a\"b\\c\027"
+csync.types.test. 3600 IN CSYNC 66 3 A NS AAAA
+csync.types.test. 3600 IN CSYNC 1 0
+nid.types.test. 3600 IN NID 10 0014:4fff:ff20:ee64
+nid.types.test. 3600 IN NID 65535 0000:0000:0000:0001
+l32.types.test. 3600 IN L32 10 10.1.2.0
+l64.types.test. 3600 IN L64 10 2001:0db8:1140:1000
+lp.types.test. 3600 IN LP 10 l64-subnet1.types.test.
+eui48.types.test. 3600 IN EUI48 00-00-5e-00-53-2a
+eui64.types.test. 3600 IN EUI64 00-00-5e-ef-10-00-00-2a
