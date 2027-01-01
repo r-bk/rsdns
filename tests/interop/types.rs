@@ -1277,3 +1277,176 @@ fn test_recent_rfcs() {
     );
     check("brid.types.test.", vec![Brid { data }]);
 }
+
+// Checks the data of ATMA records (AF-DANS-0152.000), simulating a server
+// that sends an address of each format, and the error of reading the format
+// 2, which the specification does not define.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_atma() {
+    // an ATM end system address, and the E.164 number +358400123456, whose
+    // digits the server sends without the plus
+    let expected = vec![
+        Atma {
+            address: AtmaAddress::Aesa(hex("39.246f.000e7c9c0312.0001.0001.000012345678.00")),
+        },
+        Atma {
+            address: AtmaAddress::E164(b"358400123456".to_vec()),
+        },
+    ];
+    check("atma.types.test.", expected);
+
+    // the format 2, which the server sends as the zone holds it, in the
+    // generic form of RFC 3597
+    check_error::<Atma>("atma-format2.types.test.", kind::BAD_RECORD_DATA);
+}
+
+// Checks the data of SINK records (draft-eastlake-kitchen-sink-02),
+// simulating a server that writes an octet more before the data than the
+// draft defines: BIND takes the three numbers of the zone as three octets,
+// and the draft, which IANA cites, defines the coding and the subcoding
+// alone, so the third number reads as the first octet of the data.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_sink() {
+    // 1 2 3 AQIDBA== and 4 5 6
+    let expected = vec![
+        Sink {
+            coding: 1,
+            subcoding: 2,
+            data: [&[3], &b64("AQIDBA==")[..]].concat(),
+        },
+        Sink {
+            coding: 4,
+            subcoding: 5,
+            data: vec![6],
+        },
+    ];
+    check("sink.types.test.", expected);
+}
+
+// Checks the data of DOA records (draft-durand-doa-over-dns-02), simulating a
+// server that sends data of several lengths, and no data, written "-".
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_doa() {
+    let doa = |enterprise, doa_type, location, media_type: &[u8], data| Doa {
+        enterprise,
+        doa_type,
+        location,
+        media_type: media_type.to_vec(),
+        data,
+    };
+
+    // data in base64, and no data, written "-"
+    let expected = vec![
+        doa(
+            0,
+            1,
+            2,
+            b"image/gif",
+            b64("R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs="),
+        ),
+        doa(1234567890, 1234567890, 1, b"", Vec::new()),
+    ];
+    check("doa.types.test.", expected);
+
+    // data of 60 octets
+    let expected = vec![doa(
+        1,
+        2,
+        3,
+        b"application/octet-stream",
+        b64("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7"),
+    )];
+    check("doa-long.types.test.", expected);
+}
+
+// Checks the data of the types that IANA registers without an RFC, whose
+// data are strings, octets, keys and names, simulating a server that sends
+// octets of several lengths, strings with quotes and several strings, and
+// the root as a name.
+#[test]
+#[ignore = "needs the servers of tests/interop/run.sh"]
+fn test_other_types() {
+    // EID, of 8 octets and of 32
+    let endpoint_identifier = hex("E32C6F78163A9348");
+    check(
+        "eid.types.test.",
+        vec![Eid {
+            endpoint_identifier,
+        }],
+    );
+    let endpoint_identifier =
+        hex("000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F");
+    check(
+        "eid-long.types.test.",
+        vec![Eid {
+            endpoint_identifier,
+        }],
+    );
+
+    // NIMLOC
+    let expected = vec![
+        Nimloc {
+            locator: hex("32251A030067"),
+        },
+        Nimloc {
+            locator: hex("75234159EAC457800920"),
+        },
+    ];
+    check("nimloc.types.test.", expected);
+
+    // NINFO, one of them of two strings
+    let expected = vec![
+        Ninfo {
+            strings: strings(&[b"info \"quoted\""]),
+        },
+        Ninfo {
+            strings: strings(&[b"closed", b"until 9am"]),
+        },
+    ];
+    check("ninfo.types.test.", expected);
+
+    // AVC, the same text in one string and in two
+    let expected = vec![
+        Avc {
+            strings: strings(&[b"app-name:WOLFGANG|app-class:OAM"]),
+        },
+        Avc {
+            strings: strings(&[b"app-name:WOLFGANG", b"|app-class:OAM"]),
+        },
+    ];
+    check("avc.types.test.", expected);
+
+    // WALLET
+    let strings = strings(&[b"BTC", b"1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"]);
+    check("wallet.types.test.", vec![Wallet { strings }]);
+
+    // RKEY
+    let rkey = Rkey {
+        flags: 0,
+        protocol: 1,
+        algorithm: 8.into(),
+        public_key: b64(
+            "AwEAAcFcGsaxxdgiuuGmCkVImy4h99CqT7jwY3pexPGcnUFtR2Fh36BponcwtkZ4cAgtvd4Qs8PkxUdp6p/DlUmObdk=",
+        ),
+    };
+    check("rkey.types.test.", vec![rkey]);
+
+    // TA
+    let ta = Ta {
+        key_tag: 54321,
+        algorithm: 8.into(),
+        digest_type: 2.into(),
+        digest: hex("2122232425262728292A2B2C2D2E2F303132333435363738393A3B3C3D3E3F40"),
+    };
+    check("ta.types.test.", vec![ta]);
+
+    // TALINK, with the root as its previous name
+    let talink = Talink {
+        previous_name: name("."),
+        next_name: name("h2.types.test."),
+    };
+    check("talink.types.test.", vec![talink]);
+}
